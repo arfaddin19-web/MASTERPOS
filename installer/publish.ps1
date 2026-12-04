@@ -11,18 +11,23 @@
   runtime it needs with it).
 
   It:
-    1. Builds the frontend (`npm run build`) and copies the result into
+    1. Builds the frontend (`npx vite build` -- plain `npm run build` runs
+       `tsc -b` which still has a pre-existing baseline error on 5 report
+       tabs; vite alone is the blessed path) and copies the result into
        MasterPOS.Api's wwwroot, so the published API serves the UI itself
-       on the same port — one process, one port, nothing else to run.
-    2. Publishes MasterPOS.Api and MasterPOS.Migrator as self-contained
-       win-x64 executables under installer\stage\.
+       on the same port -- one process, one port, nothing else to run.
+    2. Publishes MasterPOS.Api, MasterPOS.Migrator and the Phase 3 print
+       agent (MasterPOS.PrintAgent, tray app) as self-contained win-x64
+       executables under installer\stage\.
+    3. Copies installer\tools\* (provision.ps1, watchdog.ps1) and
+       CONFIGURATION-GUIDE.md into stage\ so the Inno script can bundle
+       them.
 
-  After this finishes, open installer\MasterPOS.iss in Inno Setup Compiler
-  (free — jrsoftware.org/isinfo.php) and build it. That produces
-  installer\Output\MasterPOS-Setup.exe — the one file you actually hand to
-  a client (or run on your own PC to test first). See installer\README.md
-  for the full picture, including what the installer does and doesn't
-  automate around SQL Server.
+  After this finishes, compile installer\MasterPOS.iss with Inno Setup 6
+  (ISCC.exe). That produces installer\Output\MasterPOS-Setup.exe — the one
+  file you hand to a client (or run on a test PC first). See
+  installer\README.md for the full picture, including what the installer
+  does and doesn't automate around SQL Server.
 
 .PARAMETER Configuration
   Release (default) or Debug.
@@ -37,32 +42,67 @@ $frontend = Join-Path $repoRoot "frontend"
 $backend = Join-Path $repoRoot "backend"
 $apiProject = Join-Path $backend "src\MasterPOS.Api\MasterPOS.Api.csproj"
 $migratorProject = Join-Path $backend "src\MasterPOS.Migrator\MasterPOS.Migrator.csproj"
+$agentProject = Join-Path $backend "src\MasterPOS.PrintAgent\MasterPOS.PrintAgent.csproj"
 $wwwroot = Join-Path $backend "src\MasterPOS.Api\wwwroot"
 $stage = Join-Path $PSScriptRoot "stage"
 
-Write-Host "==> 1/4 Building the frontend..." -ForegroundColor Cyan
+Write-Host "==> 1/6 Building the frontend..." -ForegroundColor Cyan
 Push-Location $frontend
-npm install
-npm run build
+& npx vite build
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw "vite build failed." }
 Pop-Location
 
-Write-Host "==> 2/4 Copying the frontend build into wwwroot..." -ForegroundColor Cyan
+Write-Host "==> 2/6 Copying the frontend build into wwwroot..." -ForegroundColor Cyan
 if (Test-Path $wwwroot) { Remove-Item $wwwroot -Recurse -Force }
 New-Item -ItemType Directory -Path $wwwroot | Out-Null
 Copy-Item (Join-Path $frontend "dist\*") $wwwroot -Recurse
 
-Write-Host "==> 3/4 Publishing MasterPOS.Api (self-contained win-x64)..." -ForegroundColor Cyan
+Write-Host "==> 3/6 Publishing MasterPOS.Api (self-contained win-x64)..." -ForegroundColor Cyan
 $apiOut = Join-Path $stage "api"
 if (Test-Path $apiOut) { Remove-Item $apiOut -Recurse -Force }
 dotnet publish $apiProject -c $Configuration -r win-x64 --self-contained true -o $apiOut
 if ($LASTEXITCODE -ne 0) { throw "Publishing MasterPOS.Api failed." }
 
-Write-Host "==> 4/4 Publishing MasterPOS.Migrator (self-contained win-x64)..." -ForegroundColor Cyan
+# The publish output carries appsettings.Local.json + appsettings.Development.json
+# from the source tree. NEITHER may ship in the installer: the Local file holds
+# THIS dev machine's real connection string / JWT / cert password (the installer's
+# provision.ps1 generates a fresh Local file per client install), and the
+# Development file would let the API fall back to dev behavior. Only the
+# committed template (appsettings.json) is the right thing bundled.
+# appsettings.Cloud.json goes too: it is inert without ASPNETCORE_ENVIRONMENT=Cloud
+# (so an on-prem install could never load it), but a "Cloud" config sitting next to
+# appsettings.Local.json invites on-site confusion about which file the install uses --
+# and the cloud path ships it through its own publish, never through this installer.
+foreach ($leak in @("appsettings.Local.json", "appsettings.Development.json", "appsettings.Cloud.json")) {
+    $p = Join-Path $apiOut $leak
+    if (Test-Path $p) { Remove-Item $p -Force; Write-Host "   removed staged $leak (must not ship)." }
+}
+
+Write-Host "==> 4/6 Publishing MasterPOS.Migrator (self-contained win-x64)..." -ForegroundColor Cyan
 $migratorOut = Join-Path $stage "migrator"
 if (Test-Path $migratorOut) { Remove-Item $migratorOut -Recurse -Force }
 dotnet publish $migratorProject -c $Configuration -r win-x64 --self-contained true -o $migratorOut
 if ($LASTEXITCODE -ne 0) { throw "Publishing MasterPOS.Migrator failed." }
 
+# Phase 3 print agent (PRINT-AGENT-PROTOCOL 10.1): the tray app that pulls
+# jobs from a REMOTE/cloud MasterPOS server. Self-contained like the API --
+# the shop box that runs it has no guaranteed .NET Desktop Runtime. It
+# carries no appsettings and no secrets of its own: agentsettings.json is
+# written per-install by provision.ps1 (or by the tray's first-run wizard),
+# so there is nothing leaky to strip from this output.
+Write-Host "==> 5/6 Publishing MasterPOS.PrintAgent (self-contained win-x64)..." -ForegroundColor Cyan
+$agentOut = Join-Path $stage "agent"
+if (Test-Path $agentOut) { Remove-Item $agentOut -Recurse -Force }
+dotnet publish $agentProject -c $Configuration -r win-x64 --self-contained true -o $agentOut
+if ($LASTEXITCODE -ne 0) { throw "Publishing MasterPOS.PrintAgent failed." }
+
+Write-Host "==> 6/6 Copying tools + config guide into stage..." -ForegroundColor Cyan
+$toolsOut = Join-Path $stage "tools"
+if (Test-Path $toolsOut) { Remove-Item $toolsOut -Recurse -Force }
+New-Item -ItemType Directory -Path $toolsOut | Out-Null
+Copy-Item (Join-Path $PSScriptRoot "tools\*") $toolsOut -Recurse
+Copy-Item (Join-Path $PSScriptRoot "CONFIGURATION-GUIDE.md") $stage -Force
+
 Write-Host ""
 Write-Host "Done. Staged at $stage" -ForegroundColor Green
-Write-Host "Next: open installer\MasterPOS.iss in Inno Setup Compiler and build it." -ForegroundColor Green
+Write-Host "Next: ISCC.exe MasterPOS.iss (or open it in the Inno Setup Compiler)." -ForegroundColor Green

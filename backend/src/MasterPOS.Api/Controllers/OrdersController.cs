@@ -47,9 +47,16 @@ public class OrdersController : ControllerBase
     }
 
     [HttpDelete("{id:guid}/lines/{lineId:guid}")]
-    public async Task<ActionResult<OrderDto>> RemoveLine(Guid id, Guid lineId, CancellationToken ct)
+    public async Task<ActionResult<OrderDto>> RemoveLine(Guid id, Guid lineId, [FromBody] RemoveLineRequest request, CancellationToken ct)
     {
-        try { return Ok(await _orders.RemoveLineAsync(id, lineId, ct)); }
+        try { return Ok(await _orders.RemoveLineAsync(id, lineId, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPut("{id:guid}/note")]
+    public async Task<ActionResult<OrderDto>> UpdateNote(Guid id, UpdateOrderNoteRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _orders.UpdateNoteAsync(id, request, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
@@ -81,10 +88,49 @@ public class OrdersController : ControllerBase
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    [HttpPost("{id:guid}/kot/reprint")]
+    public async Task<ActionResult<IReadOnlyList<KotPrintResultDto>>> ReprintKot(Guid id, CancellationToken ct)
+    {
+        try { return Ok(await _orders.ReprintKotAsync(id, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("{id:guid}/kot-tickets")]
+    public async Task<ActionResult<IReadOnlyList<KotTicketDto>>> ListKotTickets(Guid id, CancellationToken ct)
+    {
+        try { return Ok(await _orders.ListKotTicketsAsync(id, ct)); }
+        catch (AppException ex) { return NotFound(new { message = ex.Message }); }
+    }
+
     [HttpPost("{id:guid}/payments")]
     public async Task<ActionResult<OrderDto>> AddPayment(Guid id, AddPaymentRequest request, CancellationToken ct)
     {
         try { return Ok(await _orders.AddPaymentAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("bill-serial-state")]
+    public async Task<ActionResult<BillSerialStateDto>> GetBillSerialState(CancellationToken ct)
+        => Ok(await _orders.GetBillSerialStateAsync(ct));
+
+    [HttpPost("{id:guid}/register-invoice-print")]
+    public async Task<ActionResult<int>> RegisterInvoicePrint(Guid id, CancellationToken ct)
+    {
+        try { return Ok(await _orders.RegisterInvoicePrintAsync(id, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("{id:guid}/close-bill")]
+    public async Task<ActionResult<OrderDto>> CloseBill(Guid id, CloseBillRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _orders.CloseBillAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpDelete("{id:guid}/payments/{paymentId:guid}")]
+    public async Task<ActionResult<OrderDto>> RemovePayment(Guid id, Guid paymentId, CancellationToken ct)
+    {
+        try { return Ok(await _orders.RemovePaymentAsync(id, paymentId, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
@@ -95,10 +141,38 @@ public class OrdersController : ControllerBase
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
-    [HttpPost("{id:guid}/cancel")]
-    public async Task<ActionResult<OrderDto>> Cancel(Guid id, CancellationToken ct)
+    [HttpPost("{id:guid}/resume")]
+    public async Task<ActionResult<OrderDto>> Resume(Guid id, CancellationToken ct)
     {
-        try { return Ok(await _orders.CancelAsync(id, ct)); }
+        try { return Ok(await _orders.ResumeAsync(id, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<ActionResult<OrderDto>> Cancel(Guid id, [FromBody] CancelOrderRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _orders.CancelAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("{id:guid}/transfer")]
+    public async Task<ActionResult<OrderDto>> Transfer(Guid id, TransferOrderRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _orders.TransferTableAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("{id:guid}/merge")]
+    public async Task<ActionResult<OrderDto>> Merge(Guid id, MergeOrderRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _orders.MergeAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("{id:guid}/split")]
+    public async Task<ActionResult<OrderDto>> Split(Guid id, SplitOrderRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _orders.SplitAsync(id, request, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 }

@@ -376,7 +376,7 @@ everything else:
   double-entry bookkeeping underneath Purchase/Sales, not (yet) auto-fed
   by them:
   - **Chart of Accounts** — CRUD plus `.../seed-defaults` (Cash, Bank,
-    Accounts Receivable/Payable, VAT Payable, Opening Balance Equity,
+    Sundry Debtors/Creditors, VAT Payable, Opening Balance Equity,
     Sales Revenue, Purchases/COGS — marked `IsSystemAccount`, protected
     from edit/delete, only when the company has none yet), self-
     referencing `ParentAccountId` for sub-accounts.
@@ -472,6 +472,71 @@ the unaffected custom `companyId` claim) and only surfaced once Sales
 needed `UserId` for real — caught live, with a full stack trace, and fixed
 before delivery.
 
+### Background services and tenancy (the rule for anything new)
+
+Background scopes have NO HTTP context, so `HttpContextTenantProvider`
+returns `null` there and the global `CompanyId` query filter runs
+**unscoped** — a background service sees every company's rows. That is
+deliberate, and it is the opposite of `ICurrentUserContext` (which THROWS
+outside a request); never inject the latter into a background service.
+
+The rule: **any future `BackgroundService` must do its per-tenant work
+explicitly** — loop over the active companies (`SELECT DISTINCT CompanyId`
+and one scoped operation per company), or read `GROUP BY CompanyId`-shaped
+data. Never process "whatever the unscoped query returns first" and assume
+it is "the" tenant: on a Cloud host that assumption silently serves one
+company while another starves.
+
+The hosted services that exist today encode the sanctioned patterns:
+
+- **`BackgroundPrintService`** (the print drainer) is registered **iff the
+  effective print mode is `LocalQueue`** — `PrintJobs:Mode` resolved ONCE
+  in `Program.cs` into a `PrintQueueMode` singleton, with
+  `Deployment:Mode=Cloud` hard-overriding to `CloudRelay` (a cloud process
+  must never winpool: no printers, `RawPrinter` is winspool P/Invoke,
+  Windows-only). LocalQueue keeps the proven drain byte-for-byte; OnPrem
+  installs may set `CloudRelay` to hand printing to a Phase 3 print agent
+  on another box. Exactly one drain path exists per install: the agent
+  lease endpoint answers **409** while `LocalQueue` is active, and both
+  gates read the same singleton so they cannot drift apart.
+- **`PrintQueueRecoveryService`** (one-shot boot reset) is registered
+  **iff CloudRelay** — the drainer's own startup reset, available where the
+  drainer isn't: puts `Printing` or expired-`Leased` rows back to `Pending`
+  so a `PrintJobs:Mode` switch can never strand in-flight work. A
+  FUTURE-dated lease is left alone (its holder may still be printing).
+- **`PrintJobRetentionService`** (the retention sweep) runs in **both**
+  modes and is deliberately global: it only deletes Success/Failed rows
+  older than `PrintJobs:RetentionDays` — a policy that is identical for
+  every company, so there is no per-tenant decision to loop over. Pending
+  jobs (the agent's pull queue) are never touched.
+- **`StaleOpenOrderCleanupService`** (the stale-draft sweep) runs in **both**
+  modes on the same deliberately-global basis: it auto-cancels `Open`/`OnHold`
+  drafts older than `Orders:StaleOpenDays` (default 7, `0` = off) by calling
+  `OrderService.CancelStaleDraftsAsync`, which applies **exactly CancelAsync's
+  guards** -- orders with payments or kitchen-released/served items are skipped
+  (and logged for manual reconciliation), `PartiallyPaid` never matches the
+  query at all (money recorded = human-only), and a table is only vacated when
+  no other live order still sits on it. No prose `AuditLog` row is written (a
+  background scope has no principal); the field-level trail lands via
+  `AuditTrailInterceptor` with the order's own `CompanyId` and `UserId = null`.
+  The identical cleanup ships to clients as `tools\cleanup-open-orders.ps1`.
+
+**`AuditTrailInterceptor` under load:** the interceptor is a singleton but
+holds no per-request state — it reads the acting user from
+`IHttpContextAccessor` (AsyncLocal) at each `SaveChanges`, so concurrent
+requests each stamp their own `UserId`; its temp-key bookkeeping is a
+`ConditionalWeakTable` keyed by the per-request `DbContext`, so concurrent
+saves never cross-contaminate. A background save has no principal: the row
+is attributed to the entity's own `CompanyId` with `UserId = null` (and
+skipped entirely when neither is available). Pinned by
+`AuditTrailAttributionTests` (two principals, overlapping requests).
+**A principal that is NOT a user** is the one remaining trap: the print
+agent's JWT carries `sub` = a DeviceBindings id, so any agent-driven save
+through the change tracker would stamp `ModifiedByUserId`/`AuditTrail.UserId`
+with a value that violates `FK_AuditTrail_Users` (500) — agent-side
+telemetry (the poll heartbeat) therefore writes via raw SQL, outside the
+trail entirely (see `PrintAgentService.PollAsync`).
+
 ### Adding a new module
 
 Follow the same four-file pattern the modules above use:
@@ -502,6 +567,39 @@ replace both before going live:
   install. Never reuse the placeholder in `appsettings.json` and never share
   a key across clients — each install is an independent server, so each
   needs its own.
+
+Both keys treat **blank/whitespace as missing**: `Program.cs` falls through
+to the env var and otherwise fails at boot with a message naming the fix,
+rather than failing later at first query (bad connection string) or first
+login (an empty signing key).
+
+### Cloud configuration (`appsettings.Cloud.json`)
+
+Cloud hosts set **`ASPNETCORE_ENVIRONMENT=Cloud`** and get
+`appsettings.Cloud.json` through the standard ASP.NET Core
+`appsettings.{Environment}.json` mechanism — one environment variable
+activates the whole profile, no hand-edited config:
+
+- `Deployment:Mode = Cloud` (org-code login, no in-process print drainer,
+  cloud print dispatch — see the mode matrix in `../docs/SAAS-ROADMAP.md` §4.1);
+- `Server:HttpsUrl` / `CertPath` / `CertPassword` **empty** → the Kestrel
+  HTTPS listener is skipped entirely (TLS terminates at the reverse proxy;
+  the self-signed `masterpos-lan.pfx` tooling is on-prem-only);
+- `Cors:AllowedOrigins` **empty** → no CORS policy at all — the SPA is
+  served from this same process, so everything is same-origin;
+- `ConnectionStrings:Default` and `Jwt:SigningKey` **blank on purpose** —
+  the real values come from the host's secret store via the
+  `ConnectionStrings__Default` / `Jwt__SigningKey` env vars (systemd
+  EnvironmentFile, container env, …). A cloud install that forgets them
+  refuses to boot with a clear message instead of signing tokens with the
+  committed placeholder or pointing at a nonexistent localhost database.
+- `License:PublicKey` is deliberately NOT overridden — a cloud host runs the
+  same `license.dat` gate as on-prem until Phase 5 replaces it with
+  subscription state.
+
+Environment variables rank above every `appsettings*.json` file, so the
+secret-store values always win; `appsettings.Local.json` (the on-prem
+installer's per-install file) does not exist on a cloud host.
 
 ## Deployment model
 

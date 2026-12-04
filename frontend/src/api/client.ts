@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { getDeviceId } from '../lib/device';
+import { getActiveBranchId } from '../lib/branch';
 
 // The backend is a local-install-per-client server (see backend/README.md's
 // deployment model) — same machine, same network, as documented there.
@@ -12,17 +14,41 @@ export const apiClient = axios.create({ baseURL });
 const TOKEN_KEY = 'masterpos.token';
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function setStoredToken(token: string | null) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  if (token) sessionStorage.setItem(TOKEN_KEY, token);
+  else sessionStorage.removeItem(TOKEN_KEY);
+}
+
+// Sessions used to be persisted in localStorage, which kept a terminal
+// "signed in" across Chrome restarts. Fresh browser launches (and each new
+// tab) must now land on the login page, so auth lives in sessionStorage
+// (scoped to the tab/window; reloads keep it, closing the browser drops it).
+// Clear legacy localStorage keys an older build left behind so they can
+// never quietly resurface as a remembered login.
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem('masterpos.session');
+  }
+} catch {
+  // ignore storage-denied (private mode etc.)
 }
 
 apiClient.interceptors.request.use((config) => {
   const token = getStoredToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Device identity for the POS terminal lock (see lib/device.ts). Sent on
+  // every call; the backend only consults it on the device endpoints and the
+  // session/order/payout paths, and treats a missing header as a legacy client.
+  config.headers['X-Device-Id'] = getDeviceId();
+  // Active branch (multi-branch, one business). The server validates it
+  // against the caller's company and falls back to the user's default branch
+  // when it is unknown, foreign or inactive — see HttpCurrentUserContext.
+  const branchId = getActiveBranchId();
+  if (branchId) config.headers['X-Branch-Id'] = branchId;
   return config;
 });
 
@@ -34,9 +60,25 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    // A 402 from a business endpoint means the site has no valid license —
+    // bounce to /login, where the license screen (with the renewal contact)
+    // renders instead of the form. The login/setup/license endpoints are
+    // exempt server-side, so this never loops. The session must be cleared
+    // here too: with a license that blocks requests the app can never
+    // actually use an authenticated session, and keeping it set makes the
+    // login page bounce straight back to the blocked screen — an endless
+    // full-page reload loop.
+    if (axios.isAxiosError(error) && error.response?.status === 402) {
+      setStoredToken(null);
+      sessionStorage.removeItem('masterpos.session');
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.assign('/login');
+      }
+      return Promise.reject(error);
+    }
     if (axios.isAxiosError(error) && error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
       setStoredToken(null);
-      localStorage.removeItem('masterpos.session');
+      sessionStorage.removeItem('masterpos.session');
       if (!window.location.pathname.startsWith('/login')) {
         window.location.assign('/login');
       }
@@ -44,6 +86,13 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+/** True when `err` is an HTTP error from the API carrying exactly this status.
+ *  Used where a SPECIFIC status changes what the caller should do next (the
+ *  product form's history-freeze 409, say) rather than only what to display. */
+export function isApiStatus(err: unknown, status: number): boolean {
+  return axios.isAxiosError(err) && err.response?.status === status;
+}
 
 /** The shape every controller in the backend returns on a rejected AppException. */
 export interface ApiErrorBody {

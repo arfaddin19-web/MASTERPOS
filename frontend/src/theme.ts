@@ -7,9 +7,11 @@ export type Theme = 'dark' | 'light';
 
 export function getStoredTheme(): Theme {
   try {
-    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+    // Light is the default; only an explicit dark choice (from the in-app
+    // toggle, which always writes the key) stays dark.
+    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 

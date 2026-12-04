@@ -1,3 +1,4 @@
+using MasterPOS.Api.Features;
 using MasterPOS.Application.Common;
 using MasterPOS.Application.Workforce;
 using Microsoft.AspNetCore.Authorization;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MasterPOS.Api.Controllers;
 
 [Authorize]
+[RequireFeature(RequiredFeature.Payroll)]
 [ApiController]
 [Route("api/workforce/payroll-settings")]
 public class PayrollSettingsController : ControllerBase

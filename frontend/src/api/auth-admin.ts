@@ -2,7 +2,7 @@
 // Named auth-admin (not auth.ts) since auth.ts is the login call every page needs;
 // these are the admin-only management endpoints under the same /auth/* prefix.
 import { apiClient } from './client';
-import type { PermissionDto, RoleDto, UserDto } from './types';
+import type { RoleBillingPolicyDto, RoleDto, RolePermissionInput, UserDto } from './types';
 
 export async function listRoles() {
   const { data } = await apiClient.get<RoleDto[]>('/auth/roles');
@@ -11,7 +11,8 @@ export async function listRoles() {
 
 export interface UpsertRoleRequest {
   name: string;
-  permissions: PermissionDto[];
+  permissions: RolePermissionInput[];
+  billing: RoleBillingPolicyDto;
 }
 
 export async function createRole(request: UpsertRoleRequest) {

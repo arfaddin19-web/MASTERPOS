@@ -28,10 +28,24 @@ public class PurchaseInvoicesController : ControllerBase
         catch (AppException ex) { return NotFound(new { message = ex.Message }); }
     }
 
+    [HttpGet("next-number")]
+    public async Task<ActionResult<NextPurchaseInvoiceNumberDto>> NextNumber([FromQuery] DateOnly? date, CancellationToken ct)
+    {
+        try { return Ok(await _invoices.GetNextNumberAsync(date ?? DateOnly.FromDateTime(DateTime.UtcNow), ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPost]
     public async Task<ActionResult<PurchaseInvoiceDto>> Create(CreatePurchaseInvoiceRequest request, CancellationToken ct)
     {
         try { return Ok(await _invoices.CreateAsync(request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<PurchaseInvoiceDto>> UpdateHeader(Guid id, UpdatePurchaseInvoiceHeaderRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _invoices.UpdateHeaderAsync(id, request, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 

@@ -10,5 +10,6 @@ public class Role : CompanyOwnedEntity
 
     public Company Company { get; set; } = null!;
     public ICollection<RolePermission> Permissions { get; set; } = new List<RolePermission>();
+    public RoleBillingPolicy? BillingPolicy { get; set; }
     public ICollection<User> Users { get; set; } = new List<User>();
 }

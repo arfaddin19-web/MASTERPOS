@@ -1,12 +1,16 @@
 using MasterPOS.Application.Accounting;
+using MasterPOS.Application.Appointments;
 using MasterPOS.Application.Auth;
 using MasterPOS.Application.Common;
+using MasterPOS.Application.Hotel;
 using MasterPOS.Application.Inventory;
 using MasterPOS.Application.Masters;
+using MasterPOS.Application.Printing;
 using MasterPOS.Application.Purchase;
 using MasterPOS.Application.Reports;
 using MasterPOS.Application.Sales;
 using MasterPOS.Application.Setup;
+using MasterPOS.Application.Settings;
 using MasterPOS.Application.Utility;
 using MasterPOS.Application.Workforce;
 using MasterPOS.Domain.Auth;
@@ -39,37 +43,91 @@ public static class DependencyInjection
         services.AddScoped<IWarehouseService, WarehouseService>();
         services.AddScoped<IPartyService, PartyService>();
         services.AddScoped<IDiningTableService, DiningTableService>();
+        services.AddScoped<ITerminalService, TerminalService>();
+        services.AddScoped<IDeviceBindingService, DeviceBindingService>();
+        services.AddScoped<ILoyaltySettingsService, LoyaltySettingsService>();
 
         services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<ISalesReturnService, SalesReturnService>();
+        services.AddScoped<IPayoutService, PayoutService>();
+        services.AddScoped<IPosSessionService, PosSessionService>();
+        services.AddScoped<IBusinessDayService, BusinessDayService>();
         services.AddScoped<IDiscountOfferService, DiscountOfferService>();
 
         services.AddScoped<IPurchaseInvoiceService, PurchaseInvoiceService>();
         services.AddScoped<IPurchaseReturnService, PurchaseReturnService>();
 
         services.AddScoped<IStockAdjustmentService, StockAdjustmentService>();
+        services.AddScoped<IStockSettlementService, StockSettlementService>();
         services.AddScoped<IStockTransferService, StockTransferService>();
         services.AddScoped<IOpeningStockService, OpeningStockService>();
         services.AddScoped<IStockReportService, StockReportService>();
+        services.AddScoped<IStockValueService, StockValueService>();
 
         services.AddScoped<IEmployeeService, EmployeeService>();
+        services.AddScoped<IEmployeeDepartmentService, EmployeeDepartmentService>();
         services.AddScoped<IAttendanceService, AttendanceService>();
         services.AddScoped<ILeaveRequestService, LeaveRequestService>();
         services.AddScoped<IEmployeeAdvanceService, EmployeeAdvanceService>();
         services.AddScoped<IPayrollSettingsService, PayrollSettingsService>();
         services.AddScoped<ITaxSlabService, TaxSlabService>();
         services.AddScoped<IPayrollRunService, PayrollRunService>();
+        services.AddScoped<IEmployeeContractService, EmployeeContractService>();
+        services.AddScoped<IShiftRosterService, ShiftRosterService>();
+        services.AddScoped<ISalaryStructureService, SalaryStructureService>();
 
         services.AddScoped<IChartOfAccountService, ChartOfAccountService>();
         services.AddScoped<IJournalEntryService, JournalEntryService>();
         services.AddScoped<IPartyPaymentService, PartyPaymentService>();
         services.AddScoped<IOpeningBalanceService, OpeningBalanceService>();
+        services.AddScoped<IChequeDepositService, ChequeDepositService>();
+        services.AddScoped<IReconciliationService, ReconciliationService>();
+        services.AddScoped<IContraVoucherService, ContraVoucherService>();
 
         services.AddScoped<IPrinterService, PrinterService>();
         services.AddScoped<IPaymentModeSettingService, PaymentModeSettingService>();
+        services.AddScoped<IPrintJobService, PrintJobService>();
+        services.AddScoped<IFonepayQrService, FonepayQrService>();
+        services.AddScoped<IEsewaQrService, EsewaQrService>();
+        services.AddScoped<ICbmsService, CbmsService>();
         services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
         services.AddScoped<IBackupService, BackupService>();
 
+        services.AddScoped<ICompanyProfileService, CompanyProfileService>();
+        services.AddScoped<IBranchService, BranchService>();
+        services.AddScoped<IPrintFormatService, PrintFormatService>();
+        services.AddScoped<IFiscalYearService, FiscalYearService>();
+        services.AddScoped<ISettingsPinService, SettingsPinService>();
         services.AddScoped<IReportService, ReportService>();
+
+        // Appointments (barber/salon booking)
+        services.AddScoped<IAppointmentService, AppointmentService>();
+
+        services.AddScoped<IHotelCurrencyService, HotelCurrencyService>();
+        services.AddScoped<IHotelExchangeRateService, HotelExchangeRateService>();
+        services.AddScoped<IHotelAmenityService, HotelAmenityService>();
+        services.AddScoped<IHotelRoomTypeService, HotelRoomTypeService>();
+        services.AddScoped<IHotelFloorBlockService, HotelFloorBlockService>();
+        services.AddScoped<IHotelRoomService, HotelRoomService>();
+        services.AddScoped<IHotelGuestCategoryService, HotelGuestCategoryService>();
+        services.AddScoped<IHotelCancellationPolicyService, HotelCancellationPolicyService>();
+        services.AddScoped<IHotelRatePlanService, HotelRatePlanService>();
+
+        // Hotel / HMS Phase 2 — Front Desk
+        services.AddScoped<IHotelGuestService, HotelGuestService>();
+        services.AddScoped<IHotelReservationService, HotelReservationService>();
+        services.AddScoped<IHotelFrontDeskService, HotelFrontDeskService>();
+        services.AddScoped<IHotelHousekeepingService, HotelHousekeepingService>();
+        services.AddScoped<IHotelNightAuditService, HotelNightAuditService>();
+
+        // Hotel / HMS — Reports
+        services.AddScoped<IHotelReportService, HotelReportService>();
+
+        // Hotel / HMS — Folio (guest bill)
+        services.AddScoped<IHotelFolioService, HotelFolioService>();
+
+        // One-time perpetual-inventory cutover (Dr Stock in Hand / Cr Capital)
+        services.AddScoped<IOpeningStockValueService, OpeningStockValueService>();
         return services;
     }
 }

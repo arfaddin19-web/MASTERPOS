@@ -16,9 +16,9 @@ public class EmployeeAdvancesController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<EmployeeAdvanceDto>>> List(
-        [FromQuery] Guid? employeeId, [FromQuery] string? status, CancellationToken ct)
+        [FromQuery] Guid? employeeId, [FromQuery] string? status, [FromQuery] string? duesType, CancellationToken ct)
     {
-        try { return Ok(await _advances.ListAsync(employeeId, status, ct)); }
+        try { return Ok(await _advances.ListAsync(employeeId, status, duesType, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 

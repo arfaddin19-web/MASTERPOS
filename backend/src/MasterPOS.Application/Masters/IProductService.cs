@@ -17,6 +17,12 @@ public interface IProductService
     /// transaction history, since it changes nothing a past transaction depended on.</summary>
     Task<ProductDto> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default);
 
+    /// <summary>Replaces the POS card order in one call: <paramref name="productIds"/> is
+    /// read as the new top-to-bottom sequence and each item is numbered 1..N. Presentation
+    /// only — no past document reads it, so it is allowed on products with transaction
+    /// history too. Items not in the list keep their serial.</summary>
+    Task SetOrderAsync(IReadOnlyList<Guid> productIds, CancellationToken ct = default);
+
     /// <summary>Soft-deletes the product (sets IsDeleted) — rejected if the product has any
     /// transaction history (deactivate it instead) or is still used as a recipe ingredient.</summary>
     Task DeleteAsync(Guid id, CancellationToken ct = default);
@@ -26,4 +32,17 @@ public interface IProductService
 
     /// <summary>Replaces the Recipe's whole ingredient list in one call — the Masters screen's "Save Changes" saves the BOM card as a unit, not line by line.</summary>
     Task<IReadOnlyList<ProductBomLineDto>> SetBomAsync(Guid productId, SetProductBomRequest request, CancellationToken ct = default);
+
+    /// <summary>Stores the product's picture on disk (under the app's base directory so the
+    /// built-in SPA's wwwroot is never overwritten by a deploy) and points
+    /// <see cref="Product.ImagePath"/> at it. Replaces any previous picture. Rejects
+    /// non-image content types and anything over 2 MB.</summary>
+    Task<ProductDto> SetImageAsync(Guid id, string fileName, string contentType, Stream content, CancellationToken ct = default);
+
+    /// <summary>Absolute path of the stored picture, for serving. Throws when the product has no picture.</summary>
+    Task<string> GetImagePathAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Deletes the stored picture and clears <see cref="Product.ImagePath"/> (no-op when
+    /// there is no picture).</summary>
+    Task<ProductDto> DeleteImageAsync(Guid id, CancellationToken ct = default);
 }

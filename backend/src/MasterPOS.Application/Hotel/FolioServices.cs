@@ -1,0 +1,487 @@
+using MasterPOS.Application.Common;
+using MasterPOS.Application.Masters;
+using MasterPOS.Domain.Common;
+using MasterPOS.Domain.Hotel;
+using MasterPOS.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace MasterPOS.Application.Hotel;
+
+/// <summary>Hotel / HMS — guest folios (the running bill of a stay): post
+/// charges, take payments, read the bill and settle + check out.</summary>
+public interface IHotelFolioService
+{
+    Task<IReadOnlyList<FolioSummaryDto>> ListAsync(string? status = null, CancellationToken ct = default);
+    Task<FolioDto> GetAsync(Guid folioId, CancellationToken ct = default);
+    Task<FolioDto> GetOrCreateForStayAsync(Guid stayId, CancellationToken ct = default);
+    Task<FolioDto> PostChargeAsync(Guid folioId, PostFolioChargeRequest request, CancellationToken ct = default);
+    Task<FolioDto> AddPaymentAsync(Guid folioId, AddFolioPaymentRequest request, CancellationToken ct = default);
+    Task<FolioDto> SettleAsync(Guid folioId, SettleFolioRequest request, CancellationToken ct = default);
+
+    /// <summary>Corrections. Each one posts the OPPOSITE row rather than
+    /// deleting history — a voided charge becomes a negative charge linked by
+    /// <see cref="FolioCharge.SourceChargeId"/>, a refunded payment a negative
+    /// payment linked by <see cref="FolioPayment.RefundOfPaymentId"/> — so the
+    /// audit trail, the printed bill and the revenue reports keep both sides.</summary>
+    Task<FolioDto> VoidChargeAsync(Guid folioId, Guid chargeId, string reason, CancellationToken ct = default);
+    Task<FolioDto> RefundPaymentAsync(Guid folioId, Guid paymentId, string reason, CancellationToken ct = default);
+    Task<FolioDto> VoidAsync(Guid folioId, string reason, CancellationToken ct = default);
+
+    /// <summary>Posts the room-night charges for every in-house folio up to and
+    /// including the business date being closed. Idempotent per night; called
+    /// by the night audit. Returns how many room-night charges were added.</summary>
+    Task<int> PostRoomChargesAsync(DateOnly businessDate, CancellationToken ct = default);
+}
+
+public class HotelFolioService : IHotelFolioService
+{
+    private const decimal Tolerance = 0.009m;
+
+    private readonly MasterPosDbContext _db;
+    private readonly ICurrentUserContext _currentUser;
+    private readonly IHotelFrontDeskService _frontDesk;
+    private readonly ILoyaltySettingsService _loyaltySettings;
+    private readonly IAuditLogger _auditLogger;
+
+    public HotelFolioService(MasterPosDbContext db, ICurrentUserContext currentUser, IHotelFrontDeskService frontDesk,
+        ILoyaltySettingsService loyaltySettings, IAuditLogger auditLogger)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _frontDesk = frontDesk;
+        _loyaltySettings = loyaltySettings;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<IReadOnlyList<FolioSummaryDto>> ListAsync(string? status = null, CancellationToken ct = default)
+    {
+        var q = _db.Folios.Where(f => f.CompanyId == _currentUser.CompanyId && !f.IsDeleted);
+        if (string.Equals(status, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            // The whole history (settled and voided included) — the Guest Bills
+            // screen's "All" filter; nothing is excluded.
+        }
+        else if (!string.IsNullOrWhiteSpace(status))
+        {
+            var wanted = HotelEnum.Parse<FolioStatus>(status, "status");
+            q = q.Where(f => f.Status == wanted);
+        }
+        else
+        {
+            q = q.Where(f => f.Status == FolioStatus.Open);
+        }
+
+        var rows = await q.OrderByDescending(f => f.OpenedAtUtc).Take(500).ToListAsync(ct);
+        var ids = rows.Select(f => f.Id).ToList();
+
+        var charges = await _db.FolioCharges.Where(c => ids.Contains(c.FolioId) && !c.IsDeleted)
+            .GroupBy(c => c.FolioId).Select(g => new { g.Key, Total = g.Sum(c => c.Amount) })
+            .ToDictionaryAsync(x => x.Key, x => x.Total, ct);
+        var payments = await _db.FolioPayments.Where(p => ids.Contains(p.FolioId) && !p.IsDeleted)
+            .GroupBy(p => p.FolioId).Select(g => new { g.Key, Total = g.Sum(p => p.Amount) })
+            .ToDictionaryAsync(x => x.Key, x => x.Total, ct);
+
+        return rows.Select(f =>
+        {
+            var charged = charges.GetValueOrDefault(f.Id);
+            var paid = f.AdvanceAmount + payments.GetValueOrDefault(f.Id);
+            return new FolioSummaryDto
+            {
+                Id = f.Id,
+                RoomStayId = f.RoomStayId,
+                RoomNumber = f.RoomNumber,
+                GuestName = f.GuestName,
+                Status = f.Status.ToString(),
+                TotalCharges = charged,
+                TotalPaid = paid,
+                Balance = charged - paid,
+                OpenedAtUtc = f.OpenedAtUtc,
+            };
+        }).ToList();
+    }
+
+    public async Task<FolioDto> GetAsync(Guid folioId, CancellationToken ct = default)
+    {
+        await OwnedAsync(folioId, ct);
+        return await BuildDtoAsync(folioId, ct);
+    }
+
+    public async Task<FolioDto> GetOrCreateForStayAsync(Guid stayId, CancellationToken ct = default)
+    {
+        var stay = await _db.RoomStays.FirstOrDefaultAsync(st => st.Id == stayId && st.CompanyId == _currentUser.CompanyId && !st.IsDeleted, ct)
+            ?? throw new AppException("Stay not found.");
+        var folio = await EnsureFolioAsync(stay, ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    public async Task<FolioDto> PostChargeAsync(Guid folioId, PostFolioChargeRequest request, CancellationToken ct = default)
+    {
+        var folio = await OwnedAsync(folioId, ct);
+        if (folio.Status != FolioStatus.Open) throw new AppException("This folio is closed.");
+        if (request.Quantity <= 0) throw new AppException("Quantity must be greater than zero.");
+        if (request.UnitPrice < 0) throw new AppException("Unit price cannot be negative.");
+
+        var type = string.IsNullOrWhiteSpace(request.ChargeType)
+            ? FolioChargeType.Other
+            : HotelEnum.Parse<FolioChargeType>(request.ChargeType, "charge type");
+
+        DateOnly? businessDate = null;
+        if (!string.IsNullOrWhiteSpace(request.BusinessDate))
+        {
+            if (!DateOnly.TryParse(request.BusinessDate, out var parsed)) throw new AppException("Invalid business date.");
+            businessDate = parsed;
+        }
+
+        _db.FolioCharges.Add(new FolioCharge
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            FolioId = folio.Id,
+            ChargeType = type,
+            Description = string.IsNullOrWhiteSpace(request.Description) ? type.ToString() : request.Description.Trim(),
+            Quantity = request.Quantity,
+            UnitPrice = request.UnitPrice,
+            Amount = Math.Round(request.Quantity * request.UnitPrice, 2),
+            BusinessDate = businessDate,
+            SourceOrderId = request.SourceOrderId,
+            PostedAtUtc = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync(ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    /// <summary>Guests earn loyalty on what they actually pay, at the company's
+    /// DEFAULT (Silver) earn rate — a hotel guest carries no membership grade,
+    /// so the POS scheme's base tier is the rate that applies, and a scheme
+    /// with a zero rate disables earning entirely. Only positive tenders reach
+    /// this (refunds are negative and never accrue).</summary>
+    private async Task AccrueLoyaltyAsync(Folio folio, decimal amount, CancellationToken ct)
+    {
+        if (amount <= 0) return;
+
+        var scheme = await _loyaltySettings.GetAsync(ct);
+        var earnRate = scheme.SilverEarnRate;
+        if (earnRate <= 0m) return;
+
+        var guest = await _db.Guests.FirstOrDefaultAsync(
+            g => g.Id == folio.GuestId && g.CompanyId == _currentUser.CompanyId && !g.IsDeleted, ct);
+        if (guest is null) return;
+
+        var points = Math.Round(amount / earnRate, 2, MidpointRounding.AwayFromZero);
+        if (points <= 0m) return;
+
+        guest.LoyaltyPoints += points;
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Earned", "Hotel.Guests", guest.Id,
+            $"earned {points:0.00} loyalty points on the folio for room {folio.RoomNumber} (Rs. {amount:0.00} at 1pt per Rs. {earnRate:0.##}); balance now {guest.LoyaltyPoints:0.00}", ct);
+    }
+
+    public async Task<FolioDto> AddPaymentAsync(Guid folioId, AddFolioPaymentRequest request, CancellationToken ct = default)
+    {
+        var folio = await OwnedAsync(folioId, ct);
+        if (folio.Status != FolioStatus.Open) throw new AppException("This folio is closed.");
+        if (request.Amount <= 0) throw new AppException("Payment amount must be greater than zero.");
+
+        _db.FolioPayments.Add(new FolioPayment
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            FolioId = folio.Id,
+            PaymentMode = ResolveMode(request.PaymentMode),
+            Amount = request.Amount,
+            Reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim(),
+            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+            ReceivedAtUtc = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync(ct);
+        await AccrueLoyaltyAsync(folio, request.Amount, ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    public async Task<FolioDto> SettleAsync(Guid folioId, SettleFolioRequest request, CancellationToken ct = default)
+    {
+        var folio = await OwnedAsync(folioId, ct);
+        if (folio.Status == FolioStatus.Settled) throw new AppException("This folio is already settled.");
+        if (folio.Status == FolioStatus.Void) throw new AppException("This folio is void.");
+
+        if (request.Amount > 0)
+        {
+            _db.FolioPayments.Add(new FolioPayment
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = _currentUser.CompanyId,
+                FolioId = folio.Id,
+                PaymentMode = ResolveMode(request.PaymentMode),
+                Amount = request.Amount,
+                Reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim(),
+                Notes = "Settlement",
+                ReceivedAtUtc = DateTime.UtcNow,
+            });
+            await _db.SaveChangesAsync(ct);
+            await AccrueLoyaltyAsync(folio, request.Amount, ct);
+        }
+
+        var charged = await _db.FolioCharges.Where(c => c.FolioId == folio.Id && !c.IsDeleted).SumAsync(c => c.Amount, ct);
+        var paid = folio.AdvanceAmount + await _db.FolioPayments.Where(p => p.FolioId == folio.Id && !p.IsDeleted).SumAsync(p => p.Amount, ct);
+        var balance = charged - paid;
+        if (balance > Tolerance) throw new AppException($"Balance of {balance:0.00} is still due before this bill can be settled.");
+
+        folio.Status = FolioStatus.Settled;
+        folio.SettledAtUtc = DateTime.UtcNow;
+        folio.Notes = string.IsNullOrWhiteSpace(request.Notes) ? folio.Notes : request.Notes.Trim();
+        await _db.SaveChangesAsync(ct);
+
+        await _frontDesk.CheckOutAsync(folio.RoomStayId, ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    public async Task<int> PostRoomChargesAsync(DateOnly businessDate, CancellationToken ct = default)
+    {
+        var stays = await _db.RoomStays.Where(st => st.CompanyId == _currentUser.CompanyId && !st.IsDeleted
+            && st.Status == RoomStayStatus.InHouse).ToListAsync(ct);
+        if (stays.Count == 0) return 0;
+
+        var roomIds = stays.Select(s => s.RoomId).Distinct().ToList();
+        var rooms = await _db.Rooms.Where(r => roomIds.Contains(r.Id)).Include(r => r.RoomType)
+            .ToDictionaryAsync(r => r.Id, ct);
+
+        var posted = 0;
+        foreach (var stay in stays)
+        {
+            var folio = await EnsureFolioAsync(stay, ct);
+            var checkInDate = DateOnly.FromDateTime(stay.CheckInAtUtc);
+            var lastNight = stay.ExpectedCheckOut.AddDays(-1);
+            if (businessDate < lastNight) lastNight = businessDate;
+            if (lastNight < checkInDate) continue;
+
+            // A night counts as posted only when a POSITIVE, UN-REVERSED room
+            // charge exists for it: a reopened audit leaves its original charge
+            // in place beside a linked reversal (corrections never delete), so
+            // counting either of those would make the re-run post nothing and
+            // leave the guest's bill short by the whole night.
+            var existing = await _db.FolioCharges
+                .Where(c => c.FolioId == folio.Id && !c.IsDeleted && c.ChargeType == FolioChargeType.Room
+                    && c.BusinessDate != null && c.Amount > 0
+                    && !_db.FolioCharges.Any(r => r.SourceChargeId == c.Id && !r.IsDeleted))
+                .Select(c => c.BusinessDate!.Value)
+                .ToListAsync(ct);
+
+            rooms.TryGetValue(stay.RoomId, out var room);
+            var label = room?.RoomType?.Name ?? "Room";
+            for (var night = checkInDate; night <= lastNight; night = night.AddDays(1))
+            {
+                if (existing.Contains(night)) continue;
+                _db.FolioCharges.Add(new FolioCharge
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = _currentUser.CompanyId,
+                    FolioId = folio.Id,
+                    ChargeType = FolioChargeType.Room,
+                    Description = $"Room charge · {label} (night audit)",
+                    Quantity = 1m,
+                    UnitPrice = stay.NightlyRate,
+                    Amount = stay.NightlyRate,
+                    BusinessDate = night,
+                    PostedAtUtc = DateTime.UtcNow,
+                });
+                posted++;
+            }
+        }
+
+        if (posted > 0) await _db.SaveChangesAsync(ct);
+        return posted;
+    }
+
+    // ---- helpers ----------------------------------------------------------
+
+    private static FolioPaymentMode ResolveMode(string? mode)
+        => string.IsNullOrWhiteSpace(mode) ? FolioPaymentMode.Cash : HotelEnum.Parse<FolioPaymentMode>(mode, "payment mode");
+
+    private async Task<Folio> OwnedAsync(Guid folioId, CancellationToken ct)
+        => await _db.Folios.FirstOrDefaultAsync(f => f.Id == folioId && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct)
+            ?? throw new AppException("Folio not found.");
+
+    private async Task<Folio> EnsureFolioAsync(RoomStay stay, CancellationToken ct)
+    {
+        var folio = await _db.Folios.FirstOrDefaultAsync(f => f.CompanyId == _currentUser.CompanyId && f.RoomStayId == stay.Id && !f.IsDeleted, ct);
+        if (folio != null) return folio;
+
+        var roomNumber = await _db.Rooms.Where(r => r.Id == stay.RoomId).Select(r => r.RoomNumber).FirstOrDefaultAsync(ct) ?? "";
+        var advance = 0m;
+        if (stay.ReservationId.HasValue)
+        {
+            advance = await _db.Reservations.Where(r => r.Id == stay.ReservationId && r.CompanyId == _currentUser.CompanyId)
+                .Select(r => r.AdvanceAmount).FirstOrDefaultAsync(ct);
+        }
+
+        folio = new Folio
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            BranchId = stay.BranchId ?? _currentUser.BranchId,
+            RoomStayId = stay.Id,
+            GuestId = stay.GuestId,
+            GuestName = stay.GuestName,
+            RoomNumber = roomNumber,
+            Status = FolioStatus.Open,
+            AdvanceAmount = advance,
+            OpenedAtUtc = DateTime.UtcNow,
+        };
+        _db.Folios.Add(folio);
+        await _db.SaveChangesAsync(ct);
+        return folio;
+    }
+
+    /// <summary>Every correction needs a reason: it lands on the reversal row,
+    /// in the audit trail, and on the printed bill.</summary>
+    private static string RequireReason(string reason)
+        => string.IsNullOrWhiteSpace(reason)
+            ? throw new AppException("A reason is required.")
+            : reason.Trim();
+
+    public async Task<FolioDto> VoidChargeAsync(Guid folioId, Guid chargeId, string reason, CancellationToken ct = default)
+    {
+        var why = RequireReason(reason);
+        var folio = await OwnedAsync(folioId, ct);
+        if (folio.Status != FolioStatus.Open) throw new AppException("This folio is closed.");
+
+        var charge = await _db.FolioCharges
+            .FirstOrDefaultAsync(c => c.Id == chargeId && c.FolioId == folio.Id
+                && c.CompanyId == _currentUser.CompanyId && !c.IsDeleted, ct)
+            ?? throw new AppException("Charge not found.");
+        if (charge.Amount <= 0) throw new AppException("Only a posted charge can be voided.");
+        if (await _db.FolioCharges.AnyAsync(c => c.SourceChargeId == charge.Id && c.FolioId == folio.Id && !c.IsDeleted, ct))
+            throw new AppException("That charge has already been voided.");
+
+        _db.FolioCharges.Add(new FolioCharge
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            FolioId = folio.Id,
+            ChargeType = charge.ChargeType,
+            Description = Truncate($"Reversal — {charge.Description} ({why})", 250),
+            Quantity = charge.Quantity,
+            UnitPrice = -charge.UnitPrice,
+            Amount = -charge.Amount,
+            BusinessDate = charge.BusinessDate,
+            SourceOrderId = charge.SourceOrderId,
+            SourceChargeId = charge.Id,
+            PostedAtUtc = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync(ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    public async Task<FolioDto> RefundPaymentAsync(Guid folioId, Guid paymentId, string reason, CancellationToken ct = default)
+    {
+        var why = RequireReason(reason);
+        var folio = await OwnedAsync(folioId, ct);
+        // Settled folios are closed history: a refund there needs a credit
+        // note against the settled bill, not a silent reopen.
+        if (folio.Status != FolioStatus.Open) throw new AppException("This folio is closed.");
+
+        var payment = await _db.FolioPayments
+            .FirstOrDefaultAsync(p => p.Id == paymentId && p.FolioId == folio.Id
+                && p.CompanyId == _currentUser.CompanyId && !p.IsDeleted, ct)
+            ?? throw new AppException("Payment not found.");
+        if (payment.Amount <= 0) throw new AppException("Only a received payment can be refunded.");
+        if (await _db.FolioPayments.AnyAsync(p => p.RefundOfPaymentId == payment.Id && p.FolioId == folio.Id && !p.IsDeleted, ct))
+            throw new AppException("That payment has already been refunded.");
+
+        _db.FolioPayments.Add(new FolioPayment
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            FolioId = folio.Id,
+            PaymentMode = payment.PaymentMode,
+            Amount = -payment.Amount,
+            Reference = payment.Reference,
+            Notes = Truncate(why, 250),
+            RefundOfPaymentId = payment.Id,
+            ReceivedAtUtc = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync(ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    public async Task<FolioDto> VoidAsync(Guid folioId, string reason, CancellationToken ct = default)
+    {
+        var why = RequireReason(reason);
+        var folio = await OwnedAsync(folioId, ct);
+        if (folio.Status != FolioStatus.Open) throw new AppException("Only an open folio can be voided.");
+        if (await _db.FolioPayments.AnyAsync(p => p.FolioId == folio.Id && !p.IsDeleted, ct))
+            throw new AppException("This folio has payments on it — refund them first, then void.");
+
+        folio.Status = FolioStatus.Void;
+        folio.SettledAtUtc = DateTime.UtcNow;
+        folio.Notes = Truncate(string.IsNullOrWhiteSpace(folio.Notes) ? $"Voided: {why}" : $"{folio.Notes} · Voided: {why}", 500);
+        await _db.SaveChangesAsync(ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    private static string Truncate(string value, int max)
+        => value.Length <= max ? value : value[..max];
+
+    private async Task<FolioDto> BuildDtoAsync(Guid folioId, CancellationToken ct)
+    {
+        var folio = await _db.Folios.FirstOrDefaultAsync(f => f.Id == folioId && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct)
+            ?? throw new AppException("Folio not found.");
+
+        var charges = await _db.FolioCharges.Where(c => c.FolioId == folioId && !c.IsDeleted)
+            .OrderBy(c => c.PostedAtUtc).ThenBy(c => c.Id).ToListAsync(ct);
+        var payments = await _db.FolioPayments.Where(p => p.FolioId == folioId && !p.IsDeleted)
+            .OrderBy(p => p.ReceivedAtUtc).ThenBy(p => p.Id).ToListAsync(ct);
+
+        var charged = charges.Sum(c => c.Amount);
+        var paid = folio.AdvanceAmount + payments.Sum(p => p.Amount);
+
+        var stay = await _db.RoomStays.FirstOrDefaultAsync(st => st.Id == folio.RoomStayId && !st.IsDeleted, ct);
+        var roomTypeName = stay is null ? "" : await _db.Rooms
+            .Where(r => r.Id == stay.RoomId)
+            .Select(r => r.RoomType.Name).FirstOrDefaultAsync(ct) ?? "";
+
+        return new FolioDto
+        {
+            Id = folio.Id,
+            RoomStayId = folio.RoomStayId,
+            GuestId = folio.GuestId,
+            GuestName = folio.GuestName,
+            RoomNumber = folio.RoomNumber,
+            RoomTypeName = roomTypeName,
+            CheckInDate = stay is null ? null : DateOnly.FromDateTime(stay.CheckInAtUtc),
+            ExpectedCheckOut = stay?.ExpectedCheckOut,
+            NightlyRate = stay?.NightlyRate ?? 0m,
+            Status = folio.Status.ToString(),
+            OpenedAtUtc = folio.OpenedAtUtc,
+            SettledAtUtc = folio.SettledAtUtc,
+            AdvanceAmount = folio.AdvanceAmount,
+            TotalCharges = charged,
+            PaymentsTotal = payments.Sum(p => p.Amount),
+            TotalPaid = paid,
+            Balance = charged - paid,
+            Charges = charges.Select(c => new FolioChargeDto
+            {
+                Id = c.Id,
+                ChargeType = c.ChargeType.ToString(),
+                Description = c.Description,
+                Quantity = c.Quantity,
+                UnitPrice = c.UnitPrice,
+                Amount = c.Amount,
+                BusinessDate = c.BusinessDate?.ToString("yyyy-MM-dd"),
+                SourceOrderId = c.SourceOrderId,
+                SourceChargeId = c.SourceChargeId,
+                PostedAtUtc = c.PostedAtUtc,
+            }).ToList(),
+            Payments = payments.Select(p => new FolioPaymentDto
+            {
+                Id = p.Id,
+                PaymentMode = p.PaymentMode.ToString(),
+                Amount = p.Amount,
+                Reference = p.Reference,
+                ReceivedAtUtc = p.ReceivedAtUtc,
+                Notes = p.Notes,
+                RefundOfPaymentId = p.RefundOfPaymentId,
+            }).ToList(),
+        };
+    }
+}

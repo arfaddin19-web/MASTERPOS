@@ -29,7 +29,7 @@ export function LedgerTab() {
             <label>Item</label>
             <select className="input" value={productId} onChange={(e) => setProductId(e.target.value)}>
               <option value="">All items</option>
-              {(productsQuery.data ?? []).map((p) => (
+              {(productsQuery.data ?? []).filter((p) => p.productType !== 'Service').map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>

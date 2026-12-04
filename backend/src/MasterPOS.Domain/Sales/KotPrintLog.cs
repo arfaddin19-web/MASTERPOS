@@ -8,6 +8,11 @@ namespace MasterPOS.Domain.Sales;
 public class KotPrintLog
 {
     public Guid Id { get; set; }
+
+    /// <summary>Owning company (tenant key) — stamped by SaveChanges from the
+    /// parent Order, so KOT history is tenant-scoped like everything else.</summary>
+    public Guid CompanyId { get; set; }
+
     public Guid OrderId { get; set; }
     public KotStation Station { get; set; }
     public Guid PrintedByUserId { get; set; }

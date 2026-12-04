@@ -1,0 +1,102 @@
+namespace MasterPOS.Application.Hotel;
+
+// ---------------------------------------------------------------------------
+// Hotel / HMS — Folio (guest bill): posted charges, payments, balance and
+// settlement (design recap — POS billing "Room" / bill & settle).
+// ---------------------------------------------------------------------------
+
+public class FolioChargeDto
+{
+    public Guid Id { get; set; }
+    public string ChargeType { get; set; } = "";
+    public string Description { get; set; } = "";
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal Amount { get; set; }
+    public string? BusinessDate { get; set; }
+    public Guid? SourceOrderId { get; set; }
+    /// <summary>The charge this row reverses (null on an original posting).</summary>
+    public Guid? SourceChargeId { get; set; }
+    public DateTime PostedAtUtc { get; set; }
+}
+
+public class FolioPaymentDto
+{
+    public Guid Id { get; set; }
+    public string PaymentMode { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string? Reference { get; set; }
+    public DateTime ReceivedAtUtc { get; set; }
+    public string? Notes { get; set; }
+    /// <summary>The payment this row refunds (null on an original receipt).</summary>
+    public Guid? RefundOfPaymentId { get; set; }
+}
+
+/// <summary>Reason carried by every folio correction (void charge, refund
+/// payment, void folio) — the audit trail and the printed bill both show it.</summary>
+public class FolioCorrectionRequest
+{
+    public string Reason { get; set; } = "";
+}
+
+public class FolioDto
+{
+    public Guid Id { get; set; }
+    public Guid RoomStayId { get; set; }
+    public Guid GuestId { get; set; }
+    public string GuestName { get; set; } = "";
+    public string RoomNumber { get; set; } = "";
+    public string RoomTypeName { get; set; } = "";
+    public DateOnly? CheckInDate { get; set; }
+    public DateOnly? ExpectedCheckOut { get; set; }
+    public decimal NightlyRate { get; set; }
+    public string Status { get; set; } = "";
+    public DateTime OpenedAtUtc { get; set; }
+    public DateTime? SettledAtUtc { get; set; }
+    public decimal AdvanceAmount { get; set; }
+    public decimal TotalCharges { get; set; }
+    public decimal PaymentsTotal { get; set; }
+    public decimal TotalPaid { get; set; }
+    public decimal Balance { get; set; }
+    public List<FolioChargeDto> Charges { get; set; } = new();
+    public List<FolioPaymentDto> Payments { get; set; } = new();
+}
+
+public class FolioSummaryDto
+{
+    public Guid Id { get; set; }
+    public Guid RoomStayId { get; set; }
+    public string RoomNumber { get; set; } = "";
+    public string GuestName { get; set; } = "";
+    public string Status { get; set; } = "";
+    public decimal TotalCharges { get; set; }
+    public decimal TotalPaid { get; set; }
+    public decimal Balance { get; set; }
+    public DateTime OpenedAtUtc { get; set; }
+}
+
+public class PostFolioChargeRequest
+{
+    public string? ChargeType { get; set; }
+    public string Description { get; set; } = "";
+    public decimal Quantity { get; set; } = 1m;
+    public decimal UnitPrice { get; set; }
+    public string? BusinessDate { get; set; }
+    public Guid? SourceOrderId { get; set; }
+}
+
+public class AddFolioPaymentRequest
+{
+    public string? PaymentMode { get; set; }
+    public decimal Amount { get; set; }
+    public string? Reference { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class SettleFolioRequest
+{
+    public string? PaymentMode { get; set; }
+    public decimal Amount { get; set; }
+    public string? Reference { get; set; }
+    public string? Notes { get; set; }
+}

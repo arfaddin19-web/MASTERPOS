@@ -8,7 +8,7 @@ namespace MasterPOS.Domain.Sales;
 /// is snapshotted from the product at add-time so a later product-master
 /// edit doesn't rewrite an already-punched order's history.
 /// </summary>
-public class OrderLine : AuditableEntity
+public class OrderLine : CompanyOwnedEntity
 {
     public Guid OrderId { get; set; }
     public Guid ProductId { get; set; }
@@ -18,6 +18,10 @@ public class OrderLine : AuditableEntity
     public KotStation? KotStation { get; set; }
     public KotLineStatus KotStatus { get; set; } = KotLineStatus.Pending;
     public decimal LineTotalAmount { get; set; }
+
+    /// <summary>Recorded when a sent/prepared line is removed (qty decremented to
+    /// zero). Stored as part of the cancellation audit trail.</summary>
+    public string? CancelReason { get; set; }
 
     public Order Order { get; set; } = null!;
     public Product Product { get; set; } = null!;

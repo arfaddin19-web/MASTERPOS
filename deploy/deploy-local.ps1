@@ -1,0 +1,105 @@
+<#
+.SYNOPSIS
+  Deploys the CURRENT repo to the local live server (C:\apibuild17, port
+  5285/443) — the on-prem counterpart of deploy-cloud.ps1. This script IS
+  AGENTS.md's "THE format of a live deploy" automated, traps included:
+
+  1. builds the frontend fresh (npx vite build),
+  2. STOPS the live API first (its DLLs are locked while running),
+  3. publishes Production/win-x64 to .publish-temp,
+  4. robocopy to C:\apibuild17 EXCLUDING wwwroot (the publish copy is
+     stale), Migrations/Pages/ViewModels/Properties/DataLogs, *.pubxml and
+     ALL appsettings*.json (the live file holds this site's real values —
+     cert password etc. — and must never be overwritten; repo copies are
+     templates),
+  5. seeds appsettings.json ONLY when missing,
+  6. copies the FRESH frontend into wwwroot LAST (so the SPA can never be
+     older than the API it talks to),
+  7. PRUNES wwwroot\assets files not present in the fresh dist (stale
+     hashed chunks accumulate otherwise),
+  8. starts the API with ONLY ASPNETCORE_ENVIRONMENT=Production (never
+     ASPNETCORE_URLS — Server:Url drives the bind) and polls /api/health.
+
+  Run it for EVERY change that must reach the shop floor:
+      powershell -File deploy\deploy-local.ps1   (and deploy-cloud.ps1 for the VPS)
+#>
+param()
+
+$ErrorActionPreference = 'Stop'
+$repo        = Split-Path -Parent $PSScriptRoot
+$apiProj     = Join-Path $repo 'backend\src\MasterPOS.Api\MasterPOS.Api.csproj'
+$dist        = Join-Path $repo 'frontend\dist'
+$live        = 'C:\apibuild17'
+$publishTemp = Join-Path $repo '.publish-temp'
+
+function Fail([string]$m) { throw $m }
+function RobocopyOk([string]$what) {
+    # robocopy: 0 = no copy, 1-7 = files copied, >=8 = failure.
+    if ($LASTEXITCODE -ge 8) { Fail "robocopy failed for $what (exit $LASTEXITCODE)" }
+}
+
+Write-Host '==> 1/7 Building the frontend...' -ForegroundColor Cyan
+Push-Location (Join-Path $repo 'frontend')
+& npx vite build
+if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'vite build failed.' }
+Pop-Location
+
+Write-Host '==> 2/7 Stopping the live API...' -ForegroundColor Cyan
+Stop-Process -Name 'MasterPOS.Api' -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
+
+Write-Host '==> 3/7 Publishing Production/win-x64...' -ForegroundColor Cyan
+if (Test-Path $publishTemp) { Remove-Item $publishTemp -Recurse -Force }
+& dotnet publish $apiProj -c Production -r win-x64 --self-contained true -o $publishTemp --nologo -v q
+if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed.' }
+
+Write-Host '==> 4/7 Copying to C:\apibuild17 (live config protected)...' -ForegroundColor Cyan
+# /E (never mirror -- mirroring with exclusions would DELETE the excluded
+# wwwroot). Exclusions are AGENTS.md's list verbatim.
+& robocopy $publishTemp $live /E `
+    /XD wwwroot Migrations Pages ViewModels Properties DataLogs `
+    /XF *.pubxml appsettings*.json `
+    /R:2 /W:2 /NFL /NDL /NP | Out-Null
+RobocopyOk 'API files'
+
+if (-not (Test-Path (Join-Path $live 'appsettings.json'))) {
+    Copy-Item (Join-Path $repo 'backend\src\MasterPOS.Api\appsettings.json') (Join-Path $live 'appsettings.json')
+    Write-Host '   seeded missing appsettings.json from the template' -ForegroundColor Yellow
+}
+
+Write-Host '==> 5/7 Fresh frontend into wwwroot (LAST)...' -ForegroundColor Cyan
+& robocopy $dist (Join-Path $live 'wwwroot') /E /R:2 /W:2 /NFL /NDL /NP | Out-Null
+RobocopyOk 'frontend'
+
+Write-Host '==> 6/7 Pruning stale hashed assets...' -ForegroundColor Cyan
+$keep = @(Get-ChildItem (Join-Path $dist 'assets') -File -ErrorAction SilentlyContinue | ForEach-Object Name)
+$stale = @(Get-ChildItem (Join-Path $live 'wwwroot\assets') -File -ErrorAction SilentlyContinue |
+    Where-Object { $keep -notcontains $_.Name })
+foreach ($f in $stale) { Remove-Item $f.FullName -Force }
+Write-Host "   removed $($stale.Count) stale asset(s)"
+
+Write-Host '==> 7/7 Starting the API + health check...' -ForegroundColor Cyan
+$prevEnv = $env:ASPNETCORE_ENVIRONMENT
+$env:ASPNETCORE_ENVIRONMENT = 'Production'   # ONLY this -- Server:Url binds the ports
+Start-Process -FilePath (Join-Path $live 'MasterPOS.Api.exe') -WorkingDirectory $live
+if ($prevEnv) { $env:ASPNETCORE_ENVIRONMENT = $prevEnv } else { Remove-Item Env:ASPNETCORE_ENVIRONMENT -ErrorAction SilentlyContinue }
+
+$health = $null
+for ($i = 1; $i -le 30; $i++) {
+    Start-Sleep -Seconds 2
+    try {
+        $r = Invoke-WebRequest 'http://127.0.0.1:5285/api/health' -UseBasicParsing -TimeoutSec 5
+        if ($r.StatusCode -eq 200) { $health = $r.Content; break }
+    } catch { }
+}
+if (-not $health) {
+    Fail 'API did not become healthy -- check C:\apibuild17\api-err.log (pending migrations first, per AGENTS.md).'
+}
+Write-Host "   $health" -ForegroundColor Green
+
+# The SPA hash the server now serves vs the fresh dist -- must match.
+$liveHash = if ((Get-Content (Join-Path $live 'wwwroot\index.html') -Raw) -match 'assets/index-[\w-]+\.js') { $Matches[0] } else { '?' }
+$distHash = if ((Get-Content (Join-Path $dist 'index.html') -Raw) -match 'assets/index-[\w-]+\.js') { $Matches[0] } else { '?' }
+if ($liveHash -ne $distHash) { Fail "wwwroot mismatch: live=$liveHash dist=$distHash" }
+Write-Host "   SPA $liveHash == dist" -ForegroundColor Green
+Write-Host 'DEPLOY_LOCAL_OK' -ForegroundColor Green

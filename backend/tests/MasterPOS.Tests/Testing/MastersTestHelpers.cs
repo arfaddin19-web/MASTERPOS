@@ -40,9 +40,14 @@ public static class MastersTestHelpers
         decimal reorderLevel = 0m,
         bool trackInPos = true)
     {
+        // The backend has no ProductType "Recipe" — a Recipe is a Service-typed
+        // product flagged IsRecipe:true (with a BOM). Tests that ask for a
+        // "Recipe" get that real contract so the products endpoint accepts them.
+        var backendProductType = productType == "Recipe" ? "Service" : productType;
         var response = await client.PostJsonAsync("/api/masters/products", new UpsertProductRequest(
             Name: ApiTestFixture.Unique(name),
-            ProductType: productType,
+            ItemCode: ApiTestFixture.Unique("I"),
+            ProductType: backendProductType,
             CategoryId: categoryId,
             GroupId: null,
             UnitId: unitId,
@@ -55,7 +60,9 @@ public static class MastersTestHelpers
             KotStation: null,
             PrepTimeMinutes: null,
             TrackInPos: trackInPos,
-            IsActive: true));
+            IsActive: true,
+            IsRecipe: productType == "Recipe",
+            UnitConversions: Array.Empty<UpsertProductUnitConversion>()));
         return await response.ReadAsAsync<ProductDto>();
     }
 
@@ -69,7 +76,10 @@ public static class MastersTestHelpers
             Address: null,
             VatOrPanNumber: null,
             OpeningBalanceAmount: 0,
-            OpeningBalanceType: "Dr"));
+            OpeningBalanceType: "Dr",
+            CreditLimit: null,
+            IsMember: null,
+            Grade: null));
         return await response.ReadAsAsync<PartyDto>();
     }
 }

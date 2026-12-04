@@ -6,6 +6,7 @@ namespace MasterPOS.Domain.Workforce;
 public class Employee : CompanyOwnedEntity
 {
     public Guid BranchId { get; set; }
+    public Guid? DepartmentId { get; set; }
     public string FullName { get; set; } = null!;
     public string? RoleTitle { get; set; }
     public string? Phone { get; set; }
@@ -19,4 +20,5 @@ public class Employee : CompanyOwnedEntity
     public bool IsActive { get; set; } = true;
 
     public Branch Branch { get; set; } = null!;
+    public EmployeeDepartment? Department { get; set; }
 }

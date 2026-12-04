@@ -1,0 +1,81 @@
+// MasterPOS service worker — app-shell cache for static assets, network-only
+// for API calls. Build hashed filenames (index-*.js / index-*.css / asset-*)
+// mean cache-first is safe: a changed file gets a new name and is fetched
+// fresh; a hit is guaranteed immutable.
+const STATIC_CACHE = 'masterpos-static-v4';
+
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== STATIC_CACHE).map((k) => caches.delete(k))),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // API traffic and streaming/SSE stays on the network, never cached.
+  if (url.pathname.startsWith('/api/')) return;
+
+  const isAsset =
+    /\.(js|css|png|svg|ico|webmanifest|woff2?|ttf)$/.test(url.pathname) ||
+    /\/(assets|fonts)\//.test(url.pathname);
+
+  if (isAsset) {
+    // Build hashes (under /assets/) are immutable filenames: cache-first.
+    // Everything else (logo.png, favicon.png, pwa-*.png, manifest) is served
+    // stale-while-revalidated so a changed logo is picked up on the next load.
+    if (url.pathname.startsWith('/assets/')) {
+      event.respondWith(
+        caches.match(request).then((cached) => cached || fetch(request).then((res) => {
+          const copy = res.clone();
+          caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+          return res;
+        })),
+      );
+    } else {
+      event.respondWith(
+        caches.match(request).then((cached) => {
+          if (cached) {
+            fetch(request)
+              .then((res) => {
+                const copy = res.clone();
+                caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+              })
+              .catch(() => {});
+            return cached;
+          }
+          return fetch(request).then((res) => {
+            const copy = res.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+            return res;
+          }).catch(() => Response.error());
+        }),
+      );
+    }
+  } else if (request.mode === 'navigate') {
+    // HTML navigations: network first so the app never serves a stale shell,
+    // falling back to the last cached index.html only when offline.
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+          return res;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('/'))),
+    );
+  }
+});

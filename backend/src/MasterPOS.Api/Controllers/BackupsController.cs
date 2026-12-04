@@ -25,4 +25,18 @@ public class BackupsController : ControllerBase
         try { return Ok(await _backups.TriggerAsync(ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
+
+    /// <summary>Settings → Backup's "Download" button — streams the .bak file
+    /// to the client so it can be saved anywhere (until auto-backup exists,
+    /// this is the copy the client keeps).</summary>
+    [HttpGet("{id:guid}/download")]
+    public async Task<ActionResult> Download(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            var path = await _backups.GetFilePathAsync(id, ct);
+            return PhysicalFile(path, "application/octet-stream", Path.GetFileName(path));
+        }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 }

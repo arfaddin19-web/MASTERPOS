@@ -19,11 +19,14 @@ function toForm(t: DiningTableDto): FormState {
 
 const STATUS_BADGE: Record<string, string> = { Vacant: 'badge-success', Occupied: 'badge-danger', PartiallyPaid: 'badge-gold' };
 
+type PaneMode = 'new' | 'view' | 'edit';
+
 export function TablesTab() {
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const { banner, fail, succeed, clear } = useBanner();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<PaneMode>('new');
   const [form, setForm] = useState<FormState>(blank());
 
   const tablesQuery = useQuery({ queryKey: ['masters-tables'], queryFn: () => listTables() });
@@ -42,7 +45,17 @@ export function TablesTab() {
 
   function startNew() {
     setSelectedId(null);
+    setMode('new');
     setForm(blank());
+    clear();
+  }
+
+  function openView(id: string) {
+    const t = (tablesQuery.data ?? []).find((x) => x.id === id);
+    if (!t) return;
+    setSelectedId(id);
+    setMode('view');
+    setForm(toForm(t));
     clear();
   }
 
@@ -66,8 +79,15 @@ export function TablesTab() {
       succeed(wasCreate ? `Table ${saved.tableNumber} created.` : `Table ${saved.tableNumber} updated.`);
       // Reset to blank for the next table instead of switching into Edit
       // mode — setting up a floor plan means entering many tables in a row.
-      if (wasCreate) startNew();
-      else setSelectedId(saved.id);
+      if (wasCreate) {
+        setMode('new');
+        setSelectedId(null);
+        setForm(blank());
+      } else {
+        setSelectedId(saved.id);
+        setMode('view');
+        setForm(toForm(saved));
+      }
     },
     onError: fail,
   });
@@ -87,14 +107,17 @@ export function TablesTab() {
     <>
       <Banner banner={banner} onClear={clear} />
       <div className="toolbar">
-        <div className="chip">{(tablesQuery.data ?? []).length} Tables</div>
-        <button className="btn btn-primary" onClick={startNew}>
-          + New Table
-        </button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div className="chip">{(tablesQuery.data ?? []).length} Tables</div>
+          <div className="chip">{new Set((tablesQuery.data ?? []).map((t) => t.floorLabel).filter((f): f is string => !!f)).size} Floors</div>
+          <div className="chip">
+            {(tablesQuery.data ?? []).reduce((sum, t) => sum + t.seats, 0)} Seats Capacity
+          </div>
+        </div>
       </div>
 
-      <div className="split">
-        <div className="list-card">
+      <div className="split compact">
+        <div className="list-card compact">
           <table>
             <thead>
               <tr>
@@ -106,7 +129,7 @@ export function TablesTab() {
             </thead>
             <tbody>
               {(tablesQuery.data ?? []).map((t) => (
-                <tr key={t.id} className={`row-clickable${t.id === selectedId ? ' row-selected' : ''}`} onClick={() => setSelectedId(t.id)}>
+                <tr key={t.id} className={`row-clickable${t.id === selectedId ? ' row-selected' : ''}`} onClick={() => openView(t.id)}>
                   <td style={{ color: 'var(--text)' }}>{t.tableNumber}</td>
                   <td>{t.floorLabel ?? '—'}</td>
                   <td style={{ textAlign: 'right' }} className="tabular">
@@ -128,21 +151,53 @@ export function TablesTab() {
           </table>
         </div>
 
-        <div className="form-card">
+        <div className="form-card compact">
           <div className="form-head">
-            <div className="form-card-title">{selectedId ? 'Edit Table' : 'New Table'}</div>
+            <div className="form-card-title">{mode === 'new' ? 'New Table' : mode === 'edit' ? 'Edit Table' : selected?.tableNumber ?? 'Table'}</div>
             {selectedId && (
-              <button className="close-x" onClick={startNew}>
+              <button className="close-x" onClick={mode === 'edit' ? () => setMode('view') : startNew}>
                 ✕
               </button>
             )}
           </div>
-          {selected && selected.status !== 'Vacant' && (
-            <div className="page-sub" style={{ color: 'var(--danger)' }}>
-              This table is currently {selected.status} — edit/delete is blocked until it's vacant again.
-            </div>
-          )}
-          <div className="field">
+
+          {mode === 'view' && selected ? (
+            <>
+              <div className="view-name" style={{ marginBottom: 2 }}>
+                Table {selected.tableNumber}
+                <span className={`badge ${STATUS_BADGE[selected.status] ?? 'badge-neutral'}`} style={{ marginLeft: 8 }}>
+                  {selected.status}
+                </span>
+              </div>
+              {selected.status !== 'Vacant' && (
+                <div className="page-sub" style={{ color: 'var(--danger)' }}>
+                  This table is currently {selected.status} — edit/delete is blocked until it's vacant again.
+                </div>
+              )}
+              <div className="view-grid">
+                <div>
+                  <span className="view-label">Floor</span>
+                  {selected.floorLabel ?? '—'}
+                </div>
+                <div>
+                  <span className="view-label">Seats</span>
+                  {selected.seats}
+                </div>
+              </div>
+              <div className="form-foot" style={{ marginTop: 16 }}>
+                <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setMode('edit')}>
+                  Edit
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {selected && selected.status !== 'Vacant' && (
+                <div className="page-sub" style={{ color: 'var(--danger)' }}>
+                  This table is currently {selected.status} — edit/delete is blocked until it's vacant again.
+                </div>
+              )}
+              <div className="field">
             <label>Table Number</label>
             <input className="input" value={form.tableNumber} onChange={(e) => setForm((f) => ({ ...f, tableNumber: e.target.value }))} />
           </div>
@@ -194,6 +249,8 @@ export function TablesTab() {
               </button>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
     </>

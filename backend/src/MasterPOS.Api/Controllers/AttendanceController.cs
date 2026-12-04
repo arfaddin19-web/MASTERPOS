@@ -47,4 +47,33 @@ public class AttendanceController : ControllerBase
         try { return Ok(await _attendance.MarkAsync(request, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
+
+    [HttpGet("monthly-review")]
+    public async Task<ActionResult<IReadOnlyList<AttendanceReviewRowDto>>> MonthlyReview(
+        [FromQuery] byte month, [FromQuery] short year, CancellationToken ct)
+    {
+        try { return Ok(await _attendance.GetMonthlyReviewAsync(month, year, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("monthly-update")]
+    public async Task<ActionResult<AttendanceReviewRowDto>> MonthlyUpdate(UpdateMonthlyAttendanceRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _attendance.UpdateMonthlyAsync(request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("finalize")]
+    public async Task<ActionResult<IReadOnlyList<AttendanceFinalizationDto>>> Finalize(FinalizeAttendanceRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _attendance.FinalizeAsync(request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("reopen")]
+    public async Task<ActionResult<AttendanceFinalizationDto>> Reopen(ReopenAttendanceRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _attendance.ReopenAsync(request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 }

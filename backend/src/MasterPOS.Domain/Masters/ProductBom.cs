@@ -4,7 +4,7 @@ namespace MasterPOS.Domain.Masters;
 
 /// <summary>Recipe/composite items — selling a FinishedProduct deducts each
 /// ComponentProduct from stock. No CompanyId (scoped via FinishedProduct).</summary>
-public class ProductBom : AuditableEntity
+public class ProductBom : CompanyOwnedEntity
 {
     public Guid FinishedProductId { get; set; }
     public Guid ComponentProductId { get; set; }

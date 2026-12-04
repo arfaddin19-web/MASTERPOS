@@ -1,8 +1,11 @@
 namespace MasterPOS.Application.Masters;
 
+public record ProductUnitConversionDto(Guid UnitId, string UnitName, decimal Factor);
+
 public record ProductDto(
     Guid Id,
     string Name,
+    string ItemCode,
     string ProductType,
     Guid? CategoryId,
     string? CategoryName,
@@ -20,12 +23,23 @@ public record ProductDto(
     string? KotStation,
     int? PrepTimeMinutes,
     bool TrackInPos,
-    bool IsActive);
+    bool IsActive,
+    bool IsRecipe,
+    IReadOnlyList<ProductUnitConversionDto> UnitConversions,
+    bool HasTransactions,
+    string? ImagePath = null,
+    int? SortOrder = null);
 
-/// <param name="ProductType">Enum member name: "Inventory", "Service", "Recipe", or "Consumable".</param>
+/// <param name="ProductType">Enum member name: "Inventory", "Service", "Consumable" or "Raw".</param>
+/// <param name="ItemCode">Unique-per-company product code; auto-generated as
+/// {group code}.{next serial} (e.g. 1.5) when Company.AutoGenerateItemCode is on,
+/// or supplied manually when it's off.</param>
 /// <param name="KotStation">Enum member name "Kitchen"/"Bar", or null.</param>
+/// <param name="IsRecipe">True only for Service items that are Recipes (carry a BOM).</param>
+/// <param name="UnitConversions">Per-product bulk-unit conversions — how many base units equal one converted unit.</param>
 public record UpsertProductRequest(
     string Name,
+    string? ItemCode,
     string ProductType,
     Guid? CategoryId,
     Guid? GroupId,
@@ -39,9 +53,19 @@ public record UpsertProductRequest(
     string? KotStation,
     int? PrepTimeMinutes,
     bool TrackInPos,
-    bool IsActive);
+    bool IsActive,
+    bool IsRecipe,
+    IReadOnlyList<UpsertProductUnitConversion> UnitConversions);
+
+public record UpsertProductUnitConversion(Guid UnitId, decimal Factor);
 
 public record SetProductActiveRequest(bool IsActive);
+
+/// <summary>The POS grid's new display order — the product ids in the order the
+/// cards should appear. The server numbers them 1..N in that sequence; items
+/// not listed keep whatever they had (null = end of the list, then by name —
+/// see <c>Product.SortOrder</c>).</summary>
+public record SetProductOrderRequest(IReadOnlyList<Guid> ProductIds);
 
 public record ProductBomLineDto(Guid ComponentProductId, string ComponentProductName, string UnitName, decimal Quantity);
 

@@ -22,6 +22,7 @@ public class PartyService : IPartyService
     public async Task<PartyDto> CreateAsync(UpsertPartyRequest request, CancellationToken ct = default)
     {
         var (partyType, balanceType) = Validate(request);
+        ValidateGrade(request.Grade);
 
         var party = new Party
         {
@@ -34,6 +35,9 @@ public class PartyService : IPartyService
             VatOrPanNumber = request.VatOrPanNumber,
             OpeningBalanceAmount = request.OpeningBalanceAmount,
             OpeningBalanceType = balanceType,
+            CreditLimit = request.CreditLimit,
+            IsMember = request.IsMember ?? false,
+            Grade = request.Grade,
         };
         _db.Parties.Add(party);
         await _db.SaveChangesAsync(ct);
@@ -43,6 +47,7 @@ public class PartyService : IPartyService
     public async Task<PartyDto> UpdateAsync(Guid id, UpsertPartyRequest request, CancellationToken ct = default)
     {
         var (partyType, balanceType) = Validate(request);
+        ValidateGrade(request.Grade);
         var party = await GetOwnedAsync(id, ct);
 
         if (await HasTransactionsAsync(id, ct))
@@ -56,6 +61,9 @@ public class PartyService : IPartyService
         party.VatOrPanNumber = request.VatOrPanNumber;
         party.OpeningBalanceAmount = request.OpeningBalanceAmount;
         party.OpeningBalanceType = balanceType;
+        party.CreditLimit = request.CreditLimit;
+        party.IsMember = request.IsMember ?? party.IsMember;
+        party.Grade = request.Grade ?? party.Grade;
         await _db.SaveChangesAsync(ct);
         return ToDto(party);
     }
@@ -65,6 +73,33 @@ public class PartyService : IPartyService
         var party = await GetOwnedAsync(id, ct);
         party.IsActive = request.IsActive;
         await _db.SaveChangesAsync(ct);
+        return ToDto(party);
+    }
+
+    public async Task<PartyDto> SetMemberAsync(Guid id, SetPartyMemberRequest request, CancellationToken ct = default)
+    {
+        ValidateGrade(request.Grade);
+        var party = await GetOwnedAsync(id, ct);
+        party.IsMember = request.IsMember;
+        if (request.Grade is not null) party.Grade = request.Grade;
+        await _db.SaveChangesAsync(ct);
+        return ToDto(party);
+    }
+
+    public async Task<PartyDto> RedeemPointsAsync(Guid id, RedeemPartyPointsRequest request, CancellationToken ct = default)
+    {
+        var party = await GetOwnedAsync(id, ct);
+        if (!party.IsMember || string.IsNullOrWhiteSpace(party.Grade))
+            throw new AppException($"'{party.Name}' is not a graded member and can't redeem points.");
+        if (request.Points <= 0)
+            throw new AppException("Points to redeem must be greater than zero.");
+        if (request.Points > party.LoyaltyPoints)
+            throw new AppException($"{party.Name} has only {party.LoyaltyPoints} points — you can't redeem {request.Points}.");
+
+        party.LoyaltyPoints -= request.Points;
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Redeemed", "Masters.Parties", party.Id,
+            $"redeemed {request.Points} points from member '{party.Name}' (balance now {party.LoyaltyPoints})", ct);
         return ToDto(party);
     }
 
@@ -82,10 +117,12 @@ public class PartyService : IPartyService
     public async Task<PartyDto> GetAsync(Guid id, CancellationToken ct = default)
         => ToDto(await GetOwnedAsync(id, ct));
 
-    public async Task<IReadOnlyList<PartyDto>> ListAsync(string? partyType = null, bool activeOnly = false, CancellationToken ct = default)
+    public async Task<IReadOnlyList<PartyDto>> ListAsync(string? partyType = null, bool activeOnly = false, bool memberOnly = false, CancellationToken ct = default)
     {
         var query = _db.Parties.Where(p => p.CompanyId == _currentUser.CompanyId && !p.IsDeleted);
         if (activeOnly) query = query.Where(p => p.IsActive);
+        if (memberOnly)
+            query = query.Where(p => p.IsMember && (p.PartyType == PartyType.Customer || p.PartyType == PartyType.Both));
         if (!string.IsNullOrWhiteSpace(partyType))
         {
             if (!Enum.TryParse<PartyType>(partyType, ignoreCase: true, out var parsed))
@@ -96,6 +133,12 @@ public class PartyService : IPartyService
 
         var parties = await query.OrderBy(p => p.Name).ToListAsync(ct);
         return parties.Select(ToDto).ToList();
+    }
+
+    private static void ValidateGrade(string? grade)
+    {
+        if (grade is not null && !MemberGrades.All.Contains(grade))
+            throw new AppException($"Unknown member grade '{grade}'. Use Platinum, Gold or Silver.");
     }
 
     private async Task<bool> HasTransactionsAsync(Guid partyId, CancellationToken ct)
@@ -113,6 +156,8 @@ public class PartyService : IPartyService
             throw new AppException($"Unknown balance type '{request.OpeningBalanceType}'.");
         if (request.OpeningBalanceAmount < 0)
             throw new AppException("Opening balance can't be negative — use the Dr/Cr type to indicate direction.");
+        if (request.CreditLimit < 0)
+            throw new AppException("Credit limit can't be negative.");
         return (partyType, balanceType);
     }
 
@@ -125,5 +170,5 @@ public class PartyService : IPartyService
 
     private static PartyDto ToDto(Party p) => new(
         p.Id, p.PartyType.ToString(), p.Name, p.Phone, p.Email, p.Address, p.VatOrPanNumber,
-        p.OpeningBalanceAmount, p.OpeningBalanceType.ToString(), p.LoyaltyPoints, p.IsActive);
+        p.OpeningBalanceAmount, p.OpeningBalanceType.ToString(), p.CreditLimit, p.IsMember, p.Grade, p.LoyaltyPoints, p.IsActive);
 }

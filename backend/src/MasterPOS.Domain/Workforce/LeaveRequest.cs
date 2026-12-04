@@ -2,7 +2,7 @@ using MasterPOS.Domain.Common;
 
 namespace MasterPOS.Domain.Workforce;
 
-public class LeaveRequest : AuditableEntity
+public class LeaveRequest : CompanyOwnedEntity
 {
     public Guid EmployeeId { get; set; }
     public string LeaveType { get; set; } = null!;

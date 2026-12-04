@@ -1,0 +1,105 @@
+# Phase 0 safety net (SAAS-ROADMAP): every change proves itself three ways —
+# the API builds with ZERO warnings, the frontend builds, and the full test
+# suite runs against a real SQL Server.
+#
+# The suite runs in a 2x matrix over Deployment:Mode (OnPrem | Cloud), and
+# since Phase 1 the legs genuinely differ (org-code login, the tenant query
+# filter, print-drainer registration). The fixture INHERITS this env var —
+# its own login sends the org code when Cloud — and tests that pin one
+# specific mode's contract boot their own host via
+# ApiTestFixture.CreateModeHost (UseSetting outranks the env var). So a
+# change green in OnPrem and red in Cloud (or vice versa) can never merge:
+# that is roadmap §4.2 rule 4, and the classifier below enforces the same
+# known-WIP baseline on BOTH legs.
+#
+# SQL: a throwaway mssql container on port 14330 (the fixture's default
+# target). The database starts EMPTY, which is the supported path — the
+# fixture baselines a fresh DB from the current EF model and records every
+# migration as applied (AGENTS.md "Migrations"). Never point this at a
+# pre-populated DB: the committed chain cannot build from zero.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.mode }} mode
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # both legs always report; one mode's failure must not hide the other's
+      matrix:
+        mode: [OnPrem, Cloud]
+
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "YourStrong!Passw0rd"
+        ports:
+          - 14330:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -C -Q 'SELECT 1' -b"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+
+    env:
+      # Matches the fixture's built-in default (localhost,14330 / that sa
+      # password) — set explicitly so the CI target never drifts from the
+      # local `dotnet test` default by accident.
+      MASTERPOS_TEST_CONNECTION_STRING: "Server=localhost,14330;Database=MasterPOSTests;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True;"
+      DEPLOYMENT__MODE: ${{ matrix.mode }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: API build (0 warnings required)
+        # -warnaserror turns the "0 warnings" bar in AGENTS.md into a hard
+        # gate rather than something a human has to eyeball in the log.
+        run: dotnet build backend/src/MasterPOS.Api/MasterPOS.Api.csproj -c Production -warnaserror --nologo
+
+      - name: Frontend build
+        working-directory: frontend
+        # NOTE: `npm run build` runs `tsc -b` first, and there is a known
+        # pre-existing tsc baseline (BankReconciliationTab / LedgerAccountBrowser
+        # / PartyReconciliationTab / AdvancesTab / EmployeesTab — AGENTS.md).
+        # Vite alone is the shipping artifact (installer\publish.ps1 uses
+        # `npx vite build` for exactly this reason), so CI mirrors that until
+        # the tsc baseline is cleared.
+        run: npx vite build
+
+      - name: Test suite
+        run: dotnet test backend/tests/MasterPOS.Tests --nologo --logger "trx;LogFileName=results-${{ matrix.mode }}.trx" --results-directory "$GITHUB_WORKSPACE/test-results"
+
+      - name: Classify failures against the known-WIP baseline
+        # The 13 pre-existing failures documented in AGENTS.md are allowed;
+        # anything NOT on that list fails the build, and a listed failure that
+        # starts passing fails too (so the list cannot rot into an excuse).
+        if: always()
+        run: pwsh -File backend/tests/check-known-failures.ps1 -TrxPath "test-results/results-${{ matrix.mode }}.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.mode }}
+          path: test-results/*.trx
+          retention-days: 14

@@ -29,8 +29,8 @@ public class SalesOrderTests(ApiTestFixture fixture)
 
         // Give Rice/Dal enough opening stock that closing the order below never
         // goes negative — the exact quantities feed the stock-deduction assertions.
-        await Client.PostJsonAsync("/api/inventory/opening-stock", new CreateOpeningStockRequest(warehouse.Id, rice.Id, 50, 60, DateOnly.FromDateTime(DateTime.UtcNow)));
-        await Client.PostJsonAsync("/api/inventory/opening-stock", new CreateOpeningStockRequest(warehouse.Id, dal.Id, 50, 60, DateOnly.FromDateTime(DateTime.UtcNow)));
+        await Client.PostJsonAsync("/api/inventory/opening-stock", new CreateOpeningStockRequest(warehouse.Id, DateOnly.FromDateTime(DateTime.UtcNow), null, null, [new CreateOpeningStockLineRequest(rice.Id, 50, 60)]));
+        await Client.PostJsonAsync("/api/inventory/opening-stock", new CreateOpeningStockRequest(warehouse.Id, DateOnly.FromDateTime(DateTime.UtcNow), null, null, [new CreateOpeningStockLineRequest(dal.Id, 50, 60)]));
 
         return (rice, dal, vegThali, delivery, thermalRoll, warehouse);
     }
@@ -90,7 +90,7 @@ public class SalesOrderTests(ApiTestFixture fixture)
         var current = await Client.GetJsonAsync<OrderDto>($"/api/sales/orders/{order.Id}");
 
         var paid = await (await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/payments",
-            new AddPaymentRequest(current!.GrandTotalAmount, "Cash", null))).ReadAsAsync<OrderDto>();
+            new AddPaymentRequest(current!.GrandTotalAmount, "Cash", null, null, null, null))).ReadAsAsync<OrderDto>();
         Assert.Equal("Paid", paid.Status);
 
         var riceLedger = await Client.GetJsonAsync<List<StockLedgerEntryDto>>($"/api/inventory/reports/ledger?productId={rice.Id}&warehouseId={warehouse.Id}");
@@ -109,13 +109,37 @@ public class SalesOrderTests(ApiTestFixture fixture)
     }
 
     [Fact]
+    public async Task Closing_a_bill_assigns_BillNo_and_keeps_the_internal_OrderNumber()
+    {
+        var (_, _, _, delivery, _, _) = await SeedMenuAsync();
+        var order = await (await Client.PostJsonAsync("/api/sales/orders", new CreateOrderRequest("Takeaway", null, null, null))).ReadAsAsync<OrderDto>();
+        await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/lines", new AddOrderLineRequest(delivery.Id, 1, null));
+        var current = await Client.GetJsonAsync<OrderDto>($"/api/sales/orders/{order.Id}");
+        await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/payments", new AddPaymentRequest(current!.GrandTotalAmount, "Cash", null, null, null, null));
+
+        var closed = await (await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/close-bill", new { billType = "Vat" })).ReadAsAsync<OrderDto>();
+
+        Assert.Equal("Paid", closed.Status);
+        Assert.Equal(order.OrderNumber, closed.OrderNumber);
+        Assert.StartsWith("ORD-", closed.OrderNumber);
+        Assert.False(string.IsNullOrWhiteSpace(closed.BillNo));
+        Assert.StartsWith("TI-", closed.BillNo);
+        Assert.NotEqual(closed.OrderNumber, closed.BillNo);
+
+        // The IRD serial lives on BillNo; the order id is never rewritten.
+        var reloaded = await Client.GetJsonAsync<OrderDto>($"/api/sales/orders/{order.Id}");
+        Assert.Equal(closed.BillNo, reloaded!.BillNo);
+        Assert.Equal(order.OrderNumber, reloaded.OrderNumber);
+    }
+
+    [Fact]
     public async Task A_closed_order_rejects_further_line_changes()
     {
         var (_, _, _, delivery, _, _) = await SeedMenuAsync();
         var order = await (await Client.PostJsonAsync("/api/sales/orders", new CreateOrderRequest("Takeaway", null, null, null))).ReadAsAsync<OrderDto>();
         await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/lines", new AddOrderLineRequest(delivery.Id, 1, null));
         var current = await Client.GetJsonAsync<OrderDto>($"/api/sales/orders/{order.Id}");
-        await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/payments", new AddPaymentRequest(current!.GrandTotalAmount, "Cash", null));
+        await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/payments", new AddPaymentRequest(current!.GrandTotalAmount, "Cash", null, null, null, null));
 
         var response = await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/lines", new AddOrderLineRequest(delivery.Id, 1, null));
 
@@ -128,10 +152,10 @@ public class SalesOrderTests(ApiTestFixture fixture)
         var unit = await MastersTestHelpers.CreateUnitAsync(Client, "Plate");
         var warehouse = await MastersTestHelpers.CreateWarehouseAsync(Client, fixture.BranchId, "KOT Test Store");
         var kitchenDish = await Client.PostJsonAsync("/api/masters/products", new UpsertProductRequest(
-            ApiTestFixture.Unique("Kitchen Dish"), "Inventory", null, null, unit.Id, warehouse.Id, null,
-            50, 150, true, 0, "Kitchen", null, true, true));
+            ApiTestFixture.Unique("Kitchen Dish"), ApiTestFixture.Unique("I"), "Inventory", null, null, unit.Id, warehouse.Id, null,
+            50, 150, true, 0, "Kitchen", null, true, true, false, Array.Empty<UpsertProductUnitConversion>()));
         var dish = await kitchenDish.ReadAsAsync<ProductDto>();
-        await Client.PostJsonAsync("/api/inventory/opening-stock", new CreateOpeningStockRequest(warehouse.Id, dish.Id, 20, 50, DateOnly.FromDateTime(DateTime.UtcNow)));
+        await Client.PostJsonAsync("/api/inventory/opening-stock", new CreateOpeningStockRequest(warehouse.Id, DateOnly.FromDateTime(DateTime.UtcNow), null, null, [new CreateOpeningStockLineRequest(dish.Id, 20, 50)]));
 
         var order = await (await Client.PostJsonAsync("/api/sales/orders", new CreateOrderRequest("Takeaway", null, null, null))).ReadAsAsync<OrderDto>();
         await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/lines", new AddOrderLineRequest(dish.Id, 1, null));
@@ -142,10 +166,68 @@ public class SalesOrderTests(ApiTestFixture fixture)
         Assert.Equal("Kitchen", kitchenTicket.Station);
         Assert.Equal(1, kitchenTicket.LineCount);
         Assert.False(kitchenTicket.IsReprint);
+        Assert.Equal($"KOT-{order.OrderNumber}-1", kitchenTicket.TicketNumber);
 
-        // Nothing became newly Pending since that first print — reprinting
+        // The ticket snapshot is the immutable audit trail: it keeps the item
+        // name and quantity exactly as they were sent, separate from the line.
+        var tickets = await Client.GetJsonAsync<List<KotTicketDto>>($"/api/sales/orders/{order.Id}/kot-tickets");
+        var sent = Assert.Single(tickets!);
+        Assert.Equal(kitchenTicket.TicketNumber, sent.TicketNumber);
+        Assert.Equal("Kot", sent.Kind);
+        Assert.Equal("Kitchen", sent.Station);
+        Assert.False(sent.IsReprint);
+        var sentLine = Assert.Single(sent.Lines);
+        Assert.Equal(dish.Name, sentLine.ItemName);
+        Assert.Equal(1, sentLine.Quantity);
+        Assert.Equal(dish.Id, sentLine.ProductId);
+
+        // Nothing became newly Pending since that first print �?" reprinting
         // immediately with no new lines is rejected, not silently a no-op.
         var reprint = await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/kot", new { });
         Assert.Equal(HttpStatusCode.BadRequest, reprint.StatusCode);
+
+        // The dedicated reprint endpoint, however, sends the whole ticket back
+        // (Sent + Pending lines) so a lost slip can be recovered.
+        var fullReprint = await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/kot/reprint", new { });
+        Assert.Equal(HttpStatusCode.OK, fullReprint.StatusCode);
+        var reprintResult = await fullReprint.ReadAsAsync<List<KotPrintResultDto>>();
+        var reprintTicket = Assert.Single(reprintResult);
+        Assert.Equal("Kitchen", reprintTicket.Station);
+        Assert.Equal(1, reprintTicket.LineCount);
+        Assert.True(reprintTicket.IsReprint);
+        Assert.Equal($"KOT-{order.OrderNumber}-2", reprintTicket.TicketNumber);
+
+        // A reprint is a NEW ticket row; the original is never overwritten.
+        tickets = await Client.GetJsonAsync<List<KotTicketDto>>($"/api/sales/orders/{order.Id}/kot-tickets");
+        Assert.Equal(2, tickets!.Count);
+        Assert.False(tickets[0].IsReprint);
+        Assert.True(tickets[1].IsReprint);
+        Assert.Equal(reprintTicket.TicketNumber, tickets[1].TicketNumber);
+        Assert.Single(tickets[1].Lines);
+    }
+
+    [Fact]
+    public async Task A_bar_only_order_produces_a_BOT_ticket()
+    {
+        var unit = await MastersTestHelpers.CreateUnitAsync(Client, "Glass");
+        var warehouse = await MastersTestHelpers.CreateWarehouseAsync(Client, fixture.BranchId, "BOT Test Store");
+        var drink = await (await Client.PostJsonAsync("/api/masters/products", new UpsertProductRequest(
+            ApiTestFixture.Unique("Bar Drink"), ApiTestFixture.Unique("B"), "Inventory", null, null, unit.Id, warehouse.Id, null,
+            50, 150, true, 0, "Bar", null, true, true, false, Array.Empty<UpsertProductUnitConversion>()))).ReadAsAsync<ProductDto>();
+
+        var order = await (await Client.PostJsonAsync("/api/sales/orders", new CreateOrderRequest("Takeaway", null, null, null))).ReadAsAsync<OrderDto>();
+        await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/lines", new AddOrderLineRequest(drink!.Id, 2, null));
+
+        var printed = await (await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/kot", new { })).ReadAsAsync<List<KotPrintResultDto>>();
+        var barTicket = Assert.Single(printed);
+        Assert.Equal("Bar", barTicket.Station);
+        Assert.Equal($"BOT-{order.OrderNumber}-1", barTicket.TicketNumber);
+
+        var tickets = await Client.GetJsonAsync<List<KotTicketDto>>($"/api/sales/orders/{order.Id}/kot-tickets");
+        var sent = Assert.Single(tickets!);
+        Assert.Equal("Bot", sent.Kind);
+        Assert.Equal("Bar", sent.Station);
+        var line = Assert.Single(sent.Lines);
+        Assert.Equal(2, line.Quantity);
     }
 }

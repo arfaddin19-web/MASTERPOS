@@ -7,8 +7,9 @@ import { JournalEntryTab } from './transactions/JournalEntryTab';
 import { PaymentEntryTab } from './transactions/PaymentEntryTab';
 import { OpeningBalanceTab } from './transactions/OpeningBalanceTab';
 import { ChartOfAccountsTab } from './transactions/ChartOfAccountsTab';
+import { OutstandingChequesTab } from './transactions/OutstandingChequesTab';
 
-const TABS = ['Purchase Invoice', 'Purchase Return', 'Journal Entry', 'Payment Entry', 'Opening Balance', 'Chart of Accounts'] as const;
+const TABS = ['Purchase Invoice', 'Purchase Return', 'Journal Entry', 'Payment/Receipt Voucher', 'Opening Balance', 'Chart of Accounts', 'Outstanding Cheques'] as const;
 type Tab = (typeof TABS)[number];
 
 export function TransactionsPage() {
@@ -20,9 +21,10 @@ export function TransactionsPage() {
       {tab === 'Purchase Invoice' && <PurchaseInvoiceTab />}
       {tab === 'Purchase Return' && <PurchaseReturnTab />}
       {tab === 'Journal Entry' && <JournalEntryTab />}
-      {tab === 'Payment Entry' && <PaymentEntryTab />}
+      {tab === 'Payment/Receipt Voucher' && <PaymentEntryTab />}
       {tab === 'Opening Balance' && <OpeningBalanceTab />}
       {tab === 'Chart of Accounts' && <ChartOfAccountsTab />}
+      {tab === 'Outstanding Cheques' && <OutstandingChequesTab />}
     </AppShell>
   );
 }

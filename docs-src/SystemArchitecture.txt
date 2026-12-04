@@ -1,0 +1,126 @@
+# ============================================================
+# MasterPOS – System Architecture documentation source
+# Markers: = H1, == H2, === H3, P paragraph, B bullet, N numbered
+# ============================================================
+= MasterPOS System Architecture
+== 1. Overview
+P: MasterPOS is a single-tenant, local-server-per-client restaurant POS. One machine in the shop runs everything: the SQL database, the ASP.NET Core 8 API that owns the business logic, the web front end (which the API itself serves from its wwwroot folder), and the background services that print. There is no cloud, no other server, and nothing on the Internet. Billing, stock, payroll and reports all work on the local network only, even if the shop loses its Internet connection.
+P: The front end is not an ordinary web page. It is a Progressive Web App (PWA): the shop staff open it with a browser, but it can be installed on the phone home screen and works offline after the first load through a service worker. The phones in the shop simply open the POS on the server's LAN address.
+== 2. Topology and ports
+P: A typical deployment has these machines:
+B: The server (the shop's main POS computer): runs SQL Server Express (instance 'localhost\SQLEXPRESS', database 'MasterPOS') and the MasterPOS.Api.exe web server on the same box.
+B: The billing/cash counter terminal(s): another screen, often a second monitor on the same box.
+B: The kitchen/bar printers: network or USB printers that receive the KOT tickets.
+B: Staff phones/tablets: open the PWA from the same LAN, no install needed.
+N: The API listens on port 5285 (plain HTTP) AND port 443 (HTTPS) on the same process, both bound to 0.0.0.0 so every device on the LAN can reach them.
+N: Phones use http://<server-ip>:5285 for everyday POS work.
+N: HTTPS on https://<server-ip> exists so that Android Chrome can offer the install-PWA prompt — a service worker and manifest require a secure context, and plain HTTP does not offer one.
+P: The HTTPS certificate is a self-signed 'masterpos-lan.pfx' stored in the publish folder, with a Subject Alternative Name for every LAN IP and the server hostnameasi, so the browser's lock stays valid on every device on the network. The certificate's password lives in the live appsettings.json (not in the repository), so the repo can be shared without revealing the credential.
+== 3. Regulatory/security guards in the data
+P: The accounting design goal is immutability of everything already printed or financially posted:
+B: Bill-Type: every closed bill is classified Pan (a PAN purchase), Vat (a VAT invoice) or Non-Vat/plain, and the classification is stored forever.
+B: Status machine: a bill moves Open -> OnHold / PartiallyPaid -> Closed. Once Closed it is final.
+B: Database triggers: when the money or printed documents cannot be edited after the fact, the rule is enforced by SQL Server triggers (and by the application layer too). Closed/printed bills and printed credit notes are immune to UPDATE/DELETE; only the correct compensating document (a sales return / credit note) is the supported way to reverse.
+P: This is not an annoyance: it is the property that makes the books auditableched. If a waiter made a mistake on a printed bill, nobody can silently rewrite history — the correction is a proper credit note that appears in the reports and posts to the ledgers.
+
+== 4. Solution structure
+P: The code is organised as .NET 8 backend plus a TypeScript/React front end:
+B: backend/src/master controlling the company: the API (composition root, controllers, middleware, the SPA host), the application layer (use cases around products, orders, billing, returns, purchases, inventory, payroll, accounts), the domain layer (entities, value objects, rules), and the infrastructure layer (EF Core data access).
+B: backend/src/MasterPOS.Migrator: a small console that applies schema migrations against the real connection string, used during upgrades.
+B: frontend: the React SPA (Vite build, TypeScript) with the PWA manifest, service worker and icons in frontend/public; built into frontend/dist.
+B: backend/tests/MasterPOS.Tests: xUnit test project (56 tests) that runs against the live SQL Server.
+== 5. Front end architecture
+P: The SPA is a single-page app. Routing and page catalogue:
+B: /login — sign-in (PWA login including the QR that opens this manual).
+B: / pos / floor, / pos / table / :id — the floor grid and the order screen.
+B: /billing/floor and /billing present: bill picker and closing screen.
+B: /orders/list etc. — running bills, held bills.
+B: /returns — sales returns / credit notes.
+B: /masters/... products, categories, groups, units, tables, parties, BOM, offers, members.
+B: /transactions/... purchases, purchase returns, stock transfers, stock adjustments, opening stock, party payments, vouchers.
+B: /inventory/... warehouse stock ops and inventory reports.
+B: /accounts/... chart of accounts, ledgers, sub-ledgers, journals, vouchers, reconciliation, confirmation.
+B: /reports/... the report catalogue.
+B: /workforce/... employees, attendance, leave, advances.
+B: /payroll/... salary structures, payroll runs, pay slips, TDS.
+B: /users-and-roles — user accounts, roles, permissions.
+B: /settings — company/business, business day/session, PIN, printers, backups.
+P: Data flow: the front end talks to the API with fetch; state is refetched from the API rather than mirrored, so the floor grid and the reports always reflect the server's truth. The Floor Grid has two extra features that came out of real shop feedback:
+B: A small refresh button on the Floor list that refetches ONLY the tables and open orders (not the whole page) — used before billing or any time the floor might be stale.
+B: After a Split, Transfer, Merge or Hold, MasterPOS redirects the browser back to the table list automatically; combined with the refetch, the old table never keeps displaying the pre-operation item count.
+== 6. API surface (representative endpoints)
+P: The API is REST/JSON over the SPA. Representative endpoints:
+B: POST /api/auth/login, /api/auth/refresh — issue and refresh JWTs.
+B: GET /api/tables/floor (with held status) — the floor grid + held bills strip.
+B: POST /api/orders — open an order (dine-in/takeaway/delivery).
+B: POST /api/orders/{id}/items — add lines; POST /api/orders/{id}/send — KOT print.
+B: POST /api/orders/{id}/split, /transfer, /merge, /hold, /cancel.
+B: POST /api/billing/{id}/pay — take partial or full payment (mode-aware, per-role).
+B: POST /api/bills — close bill (prints Pan/VAT/non-VAT ticket).
+B: POST /api/returns — create sales return / credit note.
+B: CRUD masters: /api/products, /api/categories, /api/parties, /api/tables, /api/bom...
+B: /api/purchases, /api/stock/transfers, /api/stock/adjustments, /api/stock/opening.
+B: /api/vouchers (journal/payment/receipt), /api/accounts/* ledgers, /api/accounts/reconcile.
+B: /api/reports/* — the report catalogue, Summary/Detail, breakdowns and exports.
+B: /api/workforce/* and /api/payroll/run.
+B: /api/settings/backup, /api/admin/day/close.
+P: Every endpoint is protected by a JWT; the token carries the user's role, and role permissions filter which screens/buttons are reachable and which actions are allowed server-side (defense in depth — the UI hides buttons, the API refuses requests).
+== 7. Order and billing state machine
+P: A bill's life is strictly ordered and traceable:
+N: Open — the order is created (dine-in/takeaway/delivery), lines are added.
+N: KOT sent — the ticket prints via the print pipeline; the line becomes 'sent' and is then only mutable through split, transfer, merge, hold or return flows.
+N: Hold — the bill is held; the table frees up and the held bill goes to the held-bills strip, recallable later.
+N: PartiallyPaid — some payment was taken, the table card turns yellow.
+N: Closed — fully paid; the bill type (Pan/VAT/non-VAT) is locked in, the invoice prints, the day's registers update不可, and nothing below can change.
+P: Sales Returns attach to their original closed bill as a credit note (the compensating document), so closed bills stay immutable and the money loop stays complete.
+== 8. Print pipeline (KOT and bills)
+P: Printing is asynchronous and never holds up a sale:
+B: Every print request is a row in the PrintJobs table (with printer, document, payload, status).
+B: BackgroundPrintService drains the queue per printer (a dedicated worker 'lane' per printer) with a 15-second write timeout per job, so one stuck printer does not block the others.
+B: If a printer is off or paper runs out, the job stays queued and is retried automatically — nothing is lost.
+B: KOT tickets, bills, reprints and returns all go through the same pipeline.
+B: PrintJobRetentionService sweeps Success/Failed rows older than PrintJobs:RetentionDays (default 30) so the queue table stays small.
+P: Two background services run inside the API process: the print service and the retention sweep. The API also exposes 'reprint' endpoints that re-push the printable content into the queue without duplicating the bill.
+== 9. Background services and the watchdog
+P: Two supervisors keep the shop alive:
+B: BackgroundPrintService — writes to the printers, retrying automatically (per-printer lanes, 15s timeout, job retention 30 days).
+B: PrintJobRetentionService — keeps the print queue table from growing forever.
+P: Outside the API there is a self-healing watchdog (C:\apibuild17\watchdog-api.ps1):
+B: It runs from a Scheduled Task 'MasterPOS API Watchdog' every 2 minutes AND from the Startup folder (MasterPOS-API.cmd), so a plain restart of the computer also brings the API back immediately instead of waiting for the poller.
+B: It checks that something answers on http://127.0.0.1:5285/ ; if not, it (re)starts MasterPOS.Api.exe.
+B: Everything is logged to C:\apibuild17\watchdog.log.
+P: This exists because the API is a console-exe process and has been seen to die with no crash trace (a real incident mid-day when port 5285 stopped answering and the whole SPA/LAN went down with it). The watchdog heals that class of failure automatically.
+== 10. Build and deployment (why it is done in this order)
+P: The front end must always be published LAST, otherwise a stale copy can be copied over the new app.
+N: Stop the live API first (its DLLs are locked while running): Stop-Process -Name MasterPOS.Api
+N: Publish: dotnet publish backend/src/MasterPOS.Api/MasterPOS.Api.csproj -c Production -r win-x64 --self-contained true -o C:\MASTERPOS\.publish-temp
+N: Robocopy the publish output to C:\apibuild17, excluding wwwroot, Migrations, Pages, ViewModels, Properties, DataLogs, *.pubxml AND all appsettings*.json.
+N: Never overwrite C:\apibuild17\appsettings.json — it is the live settings (Cors:AllowedOrigins, Server:Url/HttpsUrl/CertPath/CertPassword, PrintJobs). The repo copy is only a template; copying it to production previously wiped the certificate password and broke HTTPS/443. Only seed the live file if it is missing.
+N: Front end produced last: robocopy frontend\dist C:\apibuild17\wwwroot /E
+N: Prune stale assets: remove any C:\apibuild17\wwwroot\assets\* not present in the newly built frontend\dist\assets (the hashed filenames change every build; compare against the fresh dist, not just index.html, because lazy chunks are not named in index.html).
+N: Start: Start-Process C:\apibuild17\MasterPOS.Api.exe (WindowsIdentity with only ASPNETCORE_ENVIRONMENT=Production; the bind comes from Server:Url=http://0.0.0.0:5285).
+B: The generated .pfx must be regenerated in place whenever the server's LAN IP or hostname changes (SANs), with its password set in the live appsettings.json.
+B: A manual 'Take Backup' from Settings snapshots all data; the watchdog and the day-close routine also back up, and restore can bring any saved state back.
+== 11. Data storage
+P: SQL Server Express on the shop box holds the 'MasterPOS' database. Core sales storage:
+B: Sales.Orders — the bills (table/takeaway/delivery, bill type, status, totals, cashier, business day).
+B: Sales.OrderLines — line items with product, qty, rate, VAT, discount, KOT status (pending/sent), return tracking.
+B: Sales.OrderPayments — the payments with mode, amount, cashier, timestamped.
+B: Sales.SalesReturns / Sales.SalesReturnLines — the credit notes (immutable).
+B: Product/warehouse masters, stock movements (opening, transfers, adjustments — each a ledger entry), purchases, party ledgers, payroll and workforce tables.
+P: Referential integrity and the immutability triggers live in the database, so the rules hold even if a client or the API ever misbehaves.
+== 12. Migration and upgrades
+P: Schema changes are managed with EF Core migrations (SQL Server 8.0.11). Publishing never carries Migrations folders: for development run 'dotnet ef database update'; for production build MasterPOS.Migrator (console) and run it once against the real connection string. No-DDL changes (like the print retention setting) need no migration.
+== 13. Tests
+P: The test project (backend/tests/MasterPOS.Tests, xUnit, 56 tests) runs against the live SQL Server: it exercises the order flow (open -> send -> partial pay -> close), split/transfer/merge/hold, returns, stock movements, the payroll run and the report backends. A change that would break the cash loop or the immutability triggers fails in CI.
+== 14. Known pre-existing lint/type notes
+P: The front end still has some pre-existing (unchanged) tsc -b warnings in BankReconciliationTab, LedgerAccountBrowser, PartyReconciliationTab, AdvancesTab and EmployeesTab. They do not affect the published build. Do not 'fix' them as part of a feature change without checking you are not broadening the diff.
+== 15. Security checklist from the last audits
+B: JWT secret is a placeholder in the repo (CHANGE_ME_TO_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_BYTES_LONG); the live value is set in the production appsettings.json which is never copied from the repo.
+B: HTTPS certificate password is only in the live appsettings.json, never in the repo.
+B: Roles/permissions are enforced server-side, not merely hidden in the UI.
+B: Day close + automatic backup happen on lock; stored backups are the recovery path.
+B: The old installed 'MasterPOS' Windows Service on :5080 from a prior installer build is left alone; it is not part of the current deployment.
+B: Elevated orphaned MasterPOS.Api.exe processes may exist and can only be killed from an elevated shell — they are harmless and must not be 'cleaned up'.
+== 16. Report backlog (never block the POS)
+P: Reports are deliberately a heavyweight background activity: they run in their own partition of the API, never blocking the order/billing path, so the cashier is not slowed down when someone prints a Trial Balance during lunch hour.

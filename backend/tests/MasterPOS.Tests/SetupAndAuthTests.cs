@@ -22,15 +22,22 @@ public class SetupAndAuthTests(ApiTestFixture fixture)
     {
         var response = await fixture.AdminClient.PostJsonAsync("/api/setup", new SetupCompanyRequest(
             CompanyName: "Second Company",
+            RegisteredName: null,
             BusinessType: "Cafe",
+            PanNumber: null,
             TaxRegistrationType: "Pan",
             VatRegistrationNumber: null,
             VatRatePercent: 13,
             PayrollEnabled: false,
+            TdsEnabled: true,
+            BillingEnabled: true,
+            BillPrintingEnabled: true,
             BranchName: "Branch",
             City: null,
             Address: null,
             Phone: null,
+            PaymentModes: null,
+            Printers: null,
             AdminFullName: "Someone",
             AdminUsername: "someone",
             AdminPassword: "Someone@12345",
@@ -43,7 +50,7 @@ public class SetupAndAuthTests(ApiTestFixture fixture)
     public async Task Login_with_the_right_password_returns_a_token_and_the_full_permission_matrix()
     {
         var response = await fixture.Factory.CreateClient().PostJsonAsync(
-            "/api/auth/login", new LoginRequest("test-admin", "TestAdmin@12345!"));
+            "/api/auth/login", new LoginRequest("test-admin", "TestAdmin@12345!", fixture.FixtureOrg));
 
         var login = await response.ReadAsAsync<LoginResponse>();
 
@@ -60,7 +67,7 @@ public class SetupAndAuthTests(ApiTestFixture fixture)
     public async Task Login_with_the_wrong_password_is_rejected()
     {
         var response = await fixture.Factory.CreateClient().PostJsonAsync(
-            "/api/auth/login", new LoginRequest("test-admin", "definitely-wrong"));
+            "/api/auth/login", new LoginRequest("test-admin", "definitely-wrong", fixture.FixtureOrg));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

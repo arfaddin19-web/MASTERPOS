@@ -25,7 +25,7 @@ public class WorkforceTests(ApiTestFixture fixture)
         Assert.Equal(HttpStatusCode.NoContent, deletable.StatusCode);
 
         var locked = await CreateEmployeeAsync();
-        await Client.PostJsonAsync("/api/workforce/advances", new CreateEmployeeAdvanceRequest(locked.Id, 1000, DateOnly.FromDateTime(DateTime.UtcNow), null));
+        await Client.PostJsonAsync("/api/workforce/advances", new CreateEmployeeAdvanceRequest(locked.Id, 1000, DateOnly.FromDateTime(DateTime.UtcNow), null, "Cash"));
 
         var deleteAfterHistory = await Client.DeleteAsync($"/api/workforce/employees/{locked.Id}");
         Assert.Equal(HttpStatusCode.Conflict, deleteAfterHistory.StatusCode);
@@ -69,18 +69,18 @@ public class WorkforceTests(ApiTestFixture fixture)
     {
         var employee = await CreateEmployeeAsync();
         var advance = await (await Client.PostJsonAsync("/api/workforce/advances",
-            new CreateEmployeeAdvanceRequest(employee.Id, 1000, DateOnly.FromDateTime(DateTime.UtcNow), null))).ReadAsAsync<EmployeeAdvanceDto>();
+            new CreateEmployeeAdvanceRequest(employee.Id, 1000, DateOnly.FromDateTime(DateTime.UtcNow), null, "Cash"))).ReadAsAsync<EmployeeAdvanceDto>();
 
-        var overRecover = await Client.PostJsonAsync($"/api/workforce/advances/{advance.Id}/recover", new RecordAdvanceRecoveryRequest(1500));
+        var overRecover = await Client.PostJsonAsync($"/api/workforce/advances/{advance.Id}/recover", new RecordAdvanceRecoveryRequest(1500, "Cash"));
         Assert.Equal(HttpStatusCode.BadRequest, overRecover.StatusCode);
 
         var partial = await (await Client.PostJsonAsync($"/api/workforce/advances/{advance.Id}/recover",
-            new RecordAdvanceRecoveryRequest(400))).ReadAsAsync<EmployeeAdvanceDto>();
+            new RecordAdvanceRecoveryRequest(400, "Cash"))).ReadAsAsync<EmployeeAdvanceDto>();
         Assert.Equal(600, partial.Balance);
         Assert.Equal("PartiallyRecovered", partial.Status);
 
         var full = await (await Client.PostJsonAsync($"/api/workforce/advances/{advance.Id}/recover",
-            new RecordAdvanceRecoveryRequest(600))).ReadAsAsync<EmployeeAdvanceDto>();
+            new RecordAdvanceRecoveryRequest(600, "Cash"))).ReadAsAsync<EmployeeAdvanceDto>();
         Assert.Equal(0, full.Balance);
         Assert.Equal("Recovered", full.Status);
     }

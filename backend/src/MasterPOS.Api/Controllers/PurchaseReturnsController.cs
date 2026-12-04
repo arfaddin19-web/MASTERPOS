@@ -28,10 +28,31 @@ public class PurchaseReturnsController : ControllerBase
         catch (AppException ex) { return NotFound(new { message = ex.Message }); }
     }
 
+    [HttpGet("next-number")]
+    public async Task<ActionResult<NextPurchaseReturnNumberDto>> NextNumber([FromQuery] DateOnly? date, CancellationToken ct)
+    {
+        try { return Ok(await _returns.GetNextNumberAsync(date ?? DateOnly.FromDateTime(DateTime.UtcNow), ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("returnable-items")]
+    public async Task<ActionResult<ReturnableItemsDto>> ReturnableItems([FromQuery] Guid invoiceId, CancellationToken ct)
+    {
+        try { return Ok(await _returns.GetReturnableAsync(invoiceId, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPost]
     public async Task<ActionResult<PurchaseReturnDto>> Create(CreatePurchaseReturnRequest request, CancellationToken ct)
     {
         try { return Ok(await _returns.CreateAsync(request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<PurchaseReturnDto>> UpdateHeader(Guid id, UpdatePurchaseReturnHeaderRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _returns.UpdateHeaderAsync(id, request, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 

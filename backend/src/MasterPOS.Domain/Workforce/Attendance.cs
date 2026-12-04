@@ -2,7 +2,7 @@ using MasterPOS.Domain.Common;
 
 namespace MasterPOS.Domain.Workforce;
 
-public class Attendance : AuditableEntity
+public class Attendance : CompanyOwnedEntity
 {
     public Guid EmployeeId { get; set; }
     public DateOnly AttendanceDate { get; set; }

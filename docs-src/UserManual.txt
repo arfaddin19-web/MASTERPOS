@@ -1,0 +1,223 @@
+# ============================================================
+# MasterPOS User Manual — operator guide source
+# Markers: # H1, ## H2, ### H3, P paragraph, B bullet, N numbered
+# ============================================================
+
+# 1. Welcome
+P: Welcome to MasterPOS. This manual is written for the people who actually run the shop every day: the cashier at the billing counter, the server who takes orders on the floor, the kitchen/bar in the back, and the manager who keeps the business running. It explains where everything lives on the screen, what each button does, and what to do when something does not behave the way you expect.
+P: You do not need to know anything about computers or databases to use this manual. MasterPOS was built to look and behave like the paper flow a restaurant already has: a floor with tables, a kitchen with printed tickets, and bills that are safe and cannot be changed once printed.
+P: This manual follows a real shift from start to finish: open the shop, log in, look at the floor, take an order, send it to the kitchen, bill the guest, close the day double-entry booking spring login.
+
+# 2. Signing in and signing out
+P: Every person who works on the machine signs in with their own user name and PIN. Your user name and your buttons depend on the job you were given.
+## 2.1 The login page
+N: Switch on the computer. MasterPOS opens and shows the login screen.
+N: Type your user name (the manager gives you this; it is usually your first name or the initials).
+N: Type your PIN (a short number that only you know). Keep it to yourself.
+N: Tap Sign In.
+P: Next to the sign-in button there is a small book-like icon that opens this very manual at any time, from the login screen and from inside the program.
+## 2.2 What your user name can do
+P: Your job (manager, supervisor, cashier, waiter, kitchen) decides two things: which screens you can open, and what you are allowed to do inside them. For example, a waiter can take an order in most shops but cannot take a payment or change a price.
+P: If a button is missing or a screen says you are not authorised, that is not a fault: your job simply does not include it. Ask the manager if you think you should have it; the manager can change it in Settings (see Chapter 17 below).
+## 2.3 Signing out
+N: Tap your name / the Sign Out entry in the top menu.
+N: If you are in the middle of an order that has not been sent to the kitchen, MasterPOS asks whether you want to save the changes or leave them as the server had them. Choose the option that matches what you intended. An order already sent to the kitchen is never lost.
+P: MasterPOS also watches for you leaving the POS area (for example tapping the browser back button or switching to another section) and cleans up an open order you forgot to save — it will not leave a half-made order stuck on a table quietly.
+
+# 3. The floor grid (tables)
+P: The floor grid is the page you see when you open the Order tab. Every table in your shop is a coloured card on a grid, so the whole floor fits on one screen. This is the page your staff will look at most.
+## 3.1 Reading the cards
+B: Green card = vacant table, available for new guests.
+B: Red card = occupied — there is an open order / running bill on that table.
+B: Yellow card = partially paid — the guest has paid part of the bill, the rest is still pending.
+B: On every occupied card you can see the bill number, how long ago it was opened, and the running total for that table.
+## 3.2 Floors (levels / zones)
+P: If your shop has more than one floor or area (Ground, First, Bar, Terrace, ...), a row of tabs above the grid filters the cards by that floor. All shows every table; tapping a floor name shows only that floor, with the count for each floor.
+## 3.3 Refreshing just the floor
+P: At the top-left of the floor grid, next to the Floor Overview heading, there is a small round button with a circular arrow on it. Tapping it refreshes only the tables and the open orders — it does not reload or interrupt the rest of the pagedarcy You use it, for example, right before billing or before taking a payment, if you want to be sure the floor is completely current: you do not need to reload the whole page.
+P: MasterPOS also sends you back to this floor grid automatically after a split, a transfer, a merge or a cancellation. So the table you split away from, or the table that freed up after a transfer, shows its true new state — it never keeps showing its old item count.
+
+# 4. Opening an order (taking a bill)
+P: Taking an order means: choose where the guest sits (or takeaway), pick the products, and send the order to the kitchen so it starts cooking.
+## 4.1 Dine-in
+N: On the floor grid, tap the table card for the table the guest is sitting at.
+N: The Order screen opens for that table golden badge. Search for a product by name, or tap a product category, then tap the product you want.
+N: MasterPOS adds the product to the running order with quantity 1. Tap again to add another of the same product, or use the + and - buttons on that line to adjust the quantity.
+N: Repeat for every item on the order.
+N: When the order is complete, tap the kitchen ticket button to send it to the kitchen/bar. The ticket prints on the kitchen (KOT) printer, and the item stays on the bill but is now marked as sent.
+P: A table that already has a running order shows a red card. Tapping it reopens that same order so you can add more items or correct a mistake.
+## 4.2 Takeaway / delivery
+P: On the Order tab, instead of tapping a table, tap Takeaway (or Takeaway/delivery for the Billing mode). A takeaway order is started without a table, and shows in its own strip on the floor. It works the same way as a table order once opened.
+## 4.3 Moving an order to another table (transfer)
+P: Sometimes guests move tables, or you need to move an order so a bigger table can host a party. Tap Transfer (in the order options), pick the destination table, and confirm. MasterPOS moves the whole order, frees the old table, and sends you back to the floor grid where the old table now shows vacant.
+
+# 5. Splitting a bill
+P: Splitting is how one bill becomes two (or more), for example when two families share one table and each wants their own bill, or when a large party wants separate bills.
+N: Open the order that needs splitting.
+N: Tap Split.
+N: For each line you want to move into the new bill, enter the quantity that should go to the new bill (the rest stays on the original bill). You can send the split portion to another table if you wish.
+N: Tap Split Off. MasterPOS creates a new order for the moved items expires, prints nothing by itself (the new bill prints only when you close it), and takes you back to the floor grid.
+P: After the split the original (old) table card shows its new, remaining item count — it no longer keeps showing the pre-split quantity. If you ever want to double-check the floor, tap the small refresh button described in section 3.3.
+P: MasterPOS never deletes a cooked/sent item silently. Items that were already sent to the kitchen go through the proper cancellation flow with a reason, printed on the next ticket.
+
+# 6. Merging orders
+P: Merging combines two open orders into one bill. This is useful when the kitchen is still cooking two halves of a party, or back when a bill was accidentally split and you want to bring it back together.
+N: Open one of the two orders (this will be the bill that survives).
+N: Tap Merge.
+N: Choose the second order (the one that will be swallowed into the first).
+N: Confirm. The two orders become one bill, the second order's table frees up, and MasterPOS returns you to the floor grid.
+P: Merged source table also shows its freed/vacant state on the floor because MasterPOS returns you there automatically.
+
+# 7. Holding and recalling a bill
+P: Hold is used when the kitchen batch is done but the guest has not yet paid, and you want to free up the table for a new party: for example a table at a bar where the next guests can sit while the bill stays open.
+N: Open the order you want to hold.
+N: Tap Hold. MasterPOS marks the bill as held and frees the table — the table card turns vacant.
+P: Held bills are shown in the Held Bills strip below the floor, and you can recall one by tapping its ticket. Recalling reopens the order so you can add more items or take the payment.
+
+# 8. Billing (closing a bill)
+P: Billing is where you take the guest's money and print the final bill. When the bill is closed, it can never be changed or deleted — it is a permanent tax record.
+## 8.1 Opening the Billing screen
+N: On the Billing tab you will see the same floor gridvoltution This time the cards are marked for payment.
+N: Tap the table with the bill you want to closearcía Or use the strip to pick a takeaway/delivery or a held bill.
+## 8.2 Taking payment
+P: The bill shows the totals: items, sub-total, discount (if any), VAT, any round-off, and the grand total.
+N: Choose how the guest pays: Cash, Card, or any payment mode your shop has enabled (in Settings > Payment Modes).
+N: Type the amount given / the amount paid.
+N: MasterPOS shows the balance. If the guest partly pays, the bill still shows the remaining balance; you can complete it later with another payment (for example a part-payment now and the rest at close).
+P: When the remaining balance is zero, close the bill. The bill (Pan / VAT / plain, as your shop is set) prints immediately on the bill printer, and the bill number keeps counting up automatically.
+P: Payments are also recorded against the payment mode ledger (Cash, Bank/Card, College credit, etc.), so the cashier's count at day end matches the machine.
+## 8.3 Credit sales
+P: If your role allows it (Settings > Users / POS Permissions), you can sell on credit to a party/customer. The payment goes to that party's account instead of the payment mode ledger, and it is recovered later through the Accounts > Party Payments screen.
+P: Some modes (e.g. 'college card' / staff credit) may only be allowed to specific roles. If you do not see a mode, your role is not allowed to use it.
+
+# 9. Printing and kitchen tickets
+## 9.1 KOT (Kitchen Order Ticket)
+P: When you send an order from the Order screen, a KOT prints on the kitchen/bar printer. It lists the items, quantities and any notes, and the table number. The kitchen uses it to start preparing.
+## 9.2 Reprinting KOT
+P: If a KOT is lost, tap Reprint to send the same ticket to the kitchen again — it does not add items to the bill, it just prints the ticket again.
+## 9.3 Reprinting a receipt / bill
+P: From the Billing/closed-bill area, Select a previously closed bill and choose Reprint to print a copy of the document (the copy shows a "Copy" mark). You never lose a bill: everything printed stays safe.
+## 9.4 Printers
+P: The manager sets up the printers in Settings > Printers: the bill printer, the kitchen/bar (KOT) printer, and optionally receipt/label printerschedlardSC. Each printer has its own paper size and speed.
+P: Printing never holds up the sale. If a printer is not responding, the bill still closes and the print job is queued and retried automatically, so the sale is never lost.
+
+# 10. Returns and credit notes
+P: A return (credit note) is how you undo part of a closed, paid bill — for example when a guest is not happy with an item and you refund it after the bill was already printed and paid.
+N: From the Returns tab, find the bill you need to return against it (by bill number or date).
+N: Choose which items and quantities are being returned.
+N: Confirm. MasterPOS creates a credit note (sales return), reduces stock for those items, and posts the credit back to the payment mode / party account.
+P: Posted credit notes can never be changed or deleted. If you make a mistake, do not try to edit the note — take the management decision on how to fix it (usually a fresh entry). This is a legal/tax protection, not a limitation.
+
+# 11. MasterPOS around the shop — scan bust then gape the screen (finance snapshot)
+P: The main home/dashboard screen is the heart of the operation:
+N: Today's sales (cash and credit separately).
+N: Today's bills count.
+N: Current open orders and where they are (which tables are busy).
+N: Quick shortcuts to the POS, orders and reports.
+P: Use the left menu to move between areas. It has groups: POS, Dashboard, Orders/Kitchen, Billing, Reports, Masters (products, tables, parties), Inventory/Stock, Purchases, Workforce (employees, attendance, payroll), Accounts/Transactions, and Settings. What exactly is shown depends on your role.
+
+# 12. Masters (products, tables, parties)
+P: Masters is where some once, see everywhere data lives products, categories, groups, units, tables, parties/customers, warehouses and offers. Normally only the manager edits mastersmart.
+B: Products – name, short code, unit, category, group, sale price, cost, VAT rate, opening stock/warehouse, low-stock alerts.
+B: Product categories & groups – used to organise the product list and to run category/group-wise reports.
+B: Units – the units used for stock (kg, pcs, litre, ...).
+B: BOM (Bill of Materials) – for products that are made from components (e.g. a dish made from raw items); MasterPOS can break them down for stock.
+B: Tables – the dining tables shown on the floor.
+B: Warehouses – where stock lives (Main, Bar, Store...); stock is tracked per warehouse.
+B: Parties – customers and suppliers, used for credit sales, purchases and accounts.
+B: Members – loyalty/member records with balances.
+B: Discount Offers – special prices / discounts on products or groups (used with the Offers feature).
+P: Editing a master is immediate: change a product's price and it takes effect on the next order. Nothing here disappears by itself; if you want to remove a product that is only used in historical bills, the system lets you deactivate/archive it without touching the old printed bills.
+
+# 13. Stock and inventory
+P: MasterPOS keeps a running stock record and a value. Stock moves in and out of warehouses:
+B: Purchase Invoices add stock (in).
+B: Sale bills reduce stock (out) — every sold item posts a stock entry automatically.
+B: Sales returns add the returned items back.
+B: Purchase returns remove the returned items (out).
+B: Stock transfers move items between warehouses (out of one, into another).
+B: Stock adjustments correct counted stock (e.g. tip out, spillage) both up and down, with a reason.
+P: The Stock Summary / Stock Ledger reports show quantity and value per item per warehouse, with opening, in, out and closing. Stock Valuation shows the total value on hand.
+P: MasterPOS lets you add an Opening Stock entry when you start using the system or when you take over a warehouse, so the books start from reality, not zero.
+
+# 14. Purchases
+P: Purchases are how you record what you bought from suppliers:
+B: Purchase Invoice – records the supplier, items, quantities, rates, discount and VAT, and posts to the supplier/purchase ledger.
+B: Purchase Return – records goods you sent back to the supplier (credit note).
+B: Purchase reports (Purchase Book, Itemwise, Supplierwise, and Purchase Summary) show what you spent, to whom, and when.
+
+# 15. Accounts and transactions
+P: MasterPOS is a full double-entry accounting system under the hood, but you do not need to see the debits and credits unless you want to:
+B: Party Payments – record payments you receive from customers and make to suppliers, and see the outstanding balance for each party.
+B: Payment / Receipt / Journal vouchers – for manual entries when you need them (petty cash, bank charges, corrections).
+B: Chart of Accounts – the account list behind the books.
+B: Bank Reconciliation – match your bank statement lines against the bills, so your cash book and bank books agree.
+B: Ledger / Party Ledger – the running account statement for any account or party.
+P: Every sale, purchase, payment, return and payroll entry posts automatically to the correct ledgers, so the money always balances without you doing anything.
+
+# 16. Reports
+P: Reports is the biggest catalogue in MasterPOS. Pick a report, choose Summary or Detail, choose the breakdown (bill-wise, item-wise, store-wise, etc.), and a date range. Every report can be printed or exported.
+B: Sales reports – Sales Book, Sales Itemwise, Itemwise Receipt, Sales Register, Top Sellers, Sales Collection (cashier/mode-wise).
+B: VAT reports – VAT Sales Register (bill-wise, taxable/VAT split), VAT Summary, VAT Purchase Register, VAT Purchase Return, VAT Sales Return.
+B: Stock reports – Stock Summary, Stock Ledger, Stock Valuation.
+B: Purchase reports – Purchase Billwise, Purchase Itemwise, Purchase Summary.
+B: Accounting reports – Party Ledger, Sales ledger, Purchase ledger, Journal, Trial Balance, Profit & Loss, Income Tax (TDS), and GST-style registers.
+B: Management reports – Sales Forecast, Profitability by item, Employee/Workforce reports, Payroll.
+P: VAT reports split every line into taxable value + VAT and keep PAN (non-VAT) bills separately, exactly the layout the tax department expects.
+
+# 17. Workforce and payroll
+P: The Workforce area (usually manager/HR) covers:
+B: Employees – the worker list with their details and pay parameters.
+B: Attendance – daily in/out records, overtime, leave.
+B: Leave – leave requests and balances.
+B: Advances – money given to employees in advance of salary.
+B: Payroll – monthly salary generation per employee, with allowances, deductions, TDS/tax slabs and payslips.
+P: Payroll reads the attendance and leave, applies the salary structure, deducts advances and taxes, and posts the payroll entries to the accounting so that it is all consistent.
+
+# 18. Settings
+P: Settings is where the shop is configured. Most of it the manager sets once:
+B: Business info / company – name, address, PAN, VAT number, currency and fiscal year start.
+B: Users & roles – user accounts and what each role can do (which screens, which buttons).
+B: POS permissions – per-role POS powers (allow credit sale, allow cancel, allow split, etc.).
+B: Printers & paper – as in Section 9.4.
+B: Payment modes – the payment methods offered in billing.
+B: Backup – automatic and manual backup of all data (MasterPOS backs itself up, so a mistake or a crash never loses the books). The backup folder is set here.
+B: Day/session – the business day and POS session control.
+P: If you do not see Settings, your role does not include it — ask the manager.
+
+# 19. Day end, backup and the watchdog
+P: At the end of the day, the manager or a supervisor closes the day/session:
+N: MasterPOS closes the POS session from the day closed.
+N: The system prints the day summary (sales total, payments by mode, open/held bills warning) and locks the day so nothing can change after closing.
+N: It makes a backup automatically (and you can take one at any time from Settings > Backup).
+P: MasterPOS self-heals: a small watcher (Watchdog) checks every couple of minutes that the local server is answering. If the terminal ever stops responding, the watcher restarts it automatically without you having to know: you see a brief pause and then the screen is back. If the app is ever down, tell the manager — the watcher log records exactly what happened.
+
+# 20. Where problems usually belong
+B: Old table keeps showing old item count after split / transfer / merge / hold: this is now fixed — MasterPOS sends you back to the floor grid automatically and you can always refetch just the floor with the small refresh button at the top of the grid, so the cards always show the true state.
+B: A printed bill does not reprint: it can and does (Section 9.3), but remember a printed/closed bill can never be changed — that is by design for tax safety.
+B: A KOT does not print: check the kitchen printer is switched on and selected in Settings > Printers; print jobs retry automatically, so nothing is lost.
+B: A product is missing on the floor when you search: check it is active in Masters > Products, and that the category/group is not ticked off for your role.
+B: A bill will not close with a balance: you must receive the remaining amount first (Section 8.2); if it is a credit sale, choose the credit mode or party.
+B: Login fails: check Caps Lock and your PIN; the manager can reset your PIN from Settings > Users.
+
+# 21. Quick reference (shortcuts)
+P: The most common actions, in one line each:
+B: Open a table: tap its card on the floor.
+B: Takeaway: Order tab > Takeaway.
+B: Add item: search / tap category, then tap product; tap again for extra quantity.
+B: Adjust qty: + / - on the line.
+B: Send to kitchen: the Send/KOT button on the order.
+B: Split: open order > Split > choose moved lines + qty > Split Off.
+B: Transfer: open order > Transfer > destination table.
+B: Merge: open order > Merge > source order.
+B: Hold: open order > Hold.
+B: Recalled held bill: Held Bills strip > tap the ticket.
+B: Take payment: Billing tab > table (or held/takeaway strip) > choose mode > amount > close.
+B: Reprint bill: closed bill > Reprint.
+B: Return / credit note: Returns tab > find bill > lines + qty > confirm.
+B: Refresh floor only: the round arrow button top-left of the grid.
+
+# 22. A word about money and tax
+P: MasterPOS treats every printed, closed bill as permanent. It locks bills and order lines after they are closed (the database refuses changes or deletes at the trigger level), so nobody — not even a manager — can quietly change the numbers after the fact. Corrections happen through proper documents: sales returns (credit notes) for sales, purchase returns for purchases.
+P: Everything is in your shop's currency, rounded to the shop's setting. VAT is computed on the taxable value per line and shown separately on the bill and in the VAT register.
+P: This is what makes MasterPOS safe to use and safe to be audited: what you print is what you keep, forever.

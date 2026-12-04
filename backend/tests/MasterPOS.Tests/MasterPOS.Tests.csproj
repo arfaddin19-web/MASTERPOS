@@ -30,6 +30,13 @@
     <ProjectReference Include="..\..\src\MasterPOS.Application\MasterPOS.Application.csproj" />
     <ProjectReference Include="..\..\src\MasterPOS.Infrastructure\MasterPOS.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MasterPOS.Api\MasterPOS.Api.csproj" />
+    <ProjectReference Include="..\..\src\MasterPOS.Licensing\MasterPOS.Licensing.csproj" />
+    <!-- The Phase 3 agent's engine (net8.0 — same TFM, builds on both CI
+         legs): dedup/config units, engine-loop scenarios against a scripted
+         fake, and the wire test that pins PrintAgentApiClient's JSON to the
+         real server contract. The WinForms shell is deliberately NOT
+         referenced (net8.0-windows cannot be). -->
+    <ProjectReference Include="..\..\src\MasterPOS.PrintAgent.Core\MasterPOS.PrintAgent.Core.csproj" />
   </ItemGroup>
 
 </Project>

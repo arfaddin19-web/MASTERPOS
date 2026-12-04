@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Phase 3 print agent's ENGINE (PRINT-AGENT-PROTOCOL §10): config,
+    enrollment client, long-poll loop, per-printer lanes, dedup store.
+
+    Plain net8.0 ON PURPOSE — everything except the WinForms tray shell is
+    here so the existing test project (net8.0, runs on BOTH CI legs) can
+    reference it: the loop is tested against the real protocol with a fake
+    printer sink, no paper needed. The shell lives in
+    ..\\MasterPOS.PrintAgent (net8.0-windows).
+
+    RawPrinter (P/Invoke) compiles here fine on any OS — it only fails at
+    RUNTIME off Windows, and only the shell's wiring ever calls it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MasterPOS.Printing\MasterPOS.Printing.csproj" />
+  </ItemGroup>
+
+</Project>

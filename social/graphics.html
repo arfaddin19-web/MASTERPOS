@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MPOS Social Graphics</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #eae6dc;
+    font-family: 'Segoe UI', 'Arial', sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 40px;
+    padding: 40px 0;
+  }
+  .card {
+    width: 1080px; height: 1080px; position: relative; overflow: hidden;
+    background: radial-gradient(1000px 620px at 116% 116%, rgba(212,175,55,.14), rgba(212,175,55,0) 58%), #f7f6f2;
+    color: #2b2b2b; padding: 74px 78px 72px;
+    display: flex; flex-direction: column;
+    border: 4px solid #d4af37;
+    box-shadow: inset 0 0 0 9px #f7f6f2, inset 0 0 0 11px #e0c87f;
+  }
+  .brand { display: flex; align-items: center; gap: 22px; }
+  .brand .lockup { width: 430px; height: auto; display: block; }
+  .eyebrow {
+    font-size: 28px; font-weight: 700; letter-spacing: .26em; text-transform: uppercase;
+    color: #b8860b; margin-top: 46px;
+  }
+  .headline {
+    font-size: 128px; font-weight: 800; line-height: 1.08; margin-top: 20px; letter-spacing: -.01em;
+    background: linear-gradient(115deg, #8f6b16 0%, #d4af37 30%, #f0dd9b 50%, #c9a227 68%, #8f6b16 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .headline.sm { font-size: 82px; }
+  .sub { font-size: 44px; line-height: 1.42; color: #3c3c3c; margin-top: 22px; font-weight: 500; }
+  .bullets { list-style: none; margin-top: 30px; display: flex; flex-direction: column; gap: 14px; }
+  .bullets li {
+    font-size: 34px; color: #2b2b2b; display: flex; align-items: center; gap: 18px;
+    background: #ffffff; border: 2px solid #ecd9a0; border-radius: 16px; padding: 16px 26px;
+    font-weight: 600; box-shadow: 0 2px 10px rgba(180,140,40,.07);
+  }
+  .bullets li::before { content: '\2713'; color: #b8860b; font-weight: 800; font-size: 32px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 32px; }
+  .chip {
+    font-size: 28px; font-weight: 700; padding: 14px 26px; border-radius: 999px;
+    border: 2px solid #d4af37; color: #8a6a1a; background: #fffdf4;
+  }
+  .spacer { flex: 1; }
+  .datebar {
+    font-size: 33px; color: #6b6b6b; font-weight: 600;
+    border-left: 6px solid #d4af37; padding-left: 24px; margin-top: 34px;
+    line-height: 1.5;
+  }
+  .datebar .np { color: #8a6a1a; }
+  .cta {
+    margin-top: 30px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    background: linear-gradient(120deg, #f8eed3, #fdf9ee);
+    border: 2px solid #d4af37; border-radius: 22px; padding: 26px 40px;
+  }
+  .cta .phone { font-size: 46px; font-weight: 800; color: #8a6a1a; letter-spacing: .01em; }
+  .cta .label { font-size: 30px; color: #4a4a4a; text-align: right; line-height: 1.35; font-weight: 600; }
+  .cta .contactline {
+    width: 100%; font-size: 26px; color: #6b5a2a; font-weight: 600;
+    margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(212,175,55,.5);
+  }
+  .pov { font-size: 32px; letter-spacing: .32em; color: #9a8a5c; font-weight: 700; margin-top: 30px; }
+  body:has(.card:target) { padding: 0; gap: 0; width: 1080px; background: #000; align-items: stretch; }
+  body:has(.card:target) .card:not(:target) { display: none; }
+  html { background: #000; }
+</style>
+</head>
+<body>
+
+<!-- 1. Mangsir offer -->
+<div class="card" id="card1">
+  <div class="brand">
+    <img class="lockup" src="/logo-lockup.png" alt="MPOS">
+  </div>
+  <div class="eyebrow" style="margin-top:34px;">The Month-Number Offer</div>
+  <div class="headline" style="font-size:106px;">9% OFF</div>
+  <div class="sub" style="font-size:37px;">Mangsir is the <b>9th month</b> — so <b>9% off the setup fee</b> for the first 9 bookings.</div>
+  <div class="datebar" style="margin-top:24px;">17 November – 15 December 2026 · This month only<br><span class="np">मंसिर १ गते – मंसिर २९ गते, २०८३</span></div>
+  <div class="chips">
+    <div class="chip">Cafes</div><div class="chip">Restaurants</div><div class="chip">Retail</div><div class="chip">Hotels</div><div class="chip">Banquets</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="cta">
+    <div class="phone">+977-9869093168</div>
+    <div class="label">Only 9 slots<br>this month</div>
+    <div class="contactline">sales@artechnohub.com.np · www.artechnohub.com.np</div>
+  </div>
+</div>
+
+<!-- 2. Wedding / banquet season -->
+<div class="card" id="card2">
+  <div class="brand">
+    <img class="lockup" src="/logo-lockup.png" alt="MPOS">
+  </div>
+  <div class="eyebrow">Wedding Season Is Open</div>
+  <div class="headline sm" style="font-size:70px;">Is your booking<br>system ready?</div>
+  <div class="sub">Chaturmas is over — events start again.</div>
+  <ul class="bullets">
+    <li>Package booking + advance payment</li>
+    <li>Per-event food count &amp; kitchen order</li>
+    <li>Package-wise billing &amp; event reports</li>
+  </ul>
+  <div class="spacer"></div>
+  <div class="cta">
+    <div class="phone">+977-9869093168</div>
+    <div class="label">Book a free demo<br>today</div>
+    <div class="contactline">sales@artechnohub.com.np · www.artechnohub.com.np</div>
+  </div>
+</div>
+
+<!-- 3. Reel cover: cafe rush POV -->
+<div class="card" id="card3">
+  <div class="brand">
+    <img class="lockup" src="/logo-lockup.png" alt="MPOS">
+  </div>
+  <div class="pov">POV · REEL</div>
+  <div class="headline sm" style="margin-top:26px;">7 PM rush<br>at your café</div>
+  <div class="sub">Long queue, handwritten khata, calculator chaos. Still counting by hand?</div>
+  <div class="chips">
+    <div class="chip">One-tap billing</div><div class="chip">Instant receipt</div><div class="chip">QR payment</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="cta">
+    <div class="phone" style="font-size:44px;">Shorter queues, happier customers</div>
+    <div class="contactline">sales@artechnohub.com.np · www.artechnohub.com.np</div>
+  </div>
+</div>
+
+<!-- 4. Stock management -->
+<div class="card" id="card4">
+  <div class="brand">
+    <img class="lockup" src="/logo-lockup.png" alt="MPOS">
+  </div>
+  <div class="eyebrow">Stock &amp; Inventory</div>
+  <div class="headline sm">Never lose track<br>of stock again</div>
+  <ul class="bullets">
+    <li>Stock updates with every sale</li>
+    <li>Low-stock alerts before you run out</li>
+    <li>Monthly report: what sold the most</li>
+  </ul>
+  <div class="spacer"></div>
+  <div class="cta">
+    <div class="phone">+977-9869093168</div>
+    <div class="label">Your books,<br>on your phone</div>
+    <div class="contactline">sales@artechnohub.com.np · www.artechnohub.com.np</div>
+  </div>
+</div>
+
+<!-- 5. Why cheap -->
+<div class="card" id="card5">
+  <div class="brand">
+    <img class="lockup" src="/logo-lockup.png" alt="MPOS">
+  </div>
+  <div class="eyebrow">Why MPOS?</div>
+  <div class="headline sm">Every feature.<br>Lowest price.</div>
+  <div class="chips">
+    <div class="chip">Billing + QR</div><div class="chip">Thermal printer</div><div class="chip">Stock</div><div class="chip">Reports</div><div class="chip">Hotel &amp; Banquet</div>
+  </div>
+  <div class="sub" style="font-size:39px; margin-top:40px;">We skip big marketing budgets — our customers bring the next customer.</div>
+  <div class="spacer"></div>
+  <div class="cta">
+    <div class="phone">+977-9869093168</div>
+    <div class="label">9% off setup<br>this Mangsir</div>
+    <div class="contactline">sales@artechnohub.com.np · www.artechnohub.com.np</div>
+  </div>
+</div>
+
+<!-- 6. Guru Nanak Jayanti -->
+<div class="card" id="card6">
+  <div class="brand">
+    <img class="lockup" src="/logo-lockup.png" alt="MPOS">
+  </div>
+  <div class="eyebrow">Best Wishes</div>
+  <div class="headline sm">Happy Guru Nanak<br>Jayanti</div>
+  <div class="sub">Peace and prosperity to everyone.</div>
+  <div class="datebar">Mangsir 9% offer — 8 days in, still time left · on setup fee<br><span class="np">मंसिर १ गते – मंसिर २९ गते, २०८३</span></div>
+  <div class="spacer"></div>
+  <div class="cta">
+    <div class="phone">+977-9869093168</div>
+    <div class="label">First 9 bookings<br>of Mangsir</div>
+    <div class="contactline">sales@artechnohub.com.np · www.artechnohub.com.np</div>
+  </div>
+</div>
+
+<!-- 7. Reel cover: 30 seconds -->
+<div class="card" id="card7">
+  <div class="brand">
+    <img class="lockup" src="/logo-lockup.png" alt="MPOS">
+  </div>
+  <div class="pov">REEL · 30 SECONDS</div>
+  <div class="headline sm" style="margin-top:26px; font-size:72px;">MPOS in<br>30 seconds</div>
+  <ul class="bullets">
+    <li>Billing in one tap</li>
+    <li>eSewa · Khalti · Connect IPS QR</li>
+    <li>Fast, clean thermal receipts</li>
+    <li>Stock + reports, always up to date</li>
+  </ul>
+  <div class="spacer"></div>
+  <div class="cta">
+    <div class="phone">+977-9869093168</div>
+    <div class="label">9% off setup fee</div>
+    <div class="contactline">sales@artechnohub.com.np · www.artechnohub.com.np</div>
+  </div>
+</div>
+
+</body>
+</html>

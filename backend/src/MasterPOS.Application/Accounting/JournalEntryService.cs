@@ -28,9 +28,13 @@ public class JournalEntryService : IJournalEntryService
         {
             CompanyId = _currentUser.CompanyId,
             BranchId = branchId,
-            JournalNumber = await GenerateNumberAsync(ct),
+            // A draft holds a throwaway number; the real JV- number is claimed
+            // only when the entry posts balanced, so an abandoned draft never
+            // consumes one from the manual sequence.
+            JournalNumber = NewTemporaryNumber(),
             EntryDate = request.EntryDate,
             Narration = request.Narration,
+            VoucherType = VoucherTypes.Journal,
             Status = DocumentStatus.Draft,
         };
         _db.JournalEntries.Add(entry);
@@ -83,11 +87,64 @@ public class JournalEntryService : IJournalEntryService
         if (totalDebit != totalCredit)
             throw new AppException($"This entry doesn't balance — total debit Rs. {totalDebit:0.00} vs total credit Rs. {totalCredit:0.00}.");
 
+        if (IsTemporaryNumber(entry.JournalNumber))
+            entry.JournalNumber = await GenerateManualNumberAsync(ct);
         entry.Status = DocumentStatus.Posted;
         await _db.SaveChangesAsync(ct);
         await _auditLogger.LogAsync("Posted", "Accounting.JournalEntries", entry.Id,
             $"posted journal entry {entry.JournalNumber} (Rs. {totalDebit:0.00})", ct);
         return ToDto(entry);
+    }
+
+    /// <summary>Replaces a posted journal's lines in place, keeping the same
+    /// JV- number — so correcting a voucher never consumes a new one. The
+    /// change is captured in the audit trail; drafts may also be updated and
+    /// are posted on save (claiming their JV- number then).</summary>
+    public async Task<JournalEntryDto> UpdateAsync(Guid id, UpdateJournalEntryRequest request, CancellationToken ct = default)
+    {
+        var entry = await GetOwnedAsync(id, ct);
+        if (entry.Status == DocumentStatus.Cancelled)
+            throw new AppException($"Journal entry {entry.JournalNumber} is Cancelled and can no longer be changed.");
+
+        if (request.Lines.Count < 2)
+            throw new AppException("A journal entry needs at least two lines.");
+
+        foreach (var line in request.Lines)
+        {
+            ValidateLineAmounts(line.DebitAmount, line.CreditAmount);
+            if (!await _db.ChartOfAccounts.AnyAsync(a => a.Id == line.AccountId && a.CompanyId == _currentUser.CompanyId && !a.IsDeleted, ct))
+                throw new AppException("One of the selected accounts does not exist.");
+        }
+
+        var totalDebit = request.Lines.Sum(l => l.DebitAmount);
+        var totalCredit = request.Lines.Sum(l => l.CreditAmount);
+        if (totalDebit != totalCredit)
+            throw new AppException($"This entry doesn't balance — total debit Rs. {totalDebit:0.00} vs total credit Rs. {totalCredit:0.00}.");
+
+        _db.JournalEntryLines.RemoveRange(entry.Lines);
+        entry.EntryDate = request.EntryDate;
+        entry.Narration = request.Narration;
+        entry.Lines.Clear();
+        foreach (var line in request.Lines)
+        {
+            entry.Lines.Add(new JournalEntryLine
+            {
+                JournalEntryId = entry.Id,
+                AccountId = line.AccountId,
+                DebitAmount = line.DebitAmount,
+                CreditAmount = line.CreditAmount,
+                LineNarration = line.LineNarration,
+            });
+        }
+
+        if (IsTemporaryNumber(entry.JournalNumber))
+            entry.JournalNumber = await GenerateManualNumberAsync(ct);
+        entry.Status = DocumentStatus.Posted;
+
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Edited", "Accounting.JournalEntries", entry.Id,
+            $"edited posted journal entry {entry.JournalNumber} (Rs. {totalDebit:0.00})", ct);
+        return ToDto(await GetOwnedAsync(entry.Id, ct));
     }
 
     public async Task<JournalEntryDto> CancelAsync(Guid id, CancellationToken ct = default)
@@ -102,6 +159,48 @@ public class JournalEntryService : IJournalEntryService
         return ToDto(entry);
     }
 
+    public async Task<JournalEntryDto> VoidAsync(Guid id, CancellationToken ct = default)
+    {
+        var entry = await GetOwnedAsync(id, ct);
+        if (entry.Status != DocumentStatus.Posted)
+            throw new AppException($"Only a posted journal entry can be voided — it is currently {entry.Status}.");
+        if (entry.ReversalEntryId != null)
+            throw new AppException($"Journal entry {entry.JournalNumber} has already been voided.");
+
+        var reversal = new JournalEntry
+        {
+            CompanyId = entry.CompanyId,
+            BranchId = entry.BranchId,
+            // Reversals live in the internal JE- space, never the manual JV- one.
+            JournalNumber = await AutopostJournalWriter.GenerateJournalNumberAsync(_db, entry.CompanyId, ct),
+            EntryDate = entry.EntryDate,
+            Narration = $"Reversal of {entry.JournalNumber}",
+            VoucherType = VoucherTypes.Reversal,
+            SourceDocumentNumber = entry.JournalNumber,
+            Status = DocumentStatus.Posted,
+            ReversalEntryId = null,
+        };
+        foreach (var l in entry.Lines)
+        {
+            reversal.Lines.Add(new JournalEntryLine
+            {
+                AccountId = l.AccountId,
+                DebitAmount = l.CreditAmount,
+                CreditAmount = l.DebitAmount,
+                LineNarration = l.LineNarration,
+            });
+        }
+        _db.JournalEntries.Add(reversal);
+
+        entry.Status = DocumentStatus.Cancelled;
+        entry.ReversalEntryId = reversal.Id;
+
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Voided", "Accounting.JournalEntries", entry.Id,
+            $"voided journal entry {entry.JournalNumber} with reversal {reversal.JournalNumber}", ct);
+        return ToDto(await GetOwnedAsync(entry.Id, ct));
+    }
+
     public async Task<JournalEntryDto> GetAsync(Guid id, CancellationToken ct = default)
         => ToDto(await GetOwnedAsync(id, ct));
 
@@ -109,7 +208,8 @@ public class JournalEntryService : IJournalEntryService
     {
         var query = _db.JournalEntries
             .Include(j => j.Lines).ThenInclude(l => l.Account)
-            .Where(j => j.CompanyId == _currentUser.CompanyId && !j.IsDeleted);
+            .Where(j => j.CompanyId == _currentUser.CompanyId && !j.IsDeleted)
+            .ForActiveBranch(_currentUser.BranchId);
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -121,6 +221,12 @@ public class JournalEntryService : IJournalEntryService
         var entries = await query.OrderByDescending(j => j.EntryDate).ToListAsync(ct);
         return entries.Select(ToDto).ToList();
     }
+
+    /// <summary>Read-only peek of the number PostAsync will claim — the same
+    /// max+1 over the JV- space, with nothing reserved, so the entry form can
+    /// display it before the entry exists.</summary>
+    public async Task<NextJournalNumberDto> GetNextNumberAsync(CancellationToken ct = default)
+        => new(await GenerateManualNumberAsync(ct));
 
     private static void ValidateLineAmounts(decimal debit, decimal credit)
     {
@@ -137,9 +243,13 @@ public class JournalEntryService : IJournalEntryService
             throw new AppException($"Journal entry {entry.JournalNumber} is {entry.Status} and can no longer be changed.");
     }
 
-    private async Task<string> GenerateNumberAsync(CancellationToken ct)
+    /// <summary>Issues the next manual Journal Voucher number from the JV-
+    /// space only — auto-postings live in the separate JE- space and never
+    /// touch it. Existing JE- entries are ignored, so the manual sequence
+    /// simply starts at JV-001.</summary>
+    private async Task<string> GenerateManualNumberAsync(CancellationToken ct)
     {
-        const string prefix = "JE-";
+        const string prefix = "JV-";
         var companyId = _currentUser.CompanyId;
         var numbers = await _db.JournalEntries
             .Where(j => j.CompanyId == companyId && j.JournalNumber.StartsWith(prefix))
@@ -148,11 +258,17 @@ public class JournalEntryService : IJournalEntryService
 
         var next = numbers
             .Select(n => int.TryParse(n.AsSpan(prefix.Length), out var num) ? num : 0)
-            .DefaultIfEmpty(400)
+            .DefaultIfEmpty(0)
             .Max() + 1;
 
-        return $"{prefix}{next}";
+        return $"{prefix}{next:D3}";
     }
+
+    private const string TemporaryPrefix = "DRAFT-";
+
+    private static string NewTemporaryNumber() => $"{TemporaryPrefix}{Guid.NewGuid():N}"[..18];
+
+    private static bool IsTemporaryNumber(string number) => number.StartsWith(TemporaryPrefix, StringComparison.Ordinal);
 
     private async Task<JournalEntry> GetOwnedAsync(Guid id, CancellationToken ct)
     {

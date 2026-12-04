@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Windows raw-printing + ESC/POS composition primitives, shared by the
+    API (OnPrem drainer / LocalPrintDispatcher) and the Phase 3 shop-side
+    print agent (SAAS-ROADMAP Phase 3, PRINT-AGENT-PROTOCOL §10.1).
+
+    Deliberately a PLAIN net8.0 library, not net8.0-windows: the DllImport
+    declarations compile on any OS (CI's ubuntu legs build it fine) and only
+    FAIL AT RUNTIME on winspool — which is exactly the property the Cloud
+    path depends on: a cloud process must never CALL RawPrinter, but the
+    assembly still has to build everywhere. Moving these two files out of
+    MasterPOS.Api was a mechanical namespace change only; the full suite
+    staying green is the proof the OnPrem path is byte-for-byte unchanged.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- EsccPos rasterises the payment QR. Same version as the API had. -->
+    <PackageReference Include="QRCoder" Version="1.8.0" />
+  </ItemGroup>
+
+</Project>

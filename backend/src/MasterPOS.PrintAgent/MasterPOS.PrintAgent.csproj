@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Phase 3 shop-side print agent SHELL: tray icon + first-run
+    enrollment wizard (PRINT-AGENT-PROTOCOL §10.1/§10.5). Everything with
+    logic lives in MasterPOS.PrintAgent.Core (net8.0, unit-testable on both
+    CI legs); this project is the Windows-only delivery vehicle around it.
+
+    net8.0-windows + WinForms, launched at logon (provision.ps1 registers
+    the task — same hidden-launch pattern as the API watchdog). OUTBOUND
+    connections only: the agent dials the server, nothing dials in, so no
+    inbound firewall rule exists to open.
+
+    EnableWindowsTargeting lets the project COMPILE on a non-Windows build
+    agent if CI is ever pointed at it (running it still needs Windows).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MasterPOS.PrintAgent.Core\MasterPOS.PrintAgent.Core.csproj" />
+  </ItemGroup>
+
+</Project>

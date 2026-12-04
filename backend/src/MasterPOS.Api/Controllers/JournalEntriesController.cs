@@ -28,6 +28,16 @@ public class JournalEntriesController : ControllerBase
         catch (AppException ex) { return NotFound(new { message = ex.Message }); }
     }
 
+    /// <summary>Preview of the next JV- number for the New Journal Entry
+    /// form — read-only, reserves nothing; the real number is claimed when
+    /// the entry posts.</summary>
+    [HttpGet("next-number")]
+    public async Task<ActionResult<NextJournalNumberDto>> NextNumber(CancellationToken ct)
+    {
+        try { return Ok(await _entries.GetNextNumberAsync(ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPost]
     public async Task<ActionResult<JournalEntryDto>> Create(CreateJournalEntryRequest request, CancellationToken ct)
     {
@@ -49,10 +59,24 @@ public class JournalEntriesController : ControllerBase
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<JournalEntryDto>> Update(Guid id, UpdateJournalEntryRequest request, CancellationToken ct)
+    {
+        try { return Ok(await _entries.UpdateAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPost("{id:guid}/post")]
     public async Task<ActionResult<JournalEntryDto>> Post(Guid id, CancellationToken ct)
     {
         try { return Ok(await _entries.PostAsync(id, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("{id:guid}/void")]
+    public async Task<ActionResult<JournalEntryDto>> Void(Guid id, CancellationToken ct)
+    {
+        try { return Ok(await _entries.VoidAsync(id, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 

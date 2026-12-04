@@ -28,22 +28,40 @@ public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermissi
 {
     public void Configure(EntityTypeBuilder<RolePermission> b)
     {
-        b.ToTable("RolePermissions", "Auth", t => t.HasCheckConstraint(
-            "CK_RolePermissions_Module",
-            "[Module] IN (N'Billing', N'Masters', N'Inventory', N'Transactions', N'Reports', N'Workforce', N'Settings')"));
+        b.ToTable("RolePermissions", "Auth");
         b.HasKey(e => e.Id);
         b.Property(e => e.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
-        b.Property(e => e.Module).HasConversion<string>().HasMaxLength(40).IsRequired();
+        b.Property(e => e.Feature).HasConversion<string>().HasMaxLength(40).IsRequired();
         b.Property(e => e.CanView).HasDefaultValue(false);
         b.Property(e => e.CanCreate).HasDefaultValue(false);
         b.Property(e => e.CanEdit).HasDefaultValue(false);
         b.Property(e => e.CanDelete).HasDefaultValue(false);
+        b.Property(e => e.CanPrint).HasDefaultValue(false);
         b.Property(e => e.CanApprove).HasDefaultValue(false);
 
         b.HasOne(e => e.Role).WithMany(r => r.Permissions)
             .HasForeignKey(e => e.RoleId).OnDelete(DeleteBehavior.Cascade);
 
-        b.HasIndex(e => new { e.RoleId, e.Module }).IsUnique();
+        b.HasIndex(e => new { e.RoleId, e.Feature }).IsUnique();
+    }
+}
+
+public class RoleBillingPolicyConfiguration : IEntityTypeConfiguration<RoleBillingPolicy>
+{
+    public void Configure(EntityTypeBuilder<RoleBillingPolicy> b)
+    {
+        b.ToTable("RoleBillingPolicies", "Auth");
+        b.HasKey(e => e.RoleId);
+        b.Property(e => e.MaxDiscountPct).HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+        b.Property(e => e.MaxDiscountAmount).HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+        b.Property(e => e.CreditLimit).HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+        b.Property(e => e.AllowCredit).HasDefaultValue(false);
+        b.Property(e => e.AllowCancelSale).HasDefaultValue(false);
+        b.Property(e => e.AllowStaffCredit).HasDefaultValue(false);
+        b.Property(e => e.AllowFreeItem).HasDefaultValue(false);
+
+        b.HasOne(e => e.Role).WithOne(r => r.BillingPolicy)
+            .HasForeignKey<RoleBillingPolicy>(e => e.RoleId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

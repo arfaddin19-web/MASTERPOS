@@ -48,4 +48,47 @@ public class JwtTokenService : ITokenService
 
         return (new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc);
     }
+
+    public (string Token, DateTime ExpiresAtUtc) CreateAgentToken(
+        Guid agentId, Guid companyId, Guid branchId, string deviceId)
+    {
+        var jwt = _config.GetSection("Jwt");
+        var signingKey = jwt["SigningKey"]
+            ?? throw new InvalidOperationException("Jwt:SigningKey is not configured.");
+
+        // Same signing key + issuer/audience as user tokens (one validation
+        // pipeline), but a different SHAPE:
+        //  - typ=agent is what AgentTokenGuardFilter keys on to refuse this
+        //    token on every non-agent endpoint (protocol §4.3);
+        //  - role=Agent is what [Authorize(Roles="Agent")] demands, so no
+        //    user token can enter the agent endpoints either;
+        //  - no permission-matrix claims: the agent never passes login.
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, agentId.ToString()),
+            new("agentId", agentId.ToString()),
+            new("companyId", companyId.ToString()),
+            new("branchId", branchId.ToString()),
+            new("deviceId", deviceId),
+            new("typ", "agent"),
+            new(ClaimTypes.Role, "Agent"),
+        };
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
+        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        // One year: revocation is the DeviceBindings row checked on every
+        // request (§4.4), so the token clock is only a backstop — and an
+        // unattended shop box must never wake up to an expired credential
+        // nobody is around to renew.
+        var expiresAtUtc = DateTime.UtcNow.AddDays(365);
+
+        var token = new JwtSecurityToken(
+            issuer: jwt["Issuer"],
+            audience: jwt["Audience"],
+            claims: claims,
+            expires: expiresAtUtc,
+            signingCredentials: creds);
+
+        return (new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc);
+    }
 }

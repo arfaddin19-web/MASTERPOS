@@ -40,6 +40,13 @@ public class PayrollSettingsService : IPayrollSettingsService
         settings.TdsEnabled = request.TdsEnabled;
         settings.FestivalBonusEnabled = request.FestivalBonusEnabled;
         settings.FestivalBonusPercent = request.FestivalBonusPercent;
+        settings.StaffCreditDeductionEnabled = request.StaffCreditDeductionEnabled;
+        if (request.LateGraceMinutes < 0)
+            throw new AppException("Late grace minutes can't be negative.");
+        settings.LateGraceMinutes = request.LateGraceMinutes;
+        if (request.CalendarType is not ("AD" or "BS"))
+            throw new AppException("Calendar type must be AD or BS.");
+        settings.CalendarType = request.CalendarType;
         await _db.SaveChangesAsync(ct);
 
         return ToDto(settings);
@@ -70,5 +77,6 @@ public class PayrollSettingsService : IPayrollSettingsService
         s.PfEnabled, s.PfEmployeePercent, s.PfEmployerPercent,
         s.SsfEnabled, s.SsfEmployeePercent, s.SsfEmployerPercent,
         s.TdsEnabled,
-        s.FestivalBonusEnabled, s.FestivalBonusPercent);
+        s.FestivalBonusEnabled, s.FestivalBonusPercent,
+        s.StaffCreditDeductionEnabled, s.LateGraceMinutes, s.CalendarType);
 }

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AR Technohub — Review QR Card</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:'Segoe UI', Arial, sans-serif; background:#eae6dc;
+    display:flex; flex-wrap:wrap; gap:28px; justify-content:center; padding:28px;
+  }
+  .card {
+    width:340px; height:480px; background:#fff; border:3px solid #d4af37;
+    border-radius:18px; padding:30px 26px; text-align:center;
+    display:flex; flex-direction:column; align-items:center;
+    box-shadow:0 4px 18px rgba(0,0,0,.10);
+  }
+  .brand { width:150px; height:auto; margin-bottom:16px; }
+  .eyebrow {
+    font-size:12px; font-weight:700; letter-spacing:.2em; text-transform:uppercase;
+    color:#b8860b; margin-bottom:10px;
+  }
+  h1 { font-size:26px; line-height:1.2; color:#2b2b2b; margin-bottom:8px; }
+  .sub { font-size:14px; color:#555; line-height:1.5; margin-bottom:16px; }
+  .qr { width:196px; height:196px; image-rendering:pixelated; }
+  .howto { font-size:13px; color:#333; line-height:1.55; margin-top:14px; }
+  .howto b { color:#8a6a1a; }
+  .spacer { flex:1; }
+  .contact { font-size:12px; color:#6b6b6b; line-height:1.6; border-top:1px solid #ecd9a0; padding-top:12px; width:100%; }
+  .contact .phone { font-size:16px; font-weight:800; color:#8a6a1a; }
+  @media print {
+    body { background:#fff; padding:0; gap:0; }
+    .card { box-shadow:none; border-radius:0; page-break-after:always; }
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <img class="brand" src="logo-lockup.png" alt="MPOS">
+  <div class="eyebrow">AR Technohub · Pokhara</div>  <h1>How was our<br>setup &amp; support?</h1>
+  <div class="sub">Your review helps other Nepali businesses find us.</div>
+  <img class="qr" src="review-qr.png" alt="Scan to leave a Google review">
+  <div class="howto">
+    <b>Scan with your phone camera</b><br>
+    or search <b>AR Technohub</b> on Google<br>
+    and tap <b>Write a review</b>.
+  </div>
+  <div class="spacer"></div>
+  <div class="contact">
+    <div class="phone">+977 9869093168</div>
+    sales@artechnohub.com.np<br>
+    Indramarga-10, Pokhara 33700
+  </div>
+</div>
+
+<div class="card">
+  <img class="brand" src="logo-lockup.png" alt="MPOS">
+  <div class="eyebrow">Google Review · QR</div>
+  <h1>Leave us a<br>quick review</h1>
+  <div class="sub">थोरै समयमा Google मा हाम्रो बारेमा लेख्नुहोस्।</div>
+  <img class="qr" src="review-qr.png" alt="Scan to leave a Google review">
+  <div class="howto">
+    <b>क्यामेरा स्क्यान गर्नुहोस्</b><br>
+    वा Google मा <b>AR Technohub</b> खोज्नुहोस्<br>
+    र <b>Write a review</b> थिच्नुहोस्।
+  </div>
+  <div class="spacer"></div>
+  <div class="contact">
+    <div class="phone">+977 9869093168</div>
+    sales@artechnohub.com.np<br>
+    Indramarga-10, Pokhara 33700
+  </div>
+</div>
+
+</body>
+</html>

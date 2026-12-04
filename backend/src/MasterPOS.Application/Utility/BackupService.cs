@@ -94,6 +94,20 @@ public class BackupService : IBackupService
         return entries.Select(ToDto).ToList();
     }
 
+    public async Task<string> GetFilePathAsync(Guid id, CancellationToken ct = default)
+    {
+        var entry = await _db.BackupLogEntries
+            .SingleOrDefaultAsync(b => b.Id == id && b.CompanyId == _currentUser.CompanyId, ct)
+            ?? throw new AppException("Backup not found.");
+
+        if (entry.Status != BackupStatus.Success)
+            throw new AppException("The backup did not complete successfully, so there is no file to download.");
+        if (string.IsNullOrWhiteSpace(entry.FilePath) || !File.Exists(entry.FilePath))
+            throw new AppException("The backup file is no longer available on the server.");
+
+        return entry.FilePath;
+    }
+
     private static BackupLogEntryDto ToDto(BackupLogEntry b) => new(
         b.Id, b.BackupAtUtc, b.FilePath, b.SizeBytes, b.TriggeredByUserId, b.Status.ToString());
 }

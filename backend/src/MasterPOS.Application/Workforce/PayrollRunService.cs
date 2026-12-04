@@ -1,5 +1,8 @@
 using MasterPOS.Application.Common;
+using MasterPOS.Domain.Accounting;
 using MasterPOS.Domain.Common;
+using MasterPOS.Domain.Core;
+using MasterPOS.Domain.Masters;
 using MasterPOS.Domain.Workforce;
 using MasterPOS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -10,14 +13,18 @@ namespace MasterPOS.Application.Workforce;
 /// Drives the Payroll tab's "Run Payroll" button (Monthly) and the separate
 /// once-a-year Festival Bonus batch (FestivalBonus) — same PayrollRun/
 /// PayrollRunLine shape, different calculations. A Monthly run computes one
-/// line per active employee: Basic pro-rated for unpaid absence, Overtime
-/// from Attendance.OvertimeHours (only when PayrollSettings.OvertimeEnabled),
-/// PF/SSF employee+employer contributions (only when enabled), TDS via the
-/// company's own TaxSlabs table (only when enabled), and an Advance
-/// deduction capped at that line's own gross pay. Every rate/toggle comes
-/// from PayrollSettings, read live at compute time — nothing here is a
-/// hardcoded policy. Stays Draft (fully re-computable) until Complete locks
-/// it and actually recovers the advances.
+/// line per active employee: Basic earned per attended day (Present/Late/
+/// OnLeave) ÷ calendar days in the month — no attendance records means nothing
+/// earned for the period — plus Overtime from Attendance.OvertimeHours (only
+/// when PayrollSettings.OvertimeEnabled), PF/SSF employee+employer rates
+/// (only when enabled), TDS via the company's own TaxSlabs table (only when
+/// enabled), and an Advance deduction capped at that line's own gross pay —
+/// with the staff dining tab (DuesType.StaffCredit) folded in the same way
+/// whenever PayrollSettings.StaffCreditDeductionEnabled says so. Every rate/
+/// toggle comes from PayrollSettings, read live at compute time — nothing here
+/// is a hardcoded policy. A run moves Draft → Calculated → Reviewed → Approved →
+/// Paid; it can be recomputed until it is Approved, and only a Paid run
+/// actually recovers the advances + staff credits and posts the journal.
 /// </summary>
 public class PayrollRunService : IPayrollRunService
 {
@@ -50,11 +57,36 @@ public class PayrollRunService : IPayrollRunService
         if (runType == PayrollRunType.FestivalBonus && !settings.FestivalBonusEnabled)
             throw new AppException("Festival Bonus is turned off in Payroll Settings — enable it first.");
 
-        var exists = await _db.PayrollRuns.AnyAsync(r =>
-            r.BranchId == request.BranchId && r.PeriodYear == request.PeriodYear &&
-            r.PeriodMonth == request.PeriodMonth && r.RunType == runType && !r.IsDeleted, ct);
-        if (exists)
-            throw new AppException($"A {runType} run for {request.PeriodMonth:00}/{request.PeriodYear} already exists for this branch.");
+        // A scoped run (a chosen employee list) is what pays a late salary or a
+        // resigned employee's settlement. It may only cover staff who are not
+        // already inside an existing run for the period, or paying it would
+        // double-pay them. The full-month run keeps its one-run-per-period rule.
+        var requestedIds = (request.EmployeeIds ?? Array.Empty<Guid>())
+            .Where(id => id != Guid.Empty).Distinct().ToList();
+        var existingRuns = await _db.PayrollRuns
+            .Where(r => r.BranchId == request.BranchId && r.PeriodYear == request.PeriodYear &&
+                r.PeriodMonth == request.PeriodMonth && r.RunType == runType && !r.IsDeleted &&
+                r.Status != PayrollRunStatus.Cancelled)
+            .Include(r => r.Lines)
+            .ToListAsync(ct);
+        if (requestedIds.Count == 0)
+        {
+            if (existingRuns.Count > 0)
+                throw new AppException($"A {runType} run for {request.PeriodMonth:00}/{request.PeriodYear} already exists for this branch.");
+        }
+        else
+        {
+            var alreadyCovered = existingRuns.SelectMany(r => r.Lines).Select(l => l.EmployeeId).Intersect(requestedIds).ToList();
+            if (alreadyCovered.Count > 0)
+            {
+                var names = await _db.Employees
+                    .Where(e => alreadyCovered.Contains(e.Id))
+                    .Select(e => e.FullName)
+                    .ToListAsync(ct);
+                throw new AppException($"{string.Join(", ", names)} already have a {runType} run for " +
+                    $"{request.PeriodMonth:00}/{request.PeriodYear} — cancel that run first.");
+            }
+        }
 
         var run = new PayrollRun
         {
@@ -68,39 +100,154 @@ public class PayrollRunService : IPayrollRunService
         _db.PayrollRuns.Add(run);
         await _db.SaveChangesAsync(ct);
 
-        await GenerateLinesAsync(run, settings, ct);
+        await GenerateLinesAsync(run, settings, requestedIds, ct);
         return ToDto(await GetOwnedAsync(run.Id, ct));
     }
 
     public async Task<PayrollRunDto> RecomputeAsync(Guid id, CancellationToken ct = default)
     {
         var run = await GetOwnedAsync(id, ct);
-        EnsureDraft(run);
+        EnsureRecomputable(run);
         var settings = await GetOrCreateSettingsAsync(ct);
+
+        // Recompute the run's own employees — a scoped run must never silently
+        // expand into a full-month run for everyone else.
+        var lineEmployeeIds = run.Lines.Select(l => l.EmployeeId).Distinct().ToList();
 
         _db.PayrollRunLines.RemoveRange(run.Lines);
         await _db.SaveChangesAsync(ct);
 
-        await GenerateLinesAsync(run, settings, ct);
+        await GenerateLinesAsync(run, settings, lineEmployeeIds, ct);
         return ToDto(await GetOwnedAsync(id, ct));
     }
 
-    public async Task<PayrollRunDto> CompleteAsync(Guid id, CancellationToken ct = default)
+    public async Task<PayrollRunDto> CalculateAsync(Guid id, CancellationToken ct = default)
     {
         var run = await GetOwnedAsync(id, ct);
-        EnsureDraft(run);
+        EnsureExactly(run, PayrollRunStatus.Draft, "calculated");
         if (run.Lines.Count == 0)
-            throw new AppException("This run has no lines to complete — recompute it first.");
+            throw new AppException("This run has no lines to calculate — recompute it first.");
+
+        run.Status = PayrollRunStatus.Calculated;
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Calculated", "Workforce.PayrollRuns", run.Id,
+            $"calculated {run.RunType} payroll for {run.PeriodMonth:00}/{run.PeriodYear}", ct);
+        return ToDto(await GetOwnedAsync(id, ct));
+    }
+
+    public async Task<PayrollRunDto> ReviewAsync(Guid id, CancellationToken ct = default)
+    {
+        var run = await GetOwnedAsync(id, ct);
+        EnsureExactly(run, PayrollRunStatus.Calculated, "reviewed");
+        if (run.Lines.Count == 0)
+            throw new AppException("This run has no lines to review — recompute it first.");
+
+        run.Status = PayrollRunStatus.Reviewed;
+        run.ReviewedByUserId = _currentUser.UserId;
+        run.ReviewedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Reviewed", "Workforce.PayrollRuns", run.Id,
+            $"reviewed {run.RunType} payroll for {run.PeriodMonth:00}/{run.PeriodYear}", ct);
+        return ToDto(await GetOwnedAsync(id, ct));
+    }
+
+    public async Task<PayrollRunDto> ApproveAsync(Guid id, CancellationToken ct = default)
+    {
+        var run = await GetOwnedAsync(id, ct);
+        EnsureExactly(run, PayrollRunStatus.Reviewed, "approved");
+        await EnsureCanApproveAsync(ct);
+        ValidateNoPendingLines(run);
+
+        run.Status = PayrollRunStatus.Approved;
+        run.ApprovedByUserId = _currentUser.UserId;
+        run.ApprovedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Approved", "Workforce.PayrollRuns", run.Id,
+            $"approved {run.RunType} payroll for {run.PeriodMonth:00}/{run.PeriodYear}", ct);
+        return ToDto(await GetOwnedAsync(id, ct));
+    }
+
+    public async Task<PayrollRunDto> PayAsync(Guid id, PayPayrollRunRequest request, CancellationToken ct = default)
+    {
+        var run = await GetOwnedAsync(id, ct);
+        EnsureExactly(run, PayrollRunStatus.Approved, "paid");
+        await EnsureCanApproveAsync(ct);
+        if (run.Lines.Count == 0)
+            throw new AppException("This run has no lines to pay — recompute it first.");
+
+        // The disbursement choice — Cash credits the Cash ledger, Bank credits
+        // the chosen bank ledger account.
+        var mode = string.IsNullOrWhiteSpace(request.PaymentMode) ? "Cash" : request.PaymentMode.Trim();
+        if (mode is not ("Cash" or "Bank"))
+            throw new AppException("Payment mode must be Cash or Bank.");
+        Guid? bankAccountId = null;
+        if (mode == "Bank")
+        {
+            if (request.BankAccountId is null || request.BankAccountId == Guid.Empty)
+                throw new AppException("Select a bank account to pay from.");
+            var allowed = (await ListBankAccountsAsync(ct)).Select(a => a.Id).ToHashSet();
+            if (!allowed.Contains(request.BankAccountId.Value))
+                throw new AppException("The selected account is not a bank ledger account.");
+            bankAccountId = request.BankAccountId.Value;
+        }
+
+        // A Monthly run is a full-month settlement: it can only be paid once
+        // every day of the period has passed. Festival Bonus is a once-a-year
+        // payment and isn't month-gated by definition. A scoped run — one
+        // employee paid late or a resigned employee's settlement — covers fewer
+        // people than the branch's active headcount and can be paid anytime:
+        // its salary is for days already worked, not the whole month.
+        if (run.RunType == PayrollRunType.Monthly)
+        {
+            var activeCount = await _db.Employees.CountAsync(e =>
+                e.CompanyId == _currentUser.CompanyId && e.BranchId == run.BranchId && e.IsActive && !e.IsDeleted, ct);
+            var isFullRun = activeCount > 0 && run.Lines.Count >= activeCount;
+            if (isFullRun)
+            {
+                var periodEnd = new DateOnly(run.PeriodYear, run.PeriodMonth,
+                    DateTime.DaysInMonth(run.PeriodYear, run.PeriodMonth));
+                if (DateOnly.FromDateTime(DateTime.UtcNow) < periodEnd)
+                    throw new AppException($"The {run.PeriodMonth:00}/{run.PeriodYear} payroll period has not ended yet — " +
+                        "payroll can only be paid after the month is complete.");
+            }
+        }
+
+        // Everything about paying moves money: dues recovery, the payroll
+        // journal and the status flip must land together or not at all — an
+        // entry that recovers advances but fails to post the journal would
+        // leave the books out of balance with the run half-paid.
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
         foreach (var line in run.Lines.Where(l => l.AdvanceDeductionAmount > 0))
-            await RecoverAdvancesAsync(line.EmployeeId, line.AdvanceDeductionAmount, ct);
+            await RecoverDuesAsync(line.EmployeeId, line.AdvanceDeductionAmount, DuesType.Advance, ct);
+        foreach (var line in run.Lines.Where(l => l.StaffCreditDeductionAmount > 0))
+            await RecoverDuesAsync(line.EmployeeId, line.StaffCreditDeductionAmount, DuesType.StaffCredit, ct);
 
-        run.Status = PayrollRunStatus.Completed;
+        run.Status = PayrollRunStatus.Paid;
         run.RunAtUtc = DateTime.UtcNow;
+        run.PaidAtUtc = DateTime.UtcNow;
+        run.PaymentMode = mode;
         await _db.SaveChangesAsync(ct);
-        await _auditLogger.LogAsync("Completed", "Workforce.PayrollRuns", run.Id,
-            $"completed {run.RunType} payroll for {run.PeriodMonth:00}/{run.PeriodYear}", ct);
 
+        await PostPayrollJournalAsync(run, bankAccountId, ct);
+        await tx.CommitAsync(ct);
+
+        await _auditLogger.LogAsync("Paid", "Workforce.PayrollRuns", run.Id,
+            $"paid {run.RunType} payroll for {run.PeriodMonth:00}/{run.PeriodYear} from {mode}", ct);
+
+        return ToDto(await GetOwnedAsync(id, ct));
+    }
+
+    public async Task<PayrollRunDto> CancelAsync(Guid id, CancellationToken ct = default)
+    {
+        var run = await GetOwnedAsync(id, ct);
+        if (run.Status is not (PayrollRunStatus.Draft or PayrollRunStatus.Calculated or PayrollRunStatus.Reviewed))
+            throw new AppException($"This payroll run is {run.Status} and can no longer be cancelled.");
+
+        run.Status = PayrollRunStatus.Cancelled;
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Cancelled", "Workforce.PayrollRuns", run.Id,
+            $"cancelled {run.RunType} payroll run for {run.PeriodMonth:00}/{run.PeriodYear}", ct);
         return ToDto(await GetOwnedAsync(id, ct));
     }
 
@@ -119,32 +266,206 @@ public class PayrollRunService : IPayrollRunService
         return runs.Select(ToDto).ToList();
     }
 
-    /// <summary>Recovers `amount` from the employee's oldest outstanding advances
-    /// first (FIFO), spreading it across as many as needed.</summary>
-    private async Task RecoverAdvancesAsync(Guid employeeId, decimal amount, CancellationToken ct)
+    public async Task<PayrollPayslipsDto> GetPayslipsAsync(Guid runId, CancellationToken ct = default)
     {
-        var openAdvances = await _db.EmployeeAdvances
-            .Where(a => a.EmployeeId == employeeId && a.Status != AdvanceStatus.Recovered && !a.IsDeleted)
+        var run = await GetOwnedAsync(runId, ct);
+        var company = await _db.Companies.SingleOrDefaultAsync(c => c.Id == _currentUser.CompanyId, ct)
+            ?? throw new AppException("Company profile not found.");
+
+        var taxLabel = company.TaxRegistrationType == TaxRegistrationType.Vat ? "VAT No." : "PAN No.";
+        var payslips = run.Lines
+            .OrderBy(l => l.Employee.FullName)
+            .Select(l => new PayrollPayslipDto(
+                l.EmployeeId, l.Employee.FullName, l.Employee.RoleTitle,
+                l.Employee.MaritalStatus.ToString(), l.Employee.JoinDate, l.Employee.BasicSalary,
+                l.BasicAmount, l.LossOfPayAmount, l.LateDeductionAmount,
+                l.AllowancesAmount, l.OvertimeAmount, l.DeductionsAmount,
+                l.AdvanceDeductionAmount, l.StaffCreditDeductionAmount,
+                l.PfEmployeeAmount, l.PfEmployerAmount,
+                l.SsfEmployeeAmount, l.SsfEmployerAmount, l.TdsAmount, l.NetPayAmount,
+                l.PaidDays, l.AbsentDays, l.TotalDays, l.LineStatus.ToString()))
+            .ToList();
+
+        return new PayrollPayslipsDto(
+            run.Id, run.RunType.ToString(), run.PeriodMonth, run.PeriodYear,
+            run.Status.ToString(), run.RunAtUtc,
+            company.Name, taxLabel, company.VatRegistrationNumber,
+            run.Branch.Name, run.Branch.City, run.Branch.Address, run.Branch.Phone,
+            payslips);
+    }
+
+    /// <summary>Recovers `amount` from the employee's oldest outstanding dues of
+    /// one type first (FIFO by date), spreading it across as many as needed.
+    /// Cash advances and staff dining credits are walked separately so the
+    /// per-type deduction amounts published on the run line are exactly the
+    /// amounts recovered into each ledger, whichever recovery order the
+    /// employee's debts happened to fall in.</summary>
+    private async Task RecoverDuesAsync(Guid employeeId, decimal amount, DuesType duesType, CancellationToken ct)
+    {
+        var openDues = await _db.EmployeeAdvances
+            .Where(a => a.EmployeeId == employeeId && a.DuesType == duesType
+                && a.Status != AdvanceStatus.Recovered && !a.IsDeleted)
             .OrderBy(a => a.AdvanceDate)
             .ToListAsync(ct);
 
         var remaining = amount;
-        foreach (var advance in openAdvances)
+        foreach (var due in openDues)
         {
             if (remaining <= 0) break;
-            var balance = advance.Amount - advance.AmountRecovered;
+            var balance = due.Amount - due.AmountRecovered;
             var recover = Math.Min(balance, remaining);
-            advance.AmountRecovered += recover;
-            advance.Status = advance.AmountRecovered >= advance.Amount ? AdvanceStatus.Recovered : AdvanceStatus.PartiallyRecovered;
+            due.AmountRecovered += recover;
+            due.Status = due.AmountRecovered >= due.Amount ? AdvanceStatus.Recovered : AdvanceStatus.PartiallyRecovered;
             remaining -= recover;
         }
     }
 
-    private async Task GenerateLinesAsync(PayrollRun run, PayrollSettings settings, CancellationToken ct)
+    /// <summary>
+    /// Posts the completed run as a single, immediately-posted journal entry:
+    /// debit the full cost of employment (gross wages + employer PF/SSF),
+    /// credit bank/cash for the net pay actually disbursed, credit the PF,
+    /// SSF and TDS liability accounts for every withheld employee + employer
+    /// contribution, and credit Employee Advances for the amounts recovered
+    /// from outstanding advances this period. The cash line is the balancing
+    /// residual so a cent of per-line rounding across the run can never throw
+    /// the entry out of balance. The chart accounts are created on demand,
+    /// so auto-posting works even before the Chart of Accounts is fully set up.
+    /// </summary>
+    private async Task PostPayrollJournalAsync(PayrollRun run, Guid? bankAccountId, CancellationToken ct)
     {
-        var employees = await _db.Employees
-            .Where(e => e.CompanyId == _currentUser.CompanyId && e.BranchId == run.BranchId && e.IsActive && !e.IsDeleted)
+        var grossWages = run.Lines.Sum(l => l.BasicAmount + l.AllowancesAmount + l.OvertimeAmount);
+        var employeePf = run.Lines.Sum(l => l.PfEmployeeAmount);
+        var employerPf = run.Lines.Sum(l => l.PfEmployerAmount);
+        var employeeSsf = run.Lines.Sum(l => l.SsfEmployeeAmount);
+        var employerSsf = run.Lines.Sum(l => l.SsfEmployerAmount);
+        var tds = run.Lines.Sum(l => l.TdsAmount);
+        var advances = run.Lines.Sum(l => l.AdvanceDeductionAmount);
+        var staffCredits = run.Lines.Sum(l => l.StaffCreditDeductionAmount);
+
+        var wagesToDebit = Math.Round(grossWages + employerPf + employerSsf, 2);
+        var pfToCredit = Math.Round(employeePf + employerPf, 2);
+        var ssfToCredit = Math.Round(employeeSsf + employerSsf, 2);
+        var tdsToCredit = Math.Round(tds, 2);
+        var advancesToCredit = Math.Round(advances, 2);
+        var staffCreditsToCredit = Math.Round(staffCredits, 2);
+        // Whatever this total came to, the difference lands on bank/cash, so
+        // debits always equal credits — never fails a posting over rounding.
+        var bankToCredit = wagesToDebit - (pfToCredit + ssfToCredit + tdsToCredit + advancesToCredit + staffCreditsToCredit);
+
+        // Nothing earned, nothing withheld, nothing to post — a zero payroll
+        // needs no entry (and every line would violate OneSided anyway).
+        if (wagesToDebit == 0m) return;
+
+        var wagesAccount = await GetOrCreateAccountAsync("Salaries & Wages", AccountType.Expense, ct);
+        var pfAccount = await GetOrCreateAccountAsync("PF Payable", AccountType.Liability, ct);
+        var ssfAccount = await GetOrCreateAccountAsync("SSF Payable", AccountType.Liability, ct);
+        var tdsAccount = await GetOrCreateAccountAsync("TDS Payable", AccountType.Liability, ct);
+        var advancesAccount = await GetOrCreateAccountAsync("Employee Advances", AccountType.Asset, ct);
+        var staffCreditAccount = await GetOrCreateAccountAsync("Staff Credit Receivable", AccountType.Asset, ct);
+        // The disbursement credit: Cash by default, or the bank ledger the
+        // approver chose at pay time. The account is already validated in
+        // PayAsync, so this is a straight lookup.
+        var outAccount = bankAccountId is null
+            ? await GetOrCreateAccountAsync("Cash", AccountType.Asset, ct)
+            : await _db.ChartOfAccounts.SingleAsync(a => a.Id == bankAccountId, ct);
+        var outName = bankAccountId is null ? "Cash" : outAccount.Name;
+
+        // Only non-zero legs are emitted — a zero-amount credit line would
+        // break the one-sided-legs rule on the journal entry table.
+        var lines = new List<JournalEntryLine>
+        {
+            new() { Id = Guid.NewGuid(), AccountId = wagesAccount.Id, DebitAmount = wagesToDebit, LineNarration = "Gross wages + employer PF/SSF" },
+        };
+        if (bankToCredit > 0m)
+            lines.Add(new() { Id = Guid.NewGuid(), AccountId = outAccount.Id, CreditAmount = bankToCredit, LineNarration = $"Net salary paid — {outName}" });
+        if (pfToCredit > 0m)
+            lines.Add(new() { Id = Guid.NewGuid(), AccountId = pfAccount.Id, CreditAmount = pfToCredit, LineNarration = "PF withheld + employer" });
+        if (ssfToCredit > 0m)
+            lines.Add(new() { Id = Guid.NewGuid(), AccountId = ssfAccount.Id, CreditAmount = ssfToCredit, LineNarration = "SSF withheld + employer" });
+        if (tdsToCredit > 0m)
+            lines.Add(new() { Id = Guid.NewGuid(), AccountId = tdsAccount.Id, CreditAmount = tdsToCredit, LineNarration = "TDS withheld" });
+        if (advancesToCredit > 0m)
+            lines.Add(new() { Id = Guid.NewGuid(), AccountId = advancesAccount.Id, CreditAmount = advancesToCredit, LineNarration = "Advances recovered" });
+        if (staffCreditsToCredit > 0m)
+            lines.Add(new() { Id = Guid.NewGuid(), AccountId = staffCreditAccount.Id, CreditAmount = staffCreditsToCredit, LineNarration = "Staff dining credit recovered" });
+
+        var entry = new JournalEntry
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            BranchId = run.BranchId,
+            JournalNumber = await GenerateJournalNumberAsync(ct),
+            EntryDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            Narration = $"Payroll {run.RunType} — {run.PeriodMonth:00}/{run.PeriodYear} ({run.Lines.Count} employee(s))",
+            VoucherType = VoucherTypes.Payroll,
+            Status = DocumentStatus.Posted,
+            Lines = lines,
+        };
+        _db.JournalEntries.Add(entry);
+        await _db.SaveChangesAsync(ct);
+        await _auditLogger.LogAsync("Posted", "Accounting.JournalEntries", entry.Id,
+            $"auto-posted payroll journal {entry.JournalNumber} (Rs. {wagesToDebit:0.00})", ct);
+    }
+
+    /// <summary>Finds a live chart account by name for this company, or
+    /// creates one (non-system) when absent — the "auto" in auto-posting.</summary>
+    private async Task<ChartOfAccount> GetOrCreateAccountAsync(string name, AccountType type, CancellationToken ct)
+    {
+        var account = await _db.ChartOfAccounts
+            .SingleOrDefaultAsync(a => a.CompanyId == _currentUser.CompanyId && !a.IsDeleted && a.Name == name, ct);
+        if (account is not null) return account;
+
+        account = new ChartOfAccount
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            Name = name,
+            AccountType = type,
+        };
+        _db.ChartOfAccounts.Add(account);
+        await _db.SaveChangesAsync(ct);
+        return account;
+    }
+
+    /// <summary>Shares the manual entry numbering space — the same "JE-" prefix
+    /// and default offset JournalEntryService uses — so the two writers can
+    /// never collide on a number.</summary>
+    private async Task<string> GenerateJournalNumberAsync(CancellationToken ct)
+    {
+        const string prefix = "JE-";
+        var companyId = _currentUser.CompanyId;
+        var numbers = await _db.JournalEntries
+            .Where(j => j.CompanyId == companyId && j.JournalNumber.StartsWith(prefix))
+            .Select(j => j.JournalNumber)
             .ToListAsync(ct);
+
+        var next = numbers
+            .Select(n => int.TryParse(n.AsSpan(prefix.Length), out var num) ? num : 0)
+            .DefaultIfEmpty(400)
+            .Max() + 1;
+
+        return $"{prefix}{next}";
+    }
+
+    private async Task GenerateLinesAsync(PayrollRun run, PayrollSettings settings, IReadOnlyList<Guid>? requestedEmployeeIds, CancellationToken ct)
+    {
+        List<Employee> employees;
+        if (requestedEmployeeIds is null || requestedEmployeeIds.Count == 0)
+        {
+            employees = await _db.Employees
+                .Where(e => e.CompanyId == _currentUser.CompanyId && e.BranchId == run.BranchId && e.IsActive && !e.IsDeleted)
+                .ToListAsync(ct);
+        }
+        else
+        {
+            var ids = requestedEmployeeIds.Distinct().ToList();
+            employees = await _db.Employees
+                .Where(e => e.CompanyId == _currentUser.CompanyId && e.BranchId == run.BranchId && ids.Contains(e.Id) && !e.IsDeleted)
+                .ToListAsync(ct);
+            var missing = ids.Where(id => employees.All(e => e.Id != id)).ToList();
+            if (missing.Count > 0)
+                throw new AppException("One or more selected employees were not found on this branch.");
+        }
         if (employees.Count == 0) return;
 
         if (run.RunType == PayrollRunType.FestivalBonus)
@@ -156,23 +477,41 @@ public class PayrollRunService : IPayrollRunService
         var daysInMonth = DateTime.DaysInMonth(run.PeriodYear, run.PeriodMonth);
         var periodStart = new DateOnly(run.PeriodYear, run.PeriodMonth, 1);
         var periodEnd = new DateOnly(run.PeriodYear, run.PeriodMonth, daysInMonth);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        // How many days of this period should already have an attendance mark —
-        // the full month once it's over, day-of-month while it's current, zero
-        // for a period that hasn't started. Drives the AttendancePending flag.
-        var expectedMarkedDays = today >= periodEnd ? daysInMonth : today < periodStart ? 0 : today.Day;
 
         var employeeIds = employees.Select(e => e.Id).ToList();
+        // Only finalized attendance is the official payroll source — the whole
+        // "finalize the month, then run payroll" rule. Employees whose month
+        // hasn't been verified & locked get a pending line with nothing earned.
+        var finalizedEmployeeIds = (await _db.AttendanceFinalizations
+            .Where(f => employeeIds.Contains(f.EmployeeId) && f.PeriodMonth == run.PeriodMonth
+                && f.PeriodYear == run.PeriodYear && f.Status == AttendanceFinalizationStatus.Finalized && !f.IsDeleted)
+            .Select(f => f.EmployeeId)
+            .ToListAsync(ct))
+            .ToHashSet();
         var attendanceByEmployee = (await _db.Attendances
             .Where(a => employeeIds.Contains(a.EmployeeId) && a.AttendanceDate >= periodStart && a.AttendanceDate <= periodEnd && !a.IsDeleted)
             .ToListAsync(ct))
             .GroupBy(a => a.EmployeeId)
             .ToDictionary(g => g.Key, g => g.ToList());
         var outstandingAdvanceByEmployee = (await _db.EmployeeAdvances
-            .Where(a => employeeIds.Contains(a.EmployeeId) && a.Status != AdvanceStatus.Recovered && !a.IsDeleted)
+            .Where(a => employeeIds.Contains(a.EmployeeId) && a.DuesType == DuesType.Advance
+                && a.Status != AdvanceStatus.Recovered && !a.IsDeleted)
             .ToListAsync(ct))
             .GroupBy(a => a.EmployeeId)
             .ToDictionary(g => g.Key, g => g.Sum(a => a.Amount - a.AmountRecovered));
+        var outstandingCreditByEmployee = (await _db.EmployeeAdvances
+            .Where(a => employeeIds.Contains(a.EmployeeId) && a.DuesType == DuesType.StaffCredit
+                && a.Status != AdvanceStatus.Recovered && !a.IsDeleted)
+            .ToListAsync(ct))
+            .GroupBy(a => a.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.Amount - a.AmountRecovered));
+        var salaryStructureByEmployee = (await _db.EmployeeSalaryStructures
+            .Include(s => s.SalaryComponent)
+            .Where(s => employeeIds.Contains(s.EmployeeId) && !s.IsDeleted &&
+                s.SalaryComponent.IsActive && !s.SalaryComponent.IsDeleted)
+            .ToListAsync(ct))
+            .GroupBy(s => s.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         var taxSlabs = settings.TdsEnabled
             ? await _db.TaxSlabs.Where(s => s.CompanyId == _currentUser.CompanyId && !s.IsDeleted).OrderBy(s => s.LowerBound).ToListAsync(ct)
@@ -181,32 +520,66 @@ public class PayrollRunService : IPayrollRunService
         foreach (var employee in employees)
         {
             var records = attendanceByEmployee.GetValueOrDefault(employee.Id, new List<Attendance>());
-            var absentCount = records.Count(a => a.Status == AttendanceStatus.Absent);
-            var markedCount = records.Count;
+            // Payroll only ever reads the finalized month — unverified attendance
+            // is "AttendancePending" (nothing earned) no matter how many days have
+            // been marked. Once finalized, Basic is the FULL monthly basic and
+            // whatever the worked days didn't earn is spelled out as an explicit
+            // Loss of Pay deduction (marked Absent + unmarked days, all equally
+            // unpaid), so the payslip reads "Basic (full) − LOP" instead of a
+            // mysterious pre-shrunk Basic. Late marks keep their full paid day
+            // but are additionally charged per-late-minute past the grace period.
+            var isFinalized = finalizedEmployeeIds.Contains(employee.Id);
+            var paidDays = isFinalized
+                ? records.Count(a => a.Status is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.OnLeave)
+                : 0;
+            var absentCount = isFinalized
+                ? records.Count(a => a.Status == AttendanceStatus.Absent)
+                : 0;
             var overtimeHours = records.Sum(a => a.OvertimeHours);
 
             var dailyRate = daysInMonth > 0 ? employee.BasicSalary / daysInMonth : 0m;
-            var basicAmount = Math.Max(0m, Math.Round(employee.BasicSalary - dailyRate * absentCount, 2));
+            var basicAmount = isFinalized ? employee.BasicSalary : 0m;
+            var lossOfPayAmount = isFinalized
+                ? Math.Max(0m, Math.Round((daysInMonth - paidDays) * dailyRate, 2))
+                : 0m;
+            var lateDeductionAmount = isFinalized
+                ? ComputeLateDeduction(records, employee.ShiftStart, dailyRate, settings.LateGraceMinutes)
+                : 0m;
+            // The earned slice of Basic — full Basic minus Loss of Pay — is the
+            // base the statutory percentages (PF/SSF) and tax sit on.
+            var earnedBasic = Math.Max(0m, basicAmount - lossOfPayAmount);
 
             var overtimeAmount = 0m;
-            if (settings.OvertimeEnabled)
+            if (settings.OvertimeEnabled && isFinalized)
             {
                 var otHourRate = Math.Round(dailyRate / StandardHoursPerDay * settings.OvertimeMultiplier, 2);
                 overtimeAmount = Math.Round(overtimeHours * otHourRate, 2);
             }
 
+            // The employee's salary structure: Earnings fold into allowances,
+            // Deductions reduce pay before net — both live on the run line.
+            var structureRows = salaryStructureByEmployee.GetValueOrDefault(employee.Id, new List<EmployeeSalaryStructure>());
+            var allowances = structureRows
+                .Where(r => r.SalaryComponent.ComponentType == SalaryComponentType.Earning)
+                .Sum(r => r.SalaryComponent.IsPercent ? employee.BasicSalary * r.Value / 100m : r.Value);
+            var deductions = structureRows
+                .Where(r => r.SalaryComponent.ComponentType == SalaryComponentType.Deduction)
+                .Sum(r => r.SalaryComponent.IsPercent ? employee.BasicSalary * r.Value / 100m : r.Value);
+            var allowancesAmount = isFinalized ? Math.Round(allowances, 2) : 0m;
+            var deductionsAmount = isFinalized ? Math.Round(deductions, 2) : 0m;
+
             decimal pfEmployeeAmount = 0m, pfEmployerAmount = 0m;
             if (settings.PfEnabled)
             {
-                pfEmployeeAmount = Math.Round(basicAmount * settings.PfEmployeePercent / 100m, 2);
-                pfEmployerAmount = Math.Round(basicAmount * settings.PfEmployerPercent / 100m, 2);
+                pfEmployeeAmount = Math.Round(earnedBasic * settings.PfEmployeePercent / 100m, 2);
+                pfEmployerAmount = Math.Round(earnedBasic * settings.PfEmployerPercent / 100m, 2);
             }
 
             decimal ssfEmployeeAmount = 0m, ssfEmployerAmount = 0m;
             if (settings.SsfEnabled)
             {
-                ssfEmployeeAmount = Math.Round(basicAmount * settings.SsfEmployeePercent / 100m, 2);
-                ssfEmployerAmount = Math.Round(basicAmount * settings.SsfEmployerPercent / 100m, 2);
+                ssfEmployeeAmount = Math.Round(earnedBasic * settings.SsfEmployeePercent / 100m, 2);
+                ssfEmployerAmount = Math.Round(earnedBasic * settings.SsfEmployerPercent / 100m, 2);
             }
 
             var tdsAmount = 0m;
@@ -216,19 +589,30 @@ public class PayrollRunService : IPayrollRunService
                 // standard, defensible simplification, not a guess: both
                 // schemes exist specifically as tax-advantaged retirement
                 // savings under Nepali law.
-                var monthlyTaxable = Math.Max(0m, basicAmount + overtimeAmount - pfEmployeeAmount - ssfEmployeeAmount);
+                var monthlyTaxable = Math.Max(0m, earnedBasic + allowancesAmount + overtimeAmount - pfEmployeeAmount - ssfEmployeeAmount);
                 tdsAmount = ComputeMonthlyTds(monthlyTaxable, employee.MaritalStatus, taxSlabs);
             }
 
-            var grossBeforeAdvance = basicAmount + overtimeAmount;
-            var netBeforeAdvance = Math.Max(0m,
-                grossBeforeAdvance - pfEmployeeAmount - ssfEmployeeAmount - tdsAmount);
+            var grossEarnings = basicAmount + allowancesAmount + overtimeAmount;
+            var unpaidDeductions = lossOfPayAmount + lateDeductionAmount;
+            // Everything the employee owes folds into one capped deduction:
+            // cash advances always count; the staff dining tab only when the
+            // company turned on payroll recovery for it. Deducting advances
+            // first keeps the cash debt ahead in line, the rest pays credits.
             var outstandingAdvance = outstandingAdvanceByEmployee.GetValueOrDefault(employee.Id, 0m);
-            var advanceDeduction = Math.Min(outstandingAdvance, netBeforeAdvance);
+            var outstandingCredit = settings.StaffCreditDeductionEnabled
+                ? outstandingCreditByEmployee.GetValueOrDefault(employee.Id, 0m)
+                : 0m;
+            var beforeDues = Math.Max(0m,
+                grossEarnings - unpaidDeductions - pfEmployeeAmount - ssfEmployeeAmount - tdsAmount - deductionsAmount);
+            var totalDeduction = Math.Min(outstandingAdvance + outstandingCredit, beforeDues);
+            var advanceDeduction = Math.Min(outstandingAdvance, totalDeduction);
+            var creditDeduction = totalDeduction - advanceDeduction;
+            var netPayAmount = beforeDues - totalDeduction;
 
-            var lineStatus = markedCount < expectedMarkedDays
+            var lineStatus = !isFinalized
                 ? PayrollLineStatus.AttendancePending
-                : absentCount > 0
+                : lossOfPayAmount > 0m
                     ? PayrollLineStatus.LeaveDeduction
                     : PayrollLineStatus.Ready;
 
@@ -237,6 +621,10 @@ public class PayrollRunService : IPayrollRunService
                 PayrollRunId = run.Id,
                 EmployeeId = employee.Id,
                 BasicAmount = basicAmount,
+                LossOfPayAmount = lossOfPayAmount,
+                LateDeductionAmount = lateDeductionAmount,
+                AllowancesAmount = allowancesAmount,
+                DeductionsAmount = deductionsAmount,
                 OvertimeAmount = overtimeAmount,
                 PfEmployeeAmount = pfEmployeeAmount,
                 PfEmployerAmount = pfEmployerAmount,
@@ -244,12 +632,61 @@ public class PayrollRunService : IPayrollRunService
                 SsfEmployerAmount = ssfEmployerAmount,
                 TdsAmount = tdsAmount,
                 AdvanceDeductionAmount = advanceDeduction,
-                NetPayAmount = netBeforeAdvance - advanceDeduction,
+                StaffCreditDeductionAmount = creditDeduction,
+                NetPayAmount = netPayAmount,
+                PaidDays = paidDays,
+                AbsentDays = absentCount,
+                TotalDays = daysInMonth,
                 LineStatus = lineStatus,
             });
         }
 
         await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Minute-wise late-charge deduction: every Late record with a
+    /// recorded check-in time is measured against the employee's shift start;
+    /// minutes inside the grace window cost nothing, everything past it is
+    /// charged at the employee's monthly salary per minute (daily rate ÷
+    /// standard hours ÷ 60), and one occurrence can never lose more than a
+    /// single day's pay. Late marks without a check-in time (e.g. manually
+    /// logged with no clocked time) earn the paid day with no minute charge —
+    /// there's no evidence to charge against. Returns the rounded total for
+    /// the employee's month.</summary>
+    private static decimal ComputeLateDeduction(
+        IReadOnlyList<Attendance> records, TimeOnly? shiftStart, decimal dailyRate, int graceMinutes)
+    {
+        if (shiftStart is not { } start) return 0m;
+        var minuteRate = dailyRate / StandardHoursPerDay / 60m;
+        if (minuteRate <= 0m) return 0m;
+        var maxWorkMinutes = (long)(StandardHoursPerDay * 60m);
+
+        decimal total = 0m;
+        foreach (var late in records.Where(r => r.Status == AttendanceStatus.Late && r.CheckInAtUtc != null))
+        {
+            // Real check-ins live in UTC; manually entered times arrive as
+            // wall-clock (Unspecified kind). Either way, compare in local time.
+            var checkIn = late.CheckInAtUtc!.Value.Kind == DateTimeKind.Utc
+                ? late.CheckInAtUtc.Value.ToLocalTime()
+                : late.CheckInAtUtc.Value;
+
+            var minutes = (decimal)(checkIn.TimeOfDay - start.ToTimeSpan()).TotalMinutes;
+            if (minutes < 0m)
+            {
+                // A night-shift start rolls over midnight, so a late arrival
+                // can land earlier in wall-clock than the start time; a day
+                // shift never can (that's just arriving early = on time).
+                minutes = start.Hour >= 12 ? minutes + 1440m : 0m;
+            }
+            if (minutes <= 0m) continue;
+
+            var penalty = Math.Max(0m, minutes - graceMinutes);
+            if (penalty <= 0m) continue;
+
+            var capped = Math.Min(penalty, maxWorkMinutes);
+            total += capped * minuteRate;
+        }
+        return Math.Round(total, 2);
     }
 
     /// <summary>Annualizes this month's taxable pay (×12), walks the
@@ -312,6 +749,32 @@ public class PayrollRunService : IPayrollRunService
         return settings;
     }
 
+    /// <summary>Every ledger account the "paid from Bank" choice may credit:
+    /// the Bank root account plus each sub-account hanging underneath it in
+    /// the chart of accounts (the wallet bank books read in reconciliation).</summary>
+    public async Task<IReadOnlyList<PayrollBankAccountDto>> ListBankAccountsAsync(CancellationToken ct = default)
+    {
+        var all = await _db.ChartOfAccounts
+            .Where(a => a.CompanyId == _currentUser.CompanyId && !a.IsDeleted)
+            .Select(a => new { a.Id, a.Name, a.AccountType, a.ParentAccountId })
+            .ToListAsync(ct);
+
+        var root = all.FirstOrDefault(a => a.Name == "Bank" && a.AccountType == AccountType.Asset);
+        if (root is null) return Array.Empty<PayrollBankAccountDto>();
+
+        var result = new List<PayrollBankAccountDto> { new(root.Id, root.Name) };
+        void Walk(Guid? parentId)
+        {
+            foreach (var child in all.Where(c => c.ParentAccountId == parentId).OrderBy(c => c.Name))
+            {
+                result.Add(new PayrollBankAccountDto(child.Id, child.Name));
+                Walk(child.Id);
+            }
+        }
+        Walk(root.Id);
+        return result;
+    }
+
     private static PayrollRunType ParseRunType(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return PayrollRunType.Monthly;
@@ -320,10 +783,43 @@ public class PayrollRunService : IPayrollRunService
         return parsed;
     }
 
-    private static void EnsureDraft(PayrollRun run)
+    private static void EnsureExactly(PayrollRun run, PayrollRunStatus expected, string action)
     {
-        if (run.Status != PayrollRunStatus.Draft)
+        if (run.Status != expected)
+            throw new AppException($"This payroll run is {run.Status} — it can only be {action} when {expected}.");
+    }
+
+    private static void EnsureRecomputable(PayrollRun run)
+    {
+        if (run.Status is not (PayrollRunStatus.Draft or PayrollRunStatus.Calculated or PayrollRunStatus.Reviewed))
             throw new AppException($"This payroll run is {run.Status} and can no longer be changed.");
+    }
+
+    private static void ValidateNoPendingLines(PayrollRun run)
+    {
+        var pending = run.Lines.Where(l => l.LineStatus == PayrollLineStatus.AttendancePending).ToList();
+        if (pending.Count == 0) return;
+        var names = string.Join(", ", pending.Select(l => l.Employee.FullName));
+        throw new AppException($"Cannot approve — attendance is not finalized for: {names}. " +
+            "Verify those months under Attendance › Monthly Review & Finalize, then recompute.");
+    }
+
+    /// <summary>Separation of responsibilities: approving/paying a run is the
+    /// authorizer's act, gated on the caller's role carrying the Workforce
+    /// approval permission — the same gate the attendance finalize/reopen flow
+    /// enforces.</summary>
+    private async Task EnsureCanApproveAsync(CancellationToken ct)
+    {
+        var roleId = await _db.Users
+            .Where(u => u.Id == _currentUser.UserId && !u.IsDeleted)
+            .Select(u => u.RoleId)
+            .SingleOrDefaultAsync(ct);
+        if (roleId == Guid.Empty)
+            throw new AppException("The approval permission could not be verified for your user.");
+        var canApprove = await _db.RolePermissions.AnyAsync(
+            p => p.RoleId == roleId && p.Feature == PermissionFeature.Payroll && p.CanApprove, ct);
+        if (!canApprove)
+            throw new AppException("You need the Payroll approval permission to approve payroll.");
     }
 
     private async Task<PayrollRun> GetOwnedAsync(Guid id, CancellationToken ct)
@@ -341,15 +837,17 @@ public class PayrollRunService : IPayrollRunService
             .OrderBy(l => l.Employee.FullName)
             .Select(l => new PayrollRunLineDto(
                 l.Id, l.EmployeeId, l.Employee.FullName, l.Employee.RoleTitle,
-                l.BasicAmount, l.AllowancesAmount, l.OvertimeAmount, l.DeductionsAmount,
+                l.BasicAmount, l.LossOfPayAmount, l.LateDeductionAmount,
+                l.AllowancesAmount, l.OvertimeAmount, l.DeductionsAmount,
                 l.PfEmployeeAmount, l.PfEmployerAmount, l.SsfEmployeeAmount, l.SsfEmployerAmount,
-                l.TdsAmount, l.AdvanceDeductionAmount, l.NetPayAmount, l.LineStatus.ToString()))
+                l.TdsAmount, l.AdvanceDeductionAmount, l.StaffCreditDeductionAmount, l.NetPayAmount, l.LineStatus.ToString(),
+                l.PaidDays, l.AbsentDays, l.TotalDays))
             .ToList();
 
         var gross = r.Lines.Sum(l => l.BasicAmount + l.AllowancesAmount + l.OvertimeAmount);
         var net = r.Lines.Sum(l => l.NetPayAmount);
 
         return new PayrollRunDto(r.Id, r.BranchId, r.Branch.Name, r.PeriodMonth, r.PeriodYear, r.RunType.ToString(),
-            r.Status.ToString(), r.RunAtUtc, gross, net, lines);
+            r.Status.ToString(), r.RunAtUtc, r.ReviewedAtUtc, r.ApprovedAtUtc, r.PaidAtUtc, r.PaymentMode, gross, net, lines);
     }
 }

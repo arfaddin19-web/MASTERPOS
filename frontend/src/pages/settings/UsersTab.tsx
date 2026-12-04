@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../auth/AuthContext';
 import { createUser, listRoles, listUsers, resetPassword, setUserActive, updateUser } from '../../api/auth-admin';
+import { listEmployees } from '../../api/workforce';
 import type { UserDto } from '../../api/types';
 import { Banner, Switch, useBanner } from '../../components/Shared';
 import { formatDateTime } from '../../lib/format';
@@ -12,15 +13,16 @@ interface FormState {
   username: string;
   password: string;
   roleId: string;
+  employeeId: string;
 }
 function blank(): FormState {
-  return { fullName: '', email: '', username: '', password: '', roleId: '' };
+  return { fullName: '', email: '', username: '', password: '', roleId: '', employeeId: '' };
 }
 function toForm(u: UserDto): FormState {
-  return { fullName: u.fullName, email: u.email ?? '', username: u.username, password: '', roleId: u.roleId };
+  return { fullName: u.fullName, email: u.email ?? '', username: u.username, password: '', roleId: u.roleId, employeeId: u.employeeId ?? '' };
 }
 
-export function UsersTab() {
+export function UsersTab({ newSignal = 0 }: { newSignal?: number }) {
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const { banner, fail, succeed, clear } = useBanner();
@@ -30,11 +32,23 @@ export function UsersTab() {
 
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: () => listUsers(false) });
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
+  const employeesQuery = useQuery({ queryKey: ['wf-employees'], queryFn: () => listEmployees(false) });
   const selected = (usersQuery.data ?? []).find((u) => u.id === selectedId) ?? null;
+  const linkedEmployeeName = (employeesQuery.data ?? []).find((e) => e.id === selected?.employeeId)?.fullName ?? null;
+
+  // An employee can be linked to at most one login — offer the still-unlinked
+  // staff plus whoever this user already points at.
+  const linkableEmployees = (employeesQuery.data ?? []).filter(
+    (e) => !e.linkedUsername || (selected && e.id === selected.employeeId),
+  );
 
   useEffect(() => {
     if (selected) setForm(toForm(selected));
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (newSignal > 0) startNew();
+  }, [newSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function startNew() {
     setSelectedId(null);
@@ -45,7 +59,7 @@ export function UsersTab() {
   const saveMutation = useMutation({
     mutationFn: () => {
       if (!form.fullName.trim() || !form.roleId) throw new Error('Full name and role are required.');
-      if (selectedId) return updateUser(selectedId, { fullName: form.fullName.trim(), email: form.email.trim() || null, roleId: form.roleId, defaultBranchId: session?.defaultBranchId });
+      if (selectedId) return updateUser(selectedId, { fullName: form.fullName.trim(), email: form.email.trim() || null, roleId: form.roleId, defaultBranchId: session?.defaultBranchId, employeeId: form.employeeId || null });
       if (!form.username.trim() || !form.password) throw new Error('Username and password are required for a new user.');
       return createUser({
         fullName: form.fullName.trim(),
@@ -54,10 +68,13 @@ export function UsersTab() {
         password: form.password,
         roleId: form.roleId,
         defaultBranchId: session?.defaultBranchId,
+        employeeId: form.employeeId || null,
       });
     },
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['wf-employees'] });
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
       setSelectedId(saved.id);
       succeed(selectedId ? `${saved.fullName} updated.` : `${saved.fullName} created.`);
     },
@@ -87,19 +104,17 @@ export function UsersTab() {
       <Banner banner={banner} onClear={clear} />
       <div className="toolbar">
         <div className="chip">{(usersQuery.data ?? []).length} Users</div>
-        <button className="btn btn-primary" onClick={startNew}>
-          + New User
-        </button>
       </div>
 
-      <div className="split">
-        <div className="list-card">
+      <div className="split compact users-compact">
+        <div className="list-card compact">
           <table>
             <thead>
               <tr>
                 <th style={{ width: 26 }}></th>
                 <th>User</th>
                 <th>Role</th>
+                <th>Linked Employee</th>
                 <th>Status</th>
                 <th>Last Login</th>
               </tr>
@@ -128,6 +143,13 @@ export function UsersTab() {
                     </div>
                   </td>
                   <td>
+                    {u.employeeId ? (
+                      <span style={{ color: 'var(--text)' }}>{(employeesQuery.data ?? []).find((e) => e.id === u.employeeId)?.fullName ?? '—'}</span>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                  <td>
                     <span className={`badge ${u.isActive ? 'badge-success' : 'badge-neutral'}`}>{u.isActive ? 'Active' : 'Inactive'}</span>
                   </td>
                   <td>{u.lastLoginAtUtc ? formatDateTime(u.lastLoginAtUtc) : 'Never'}</td>
@@ -135,7 +157,7 @@ export function UsersTab() {
               ))}
               {(usersQuery.data ?? []).length === 0 && (
                 <tr>
-                  <td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 30 }}>
+                  <td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 30 }}>
                     No users yet.
                   </td>
                 </tr>
@@ -144,7 +166,7 @@ export function UsersTab() {
           </table>
         </div>
 
-        <div className="form-card">
+        <div className="form-card compact">
           <div className="form-head">
             <div className="form-card-title">{selectedId ? 'Edit User' : 'New User'}</div>
             {selectedId && (
@@ -171,6 +193,20 @@ export function UsersTab() {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="field">
+            <label>Linked Employee</label>
+            <select className="input" value={form.employeeId} onChange={(e) => setForm((f) => ({ ...f, employeeId: e.target.value }))}>
+              <option value="">None</option>
+              {linkableEmployees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.fullName}
+                </option>
+              ))}
+            </select>
+            {linkedEmployeeName && !linkableEmployees.some((e) => e.id === selected?.employeeId) && (
+              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Linked to {linkedEmployeeName}</div>
+            )}
           </div>
           {!selectedId && (
             <>

@@ -85,6 +85,15 @@ export function SettingsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function KeyIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="7.5" cy="12.5" r="3.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M10 10l6.5-6.5M14 5.5l2.5 2.5M12 8l2 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function ChevronDownIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg width={12} height={12} viewBox="0 0 20 20" fill="none" {...props}>
@@ -106,6 +115,40 @@ export function ArrowRightIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg width={15} height={15} viewBox="0 0 20 20" fill="none" {...props}>
       <path d="M4 10h12M11 5l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function ArrowLeftIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg width={15} height={15} viewBox="0 0 20 20" fill="none" {...props}>
+      <path d="M16 10H4M9 5l-5 5 5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function KitchenIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 17.5c0-4 2.4-7 6-7s6 3 6 7H4Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M8.5 6.5c.8-.8 1.2-1.6 1.2-2.6C9.7 3 9.032 2.5 8.28 2.5H8M11.5 6.5c.8-.8 1.2-1.6 1.2-2.6 0-.9 1-1.4 1.7-1.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function TableIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M17 17 3 3M3 17 17 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="10" cy="10" r="2.4" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+export function PlusIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg width={16} height={16} viewBox="0 0 20 20" fill="none" {...props}>
+      <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

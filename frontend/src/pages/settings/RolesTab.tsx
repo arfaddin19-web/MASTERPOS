@@ -1,120 +1,48 @@
-import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createRole, deleteRole, listRoles, updateRole } from '../../api/auth-admin';
-import { PERMISSION_MODULES, type PermissionDto, type RoleDto } from '../../api/types';
-import { Banner, useBanner } from '../../components/Shared';
+import { Fragment } from 'react';
+import { PERMISSION_FEATURES } from '../../api/types';
+import { Banner } from '../../components/Shared';
+import { ACTION_LABELS, ACTIONS, type RolesAdmin } from './useRolesAdmin';
+import { RoleChips } from './RoleChips';
 
-const ACTIONS: (keyof Omit<PermissionDto, 'module'>)[] = ['canView', 'canCreate', 'canEdit', 'canDelete', 'canApprove'];
-const ACTION_LABELS: Record<string, string> = { canView: 'View', canCreate: 'Create', canEdit: 'Edit', canDelete: 'Delete', canApprove: 'Approve' };
-
-function blankPermissions(): PermissionDto[] {
-  return PERMISSION_MODULES.map((m) => ({ module: m, canView: false, canCreate: false, canEdit: false, canDelete: false, canApprove: false }));
-}
-function toPermissions(role: RoleDto): PermissionDto[] {
-  return PERMISSION_MODULES.map((m) => role.permissions.find((p) => p.module === m) ?? { module: m, canView: false, canCreate: false, canEdit: false, canDelete: false, canApprove: false });
+/** UI section a feature belongs to, derived from the same table the backend's
+ *  PermissionFeatures.ModuleFor mirrors. */
+function moduleOf(feature: string): string {
+  return PERMISSION_FEATURES.find((f) => f.feature === feature)?.module ?? 'Other';
 }
 
-export function RolesTab() {
-  const queryClient = useQueryClient();
-  const { banner, fail, succeed, clear } = useBanner();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [permissions, setPermissions] = useState<PermissionDto[]>(blankPermissions());
-
-  const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
-  const selected = (rolesQuery.data ?? []).find((r) => r.id === selectedId) ?? null;
-
-  // Land on the first role (normally the seeded system Admin) instead of an
-  // empty "New Role" form on first paint — there's always at least one role
-  // once Setup has run. Only fires once, on initial load: a later null (the
-  // user clicking "+ New Role") must stay null, not get overridden back.
-  const autoSelected = useRef(false);
-  useEffect(() => {
-    if (!autoSelected.current && rolesQuery.data && rolesQuery.data.length > 0) {
-      autoSelected.current = true;
-      setSelectedId(rolesQuery.data[0].id);
-    }
-  }, [rolesQuery.data]);
-
-  useEffect(() => {
-    if (selected) {
-      setName(selected.name);
-      setPermissions(toPermissions(selected));
-    }
-  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  function startNew() {
-    setSelectedId(null);
-    setName('');
-    setPermissions(blankPermissions());
-    clear();
-  }
-
-  function toggle(module: string, action: keyof Omit<PermissionDto, 'module'>) {
-    setPermissions((rows) => rows.map((r) => (r.module === module ? { ...r, [action]: !r[action] } : r)));
-  }
-
-  const saveMutation = useMutation({
-    mutationFn: () => {
-      if (!name.trim()) throw new Error('Role name is required.');
-      return selectedId ? updateRole(selectedId, { name: name.trim(), permissions }) : createRole({ name: name.trim(), permissions });
-    },
-    onSuccess: (saved) => {
-      queryClient.invalidateQueries({ queryKey: ['roles'] });
-      setSelectedId(saved.id);
-      succeed(selectedId ? `${saved.name} updated.` : `${saved.name} created.`);
-    },
-    onError: fail,
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteRole(selectedId!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['roles'] });
-      succeed('Role deleted.');
-      startNew();
-    },
-    onError: fail,
-  });
-
-  const readOnly = selected?.isSystemRole ?? false;
+export function RolesTab({ admin }: { admin: RolesAdmin }) {
+  const { roleName, setRoleName, permissions, togglePermission, isSystemRole, saveRoleMutation, deleteRoleMutation, selectedRoleId } = admin;
+  const nameLocked = Boolean(selectedRoleId);
 
   return (
     <>
-      <Banner banner={banner} onClear={clear} />
-      <div className="toolbar">
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {(rolesQuery.data ?? []).map((r) => (
-            <button
-              key={r.id}
-              className={`chip${r.id === selectedId ? ' badge-gold' : ''}`}
-              style={{ cursor: 'pointer', border: r.id === selectedId ? '1px solid var(--gold-dim)' : undefined }}
-              onClick={() => setSelectedId(r.id)}
-            >
-              {r.name}
-              {r.isSystemRole && ' · System'}
-            </button>
-          ))}
-        </div>
-        <button className="btn btn-primary" onClick={startNew}>
-          + New Role
-        </button>
-      </div>
+      <Banner banner={admin.banner} onClear={admin.clear} />
 
-      <div className="card">
-        <div className="card-head">
-          <div style={{ flex: 1, maxWidth: 280 }}>
-            <input className="input" placeholder="Role name" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />
+      <RoleChips admin={admin} />
+
+      <div className="card role-perm-compact">
+        <div className="card-head role-perm-head">
+          <div className="role-name-box">
+            <label className="muted" style={{ fontSize: 12 }}>Role name</label>
+            <input
+              className="input"
+              placeholder="Role name"
+              value={roleName}
+              onChange={(e) => setRoleName(e.target.value)}
+              readOnly={nameLocked}
+              disabled={nameLocked}
+              title={nameLocked ? 'Role name is fixed here. Use + New Role to create a new name.' : undefined}
+            />
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="btn btn-primary" disabled={readOnly || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-              {saveMutation.isPending ? <span className="spinner" /> : selectedId ? 'Save Changes' : 'Create Role'}
+          <div className="role-perm-actions">
+            <button className="btn btn-primary" disabled={saveRoleMutation.isPending} onClick={() => saveRoleMutation.mutate()}>
+              {saveRoleMutation.isPending ? <span className="spinner" /> : selectedRoleId ? 'Save Changes' : 'Create Role'}
             </button>
-            {selectedId && !readOnly && (
+            {selectedRoleId && !isSystemRole && (
               <button
                 className="btn btn-danger"
                 onClick={() => {
-                  if (window.confirm(`Delete role "${name}"?`)) deleteMutation.mutate();
+                  if (window.confirm(`Delete role "${roleName}"?`)) deleteRoleMutation.mutate();
                 }}
               >
                 Delete
@@ -122,12 +50,18 @@ export function RolesTab() {
             )}
           </div>
         </div>
-        {readOnly && <div className="page-sub" style={{ marginBottom: 12 }}>The system Admin role always has full access and can't be edited or deleted.</div>}
+
+        {selectedRoleId && isSystemRole && (
+          <div className="page-sub" style={{ marginBottom: 12 }}>
+            This is the system Admin role. You can edit its permissions and billing, but it can't be deleted.
+          </div>
+        )}
+
         <div className="scroll-x">
           <table>
             <thead>
               <tr>
-                <th>Module</th>
+                <th>Page</th>
                 {ACTIONS.map((a) => (
                   <th key={a} className="rolecol">
                     {ACTION_LABELS[a]}
@@ -136,27 +70,43 @@ export function RolesTab() {
               </tr>
             </thead>
             <tbody>
-              {permissions.map((row) => (
-                <tr key={row.module}>
-                  <td style={{ color: 'var(--text)' }}>{row.module}</td>
-                  {ACTIONS.map((a) => (
-                    <td key={a} className="rolecol">
-                      <button
-                        className={row[a] ? 'perm-tick' : 'perm-x'}
-                        disabled={readOnly}
-                        onClick={() => toggle(row.module, a)}
-                        title={`${row.module} · ${ACTION_LABELS[a]}`}
-                      >
-                        {row[a] && (
-                          <svg width="12" height="12" viewBox="0 0 20 20" fill="none">
-                            <path d="M4 10.5 8 14.5 16 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                        )}
-                      </button>
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {permissions.map((row, index) => {
+                const module = moduleOf(row.feature);
+                const previous = index > 0 ? moduleOf(permissions[index - 1].feature) : null;
+                return (
+                  <Fragment key={row.feature}>
+                    {module !== previous && (
+                      <tr>
+                        <td
+                          colSpan={1 + ACTIONS.length}
+                          className="muted"
+                          style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', paddingTop: 14 }}
+                        >
+                          {module}
+                        </td>
+                      </tr>
+                    )}
+                    <tr>
+                      <td style={{ color: 'var(--text)' }}>{PERMISSION_FEATURES.find((f) => f.feature === row.feature)?.label ?? row.feature}</td>
+                      {ACTIONS.map((a) => (
+                        <td key={a} className="rolecol">
+                          <button
+                            className={row[a] ? 'perm-tick' : 'perm-x'}
+                            onClick={() => togglePermission(row.feature, a)}
+                            title={`${row.feature} · ${ACTION_LABELS[a]}`}
+                          >
+                            {row[a] && (
+                              <svg width="12" height="12" viewBox="0 0 20 20" fill="none">
+                                <path d="M4 10.5 8 14.5 16 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            )}
+                          </button>
+                        </td>
+                      ))}
+                    </tr>
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

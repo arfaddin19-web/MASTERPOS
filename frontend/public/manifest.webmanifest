@@ -1,0 +1,18 @@
+{
+  "name": "MasterPOS - Point of Sale & ERP",
+  "short_name": "MasterPOS",
+  "description": "MasterPOS: point of sale, inventory, purchasing and accounts, from any device on the local network.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "natural",
+  "background_color": "#f3edea",
+  "theme_color": "#f3edea",
+  "lang": "en",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    { "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-512x512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
