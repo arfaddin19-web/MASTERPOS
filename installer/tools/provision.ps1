@@ -6,8 +6,12 @@
 #      appsettings.Local.json (upgrade-safe: doesn't sign out terminals or
 #      invalidate the cert phones already trust), or generates fresh ones.
 #   2. Discovers this box's LAN IPv4s + hostname.
-#   3. Generates masterpos-lan.pfx (10y self-signed, SANs = each LAN IP +
-#      hostname + localhost) ONLY when missing or when the SAN set changed.
+#   3. Generates masterpos-lan.pfx (10y, SANs = each LAN IP + hostname +
+#      localhost), signed by the installer-managed PRIVATE CA on a fresh
+#      install (D5 -- docs/PARITY-PLAN.md) or self-signed on an existing one
+#      unless -UsePrivateCa migrates it. The public root cert is exported to
+#      masterpos-root-ca.cer for hand-out to phones. Regenerated only when
+#      missing or when the SAN set changed.
 #   4. Writes appsettings.Local.json (highest-priority config source -- see
 #      Program.cs) with conn string, random JWT key, LAN-bound Server
 #      urls/paths, CORS origins for every LAN reach path, PrintJobs, back-up
@@ -37,6 +41,22 @@ param(
     # install has shipped with so far; the canteen installer passes
     # -BuzzerHex 1B40 for its printer / top-gap test, and both must agree.
     [string]$BuzzerHex = "1B420300",
+    # D5 (docs/PARITY-PLAN.md): migrate this install from its self-signed LAN
+    # cert to one signed by the installer-managed private CA, so phones and
+    # store-distributed apps can actually trust it.
+    #
+    # NEVER passed implicitly: today's clients' phones may already trust the
+    # self-signed cert, and swapping the server cert underneath an upgrade
+    # would strand every one of them with a certificate error mid-service
+    # (the D3 "enroll first, then flip" lesson, applied to TLS). Fresh installs
+    # take the CA path automatically -- nothing trusts them yet. Existing ones
+    # stay on their cert until an operator deliberately asks for this.
+    #
+    # After a migration, EVERY device must be given masterpos-root-ca.cer:
+    #   Android  -> Settings > Security > Install a certificate > CA certificate
+    #   iOS      -> AirDrop/open the .cer, then Settings > General > About >
+    #               Certificate Trust Settings > enable full trust
+    [switch]$UsePrivateCa,
     # Phase 3 print agent (PRINT-AGENT-PROTOCOL 10.5): selected by the
     # installer's "print agent" task. Server URL + enrollment code come from
     # the installer's optional page; both blank = leave any existing agent
@@ -88,28 +108,151 @@ $hostname = $env:COMPUTERNAME
 if (-not $lanIps) { Write-Log "WARNING: no LAN IPv4 found -- LAN reach and CORS will be localhost-only." }
 Write-Log "LAN IPs: $($lanIps -join ', '); host=$hostname"
 
-# ---- HTTPS cert (regenerate only when SAN set changed) ------------------
+# ---- HTTPS cert ------------------------------------------------------------
 # SANs via -DnsName (all become dNSName GeneralNames, including the LAN IPs).
 # The {text}ip= SAN form is REJECTED by CertEnroll on Win10 22H2/Win11 --
 # 0x80070057 "The parameter is incorrect" -- so plain ip= SANs cannot be
 # produced with this cmdlet on current builds. Emitting IPs as dNSName
 # entries matches the verified production masterpos-lan.pfx exactly.
+# (Verified 2026-12-04 that -DnsName survives adding -Signer: a signed leaf
+# still carries every SAN, LAN IPs still as dNSName entries.)
+#
+# TWO PATHS -- docs/PARITY-PLAN.md D5:
+#
+#   private CA (automatic on a FRESH install, or -UsePrivateCa to migrate):
+#       masterpos-root-ca      Cert:\LocalMachine\My  -- private key, signs
+#                              Cert:\LocalMachine\Root -- so browsers ON this
+#                              machine trust the leaf too
+#       masterpos-root-ca.cer  public cert -- THIS is what a field tech hands
+#                              to every phone/tablet
+#       masterpos-lan.pfx      leaf signed by that CA (same name + path as
+#                              before, so appsettings.Local.json is unchanged)
+#       ca-record.txt          CA thumbprint (idempotency marker)
+#       cert-issuer.txt        the leaf's issuer thumbprint -- tells a later
+#                              SAN reissue that this pfx was CA-issued, so it
+#                              can never silently downgrade to self-signed and
+#                              break every device that trusts the CA
+#
+#       The CA is created ONCE and is never rotated by a reinstall: re-issuing
+#       it would invalidate trust on every device that already installed it
+#       (the same discipline as the JWT key reuse above).
+#
+#   self-signed (legacy installs -- UNCHANGED by default):
+#       their phones may already trust that exact cert, and swapping the
+#       server cert underneath an upgrade would strand all of them with a
+#       certificate error mid-service. That is the D3 "enroll first, then
+#       flip" lesson applied to TLS: migration is opt-in via -UsePrivateCa,
+#       and after it EVERY device must be given masterpos-root-ca.cer.
 $dnsNames = @('localhost', $hostname) + @($lanIps) | Sort-Object -Unique
 $sanText = $dnsNames -join ','
+
+$caStore      = 'Cert:\LocalMachine\My'
+$caRootStore  = 'Cert:\LocalMachine\Root'
+$caSubject    = 'CN=MasterPOS Local Root CA'
+$caCerPath    = Join-Path $AppDir "masterpos-root-ca.cer"
+$caRecordPath = Join-Path $AppDir "ca-record.txt"
+$issuerPath   = Join-Path $AppDir "cert-issuer.txt"
+
+$caThumb  = if (Test-Path $caRecordPath) { (Get-Content $caRecordPath -Raw).Trim() } else { '' }
+$issThumb = if (Test-Path $issuerPath)   { (Get-Content $issuerPath   -Raw).Trim() } else { '' }
+$leafIsCaIssued = ($caThumb -ne '' -and $issThumb -eq $caThumb)
+
 $needCert = -not (Test-Path $pfxPath)
 if (-not $needCert -and (Test-Path $sanRecordPath)) {
     $needCert = ((Get-Content $sanRecordPath -Raw).Trim() -ne $sanText)
 }
+# Asking to migrate always reissues, even when the SAN set is unchanged --
+# otherwise -UsePrivateCa would silently install a CA nobody uses.
+if ($UsePrivateCa -and -not $leafIsCaIssued) {
+    $needCert = $true
+    Write-Log "-UsePrivateCa: migrating this install onto the private-CA certificate."
+}
+# Which path issues this round?
+#   fresh install          -> CA (nothing trusts the old cert yet, so nothing breaks)
+#   operator asked         -> CA (an explicit migration)
+#   already CA-issued      -> CA (a SAN reissue must not downgrade to self-signed)
+#   legacy self-signed, no flag -> self-signed (unchanged)
+$useCa = (-not (Test-Path $pfxPath)) -or $UsePrivateCa -or $leafIsCaIssued
+
+$ca = $null
+if ($useCa) {
+    if ($caThumb -ne '') { $ca = Get-Item -LiteralPath "$caStore\$caThumb" -ErrorAction SilentlyContinue }
+    if ($null -eq $ca) {
+        if ($caThumb -ne '') {
+            Write-Log "WARNING: the recorded root CA ($caThumb) is gone from the certificate store. A new one will be created, and EVERY device must then be given the new $caCerPath -- until they are, they show a certificate error."
+        }
+        Write-Log "Creating the private root CA (one-time -- never rotated by an upgrade)..."
+        $ca = New-SelfSignedCertificate -Type Custom `
+            -Subject $caSubject `
+            -KeyUsage CertSign,CRLSign `
+            -KeyExportPolicy Exportable `
+            -CertStoreLocation $caStore `
+            -NotAfter (Get-Date).AddYears(20) `
+            -TextExtension @("2.5.29.19={critical}{text}CA=TRUE")
+        Set-Content -LiteralPath $caRecordPath -Value $ca.Thumbprint -Encoding ascii
+        Write-Log "Root CA created: $($ca.Thumbprint)"
+    }
+
+    # Trust the CA on THIS box (installer runs elevated, so LocalMachine\Root
+    # is writable) -- without it the server's own browsers still warn.
+    if (-not (Get-Item -LiteralPath "$caRootStore\$($ca.Thumbprint)" -ErrorAction SilentlyContinue)) {
+        try {
+            Export-Certificate -Cert $ca -FilePath $caCerPath -Force | Out-Null
+            Import-Certificate -FilePath $caCerPath -CertStoreLocation $caRootStore | Out-Null
+            Write-Log "Root CA trusted in LocalMachine\Root."
+        } catch {
+            Write-Log "WARNING: could not trust the root CA locally: $($_.Exception.Message) -- browsers ON this machine will warn."
+        }
+    }
+
+    # The distributable public cert is rewritten every run: it is cheap, and
+    # it must always exist for a field tech to hand to a new device.
+    try { Export-Certificate -Cert $ca -FilePath $caCerPath -Force | Out-Null }
+    catch { Write-Log "WARNING: could not export ${caCerPath}: $($_.Exception.Message)" }
+}
+
 if ($needCert) {
-    Write-Log "Generating HTTPS cert (SAN dnsName entries: $sanText)..."
-    $cert = New-SelfSignedCertificate `
-        -Subject "CN=$hostname" `
-        -DnsName $dnsNames `
-        -CertStoreLocation Cert:\LocalMachine\My `
-        -KeyExportPolicy Exportable -KeySpec KeyExchange `
-        -KeyUsage DigitalSignature,KeyEncipherment `
-        -NotAfter (Get-Date).AddYears(10) `
-        -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.1")
+    if ($useCa) {
+        Write-Log "Issuing HTTPS cert from the private CA (SAN dnsName entries: $sanText)..."
+        $cert = New-SelfSignedCertificate `
+            -Subject "CN=$hostname" `
+            -DnsName $dnsNames `
+            -Signer $ca `
+            -CertStoreLocation $caStore `
+            -KeyExportPolicy Exportable -KeySpec KeyExchange `
+            -KeyUsage DigitalSignature,KeyEncipherment `
+            -NotAfter (Get-Date).AddYears(10) `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.1")
+        Set-Content -LiteralPath $issuerPath -Value $ca.Thumbprint -Encoding ascii
+
+        # Prove the chain BEFORE exporting, so a leaf that would be rejected
+        # on a customer's phone is caught here, in the install log.
+        try {
+            $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+            $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+            $chain.ChainPolicy.VerificationFlags = [System.Security.Cryptography.X509Certificates.X509VerificationFlags]::AllowUnknownCertificateAuthority
+            $chain.ChainPolicy.ExtraStore.Add($ca) | Out-Null
+            if (-not $chain.Build($cert)) {
+                $why = ($chain.ChainStatus | ForEach-Object { $_.Status }) -join ', '
+                Write-Log "WARNING: the issued cert does NOT chain to the root CA ($why) -- devices will reject it."
+            } else {
+                Write-Log "Cert chains to the root CA."
+            }
+        } catch { Write-Log "WARNING: chain verification failed: $($_.Exception.Message)" }
+    } else {
+        Write-Log "Issuing SELF-SIGNED HTTPS cert (legacy path -- pass -UsePrivateCa to migrate). SAN dnsName entries: $sanText"
+        $cert = New-SelfSignedCertificate `
+            -Subject "CN=$hostname" `
+            -DnsName $dnsNames `
+            -CertStoreLocation Cert:\LocalMachine\My `
+            -KeyExportPolicy Exportable -KeySpec KeyExchange `
+            -KeyUsage DigitalSignature,KeyEncipherment `
+            -NotAfter (Get-Date).AddYears(10) `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.1")
+        # A self-signed leaf must not claim a CA issued it.
+        if (Test-Path $issuerPath) { Remove-Item -LiteralPath $issuerPath -Force }
+    }
+
     $pwd = ConvertTo-SecureString -String $certPassword -AsPlainText -Force
     Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $pwd -Force | Out-Null
     Remove-Item -LiteralPath "Cert:\LocalMachine\My\$($cert.Thumbprint)" -Force
@@ -232,9 +375,12 @@ if ($startupDir) {
 # Config lives in %ProgramData%\MasterPOS\PrintAgent\agentsettings.json --
 # that is AgentConfig.DefaultPath in the tray app, so whatever is written
 # here is exactly what the agent reads (and it survives app-dir reinstalls).
-# Use plain http:// for an on-prem target (the API's :5285): the LAN cert
-# is self-signed and BOTH this script and the tray's HttpClient validate
-# certificates. Cloud targets carry a valid certificate, so https works.
+# Use plain http:// for an on-prem target (the API's :5285): a device that
+# has NOT installed masterpos-root-ca.cer will not validate an HTTPS LAN
+# cert, and BOTH this script and the tray's HttpClient validate certificates
+# (the tray is running on the server box, but a -UsePrivateCa install must
+# keep working before every device has the .cer). Cloud targets carry a
+# publicly-trusted certificate, so https works.
 if ($Agent) {
     $agentDir    = Join-Path $AppDir "agent"
     $agentExe    = Join-Path $agentDir "MasterPOS.PrintAgent.exe"
