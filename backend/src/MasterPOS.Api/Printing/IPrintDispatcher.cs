@@ -2,8 +2,9 @@ namespace MasterPOS.Api.Printing;
 
 /// <summary>
 /// Mode-selected print dispatch at the enqueue edge (SAAS-ROADMAP §4.2 rule
-/// 2 — mode forks live at the edges, chosen by <c>Deployment:Mode</c> at
-/// startup in Program.cs; §4.1's print row). The queue, the slip text and
+/// 2 — mode forks live at the edges, chosen by <c>PrintQueueMode</c> at
+/// startup in Program.cs so this fork and the drainer's can never disagree
+/// (§4.1's print row; docs/PARITY-PLAN.md D3). The queue, the slip text and
 /// everything downstream are mode-blind; only HOW a printer request is
 /// resolved differs:
 ///

@@ -1,0 +1,136 @@
+# PARITY PLAN — one MPOS, two hosts
+
+> **Status:** agreed 2026-12-04 (owner decision). This is the plan of record
+> for steps 1–3 below. Read before starting any of that work; it records the
+> *why* behind each choice so a later session does not re-litigate them.
+
+## The mandate
+
+MPOS ships **both** local (client's own machine) and cloud (your VPS). A
+client picks one. Everything must be **identical** — the only difference
+allowed between the two is *where the server runs*.
+
+## The agreed sequence
+
+| Step | What | Why this order |
+|---|---|---|
+| **1** | **Parity** — local and cloud become one architecture on two hosts | Every later artefact (app, website) has to work against BOTH. Building them against a forked backend means building twice. |
+| **2** | **Staff mobile app** → App Store + Play Store | Staff POS on phone/tablet. |
+| **3** | **Website + ordering**, built **separately**, integrated into MPOS only for clients who ask | Keeps the customer-facing site out of the core until it has proved itself. |
+
+Step 3's ordering conflicts with work already started — see "Parked" below.
+
+## Decisions (D1–D7)
+
+**D1 — Sequence:** parity → mobile → website+ordering. (See table above.)
+
+**D2 — Parity bar: one architecture, both hosts.** Everything becomes
+identical *except* local being single-company. Notably this does **not** allow
+keeping local's username-only login or local's in-process printer drainer —
+both must match cloud.
+
+**D3 — Printing: enroll first, then flip.** New installs ship
+`PrintJobs:Mode = CloudRelay` + the print agent from day one. **Existing
+installs keep their working in-process drainer until the installer has
+successfully enrolled and verified an agent lease, and only then flips the
+mode.** Rationale: an installer upgrade that flips the mode before enrollment
+stops a client's printers dead with no one on site to notice — a cutover that
+is atomic, not aspirational. The code-side prerequisite (slice 1) is that the
+`IPrintDispatcher` fork keys off `PrintQueueMode` instead of
+`Deployment:Mode`, which it did not.
+
+**D4 — Login is identical on both.** Same screen, same fields, same flow.
+The org field appears on both; a local install resolves it to its one company
+through the existing `app-info` endpoint (`OnPremTenantResolver` still returns
+null = "no scoping needed", preserving the single-company difference as the
+*capability* gap D2 permits — but the user never sees a different form).
+
+**D5 — Local TLS: installer-managed private CA.** `provision.ps1` creates a
+**persistent** CA per site (not per reinstall — otherwise every upgrade would
+invalidate every phone), installs it in the server's Windows Trusted Root, and
+issues the server cert from it. No domain, no port-forwarding, works offline.
+
+> **Accepted cost of D5:** trust does not reach the network by itself.
+> Every phone/tablet on the LAN must install the CA profile (Android: Settings
+> → Install certificate; iOS: install the profile **and** enable Full Trust in
+> Certificate Trust Settings). A forgotten device = certificate error on that
+> device only.
+> **Step-2 implication:** an Android app targeting API 30+ does not trust
+> user-installed CAs by default — a Capacitor wrapper can opt in explicitly via
+> `networkSecurityConfig`; a plain TWA cannot. Decide the wrapper *with this in
+> mind*.
+
+**D6 — Mobile route: PWA / web wrapper.** The frontend is already an
+installable PWA (`manifest.webmanifest` + `sw.js`, HTTPS-gated install prompt).
+Wrap that React app (TWA on Android, Capacitor/PWABuilder on iOS) rather than
+reimplementing the staff POS natively — a second native codebase would put
+permanent pressure on the parity you are buying in step 1. Known risk: Apple's
+rules against thin web wrappers make iOS the harder of the two stores.
+
+**D7 — Website ordering: parked**, commit `0a99ce6`. Revisit at step 3.
+
+**Open (decide at step 3, not now):** website as a codebase *inside* MPOS
+(multi-tenant schema, gated by a `RequireFeature`-style per-client toggle) vs a
+**standalone service** talking to MPOS over an API contract. Both viable; do
+not resume the parked work before choosing.
+
+## Step 1 — parity gap analysis
+
+Every fork already sits behind a strategy interface (§4.2 rule 2), and the
+dual CI matrix runs both modes — so this is *shrinking* forks, not new
+plumbing.
+
+| Area | State when this doc was written | Verdict |
+|---|---|---|
+| **Licensing** | `ILicenseSource` does not exist — both modes read `license.dat` + machine fingerprint | ✅ already identical |
+| **Print — drain mode** | `PrintQueueMode` already supports OnPrem+CloudRelay via `PrintJobs:Mode` | ✅ config-only |
+| **Print — dispatcher** | keyed on `Deployment:Mode`, could disagree with the drain mode | ❌ **slice 1, fixed** |
+| **Login** | `CloudTenantResolver` (host/org) vs `OnPremTenantResolver` (null) — different screens | ⚠️ slice 3 |
+| **Multi-company** | local is 1-company by construction (setup rejects a 2nd; `/onboarding` Cloud-gated 403) | ✅ **accepted difference (D2)** |
+| **TLS** | 10-year self-signed `masterpos-lan.pfx` (SANs: localhost + hostname + LAN IPs), no CA trust | ❌ slice 2 (D5) |
+| **Deploy / installer** | Inno installer + robocopy vs tar + `app/systemd` | ✅ inherent — *is* "the server differs" |
+
+### The bug slice 1 fixed
+
+`IPrintDispatcher` forked on `Deployment:Mode` while the drainer forked on
+`PrintQueueMode`. For an OnPrem install running `PrintJobs:Mode=CloudRelay`
+(D3's unified path) those disagreed: the drainer correctly did **not** run, but
+the dispatcher still validated printer names against *this* machine — which is
+wrong the moment the agent lives elsewhere, and wrong for the printer picker
+too (`LocalPrinters()` would list the wrong machine's printers, or the API
+host's at all on Linux).
+
+Both forks now read the same `PrintQueueMode` singleton, so they cannot drift:
+
+- `LocalQueue` → this process drains → validate here (today's behaviour, byte-for-byte)
+- `CloudRelay` → an agent drains → store the name unvalidated; the printer
+  list comes from the **Printers CRUD**, exactly as Cloud works today
+
+The cloud guarantee is untouched: Cloud is forced to `CloudRelay`, so a Cloud
+process always gets `CloudEnqueueDispatcher` and still never touches winspool
+(roadmap Phase 2).
+
+## Step 1 — build order
+
+Each slice is independently shippable; nothing flips a live client's printers
+until slice 4 has proven an enrollment.
+
+1. **Fix the dispatcher fork** — key `IPrintDispatcher` off `PrintQueueMode`. *(code, no behaviour change at defaults)*
+2. **Private-CA cert provisioning** — persistent CA + issued server cert + Trusted Root install in `provision.ps1`, plus the installer page that gets the CA onto client devices.
+3. **Login unification** — identical screen both modes; local resolves its one company via `app-info` (D4).
+4. **Enrollment-gated print flip** — installer enrolls agent → verifies a lease → *then* writes `PrintJobs:Mode = CloudRelay` (D3). Fail ⇒ leave the drainer alone and say so.
+5. **Parity checklist** — a documented A/B gate run alongside the existing dual CI matrix, so "same" is a test rather than a claim.
+
+## Step 1 — acceptance
+
+- [ ] Dual CI matrix green (already enforced by `check-known-failures.ps1` + `ci.yml`)
+- [ ] A local install and a cloud install answer the same login screen
+- [ ] A local install enrolls an agent and prints through it (slice 4)
+- [ ] `provision.ps1` issues a CA-signed cert; a phone that trusts the CA loads the app with no warning
+- [ ] Multi-company still refused on local (the two gates unregressed)
+
+## Cross-references
+
+- `docs/PRINT-AGENT-PROTOCOL.md` §5, §8 — long-poll lease, mode table
+- `docs/SAAS-ROADMAP.md` §4.2 rule 2 — "mode forks live at the edges"
+- `AGENTS.md` — deploy, migration and installer rules for every slice

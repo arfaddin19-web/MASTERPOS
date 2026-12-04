@@ -123,15 +123,7 @@ builder.Services.AddScoped<IDeviceContext, HttpDeviceContext>();
 // scoped Application service (IPrintJobService), resolved per-operation
 // inside the hosted service via its IServiceScopeFactory.
 builder.Services.AddSingleton<RawPrinter>();
-// PRINT DISPATCH STRATEGY (§4.2 rule 2 — same fork pattern as ITenantResolver
-// above): OnPrem resolves/validates against this machine's installed printers
-// (today's behaviour); Cloud stores the request unvalidated for the Phase 3
-// shop-side agent, so NOTHING in a Cloud process touches winspool — that is
-// what makes the cloud API print-free and OS-agnostic (roadmap Phase 2).
-if (string.Equals(deploymentMode, "Cloud", StringComparison.OrdinalIgnoreCase))
-    builder.Services.AddSingleton<IPrintDispatcher, CloudEnqueueDispatcher>();
-else
-    builder.Services.AddSingleton<IPrintDispatcher, LocalPrintDispatcher>();
+
 // MODE GATE (roadmap §4's print row + protocol §8): the in-process drainer
 // is an ONPREM/LocalQueue component only. The effective mode is computed
 // ONCE into the PrintQueueMode singleton — Cloud is a hard CloudRelay (a
@@ -146,6 +138,30 @@ else
 var printQueueMode = PrintQueueMode.Resolve(
     builder.Configuration["PrintJobs:Mode"], deploymentMode);
 builder.Services.AddSingleton(printQueueMode);
+
+// PRINT DISPATCH STRATEGY (§4.2 rule 2 — same fork pattern as ITenantResolver
+// above). Keyed on the SAME PrintQueueMode singleton above rather than on
+// Deployment:Mode — those two forks used to disagree, and the disagreement
+// only bites once an OnPrem install runs PrintJobs:Mode=CloudRelay (the
+// unified print path in docs/PARITY-PLAN.md): that process drains NOTHING
+// locally, an agent does, so resolving the printer against THIS machine's
+// installed printers would validate against the wrong machine. Keying both
+// forks on one value makes them agree by construction:
+//
+//   LocalQueue → this process drains it → validate the name HERE
+//                (today's proven OnPrem behaviour, byte-for-byte)
+//   CloudRelay  → an agent drains it     → store the name unvalidated, and
+//                LocalPrinters() comes from the Printers CRUD instead of
+//                this machine (shop-side names — already how Cloud works,
+//                so a local install picking printers sees the SAME picker)
+//
+// The cloud guarantee survives: Cloud is forced to CloudRelay above, so a
+// Cloud process always gets CloudEnqueueDispatcher and still never touches
+// winspool (roadmap Phase 2).
+if (printQueueMode.IsLocalQueue)
+    builder.Services.AddSingleton<IPrintDispatcher, LocalPrintDispatcher>();
+else
+    builder.Services.AddSingleton<IPrintDispatcher, CloudEnqueueDispatcher>();
 if (printQueueMode.IsLocalQueue)
     builder.Services.AddHostedService<BackgroundPrintService>();
 else
