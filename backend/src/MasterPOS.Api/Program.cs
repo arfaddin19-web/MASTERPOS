@@ -6,6 +6,7 @@ using MasterPOS.Api.Licensing;
 using MasterPOS.Api.Persistence;
 using MasterPOS.Api.Printing;
 using MasterPOS.Api.Sales;
+using MasterPOS.Api.Web;
 using MasterPOS.Application;
 using MasterPOS.Application.Auth;
 using MasterPOS.Application.Common;
@@ -306,6 +307,11 @@ builder.Services.AddControllers()
         // refused on every controller except PrintAgentController — one
         // registration protects all present and future actions.
         o.Filters.Add<AgentTokenGuardFilter>();
+
+        // GLOBAL website-token guard: the mirror rule for typ=web. Without it
+        // a visitor's session token (same signing key) would be accepted by
+        // every [Authorize] staff endpoint as the tenant's service user.
+        o.Filters.Add<WebTokenGuardFilter>();
     })
     .AddJsonOptions(o =>
     {

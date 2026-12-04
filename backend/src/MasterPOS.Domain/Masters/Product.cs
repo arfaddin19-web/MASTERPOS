@@ -43,6 +43,19 @@ public class Product : CompanyOwnedEntity
     public bool IsRecipe { get; set; }
     public bool TrackInPos { get; set; } = true;
     public bool IsActive { get; set; } = true;
+
+    /// <summary>Whether this item appears on the public website's menu.
+    /// Default false — staff opt items in deliberately, so publishing a
+    /// half-built or out-of-season item can never happen by omission. Only the
+    /// website's menu query and the product form read it; the POS ignores it.
+    /// Requires a positive stock balance to actually be orderable, which the
+    /// site checks separately.</summary>
+    public bool IsOnlineVisible { get; set; }
+
+    /// <summary>Website-only description ("slow-cooked, serves two"). Falls
+    /// back to the product name when blank, so staff are not forced to write
+    /// marketing copy for every item they publish.</summary>
+    public string? OnlineDescription { get; set; }
     /// <summary>POS card order — the position this item's card takes in the
     /// counter grid. Written only by the POS "Reorder" flow
     /// (<c>PUT /api/masters/products/order</c>), never by the product form.

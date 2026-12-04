@@ -1,6 +1,7 @@
 using System.Reflection;
 using MasterPOS.Domain.Accounting;
 using MasterPOS.Domain.Appointments;
+using MasterPOS.Domain.Web;
 using MasterPOS.Domain.Auth;
 using MasterPOS.Domain.Core;
 using MasterPOS.Domain.Inventory;
@@ -172,6 +173,11 @@ public DbSet<AttendanceFinalization> AttendanceFinalizations => Set<AttendanceFi
 
     // Appointments (barber/salon booking)
     public DbSet<Appointment> Appointments => Set<Appointment>();
+
+    // Online ordering — the public website's side of a delivery order
+    public DbSet<DeliveryZone> DeliveryZones => Set<DeliveryZone>();
+    public DbSet<WebCustomer> WebCustomers => Set<WebCustomer>();
+    public DbSet<WebOrder> WebOrders => Set<WebOrder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

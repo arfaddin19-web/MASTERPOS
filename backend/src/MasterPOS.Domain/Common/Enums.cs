@@ -98,6 +98,19 @@ public enum PurchaseInvoiceMode { Trading, NonTrading, Mixed }
 
 public enum PartyType { Supplier, Customer, Both }
 
+// ---- Online ordering (public website -> cloud tenant) ----
+
+/// <summary>FULFILMENT progress of a web order — deliberately separate from
+/// <see cref="OrderStatus"/>, which tracks payment. A customer can be Paid
+/// (money in) while still Received/Preparing (food not out the door), so the
+/// two ladders move independently and live in different tables.</summary>
+public enum WebFulfilmentStatus { Received, Preparing, OutForDelivery, Delivered, Cancelled }
+
+/// <summary>How a web order was (or is being) paid. Pending covers both "cash
+/// on delivery, not collected yet" and "Fonepay QR shown, not scanned yet" —
+/// the two are told apart by <c>WebOrder.FonepayPrn</c> being null.</summary>
+public enum WebPaymentStatus { Pending, Paid, Failed, Refunded }
+
 public enum BalanceType { Dr, Cr }
 
 public enum AccountType { Asset, Liability, Equity, Income, Expense }

@@ -91,4 +91,51 @@ public class JwtTokenService : ITokenService
 
         return (new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc);
     }
+
+    public (string Token, DateTime ExpiresAtUtc) CreateWebToken(
+        Guid webUserId, Guid companyId, Guid branchId, string? email)
+    {
+        var jwt = _config.GetSection("Jwt");
+        var signingKey = jwt["SigningKey"]
+            ?? throw new InvalidOperationException("Jwt:SigningKey is not configured.");
+
+        // Same signing key / issuer / audience as every other token (one
+        // validation pipeline), different SHAPE — exactly how the print
+        // agent's credential is differentiated:
+        //  - typ=web is what WebTokenGuardFilter keys on to refuse this token
+        //    on every non-web endpoint, the mirror of AgentTokenGuardFilter;
+        //  - role=Web lets the web controller demand it while still refusing
+        //    ordinary staff tokens (and vice versa);
+        //  - sub is a REAL Auth.Users row (the tenant's website service user),
+        //    because Order.CashierUserId and AuditTrail.ModifiedByUserId are
+        //    both foreign keys to Users — a synthetic id here 500s the whole
+        //    save, which is the failure the print agent hit with binding ids;
+        //  - no permission-matrix claims: the website never renders the staff
+        //    UI and its endpoints carry no RequireFeature/permission gates.
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, webUserId.ToString()),
+            new(ClaimTypes.Name, email ?? "website"),
+            new("companyId", companyId.ToString()),
+            new("branchId", branchId.ToString()),
+            new("typ", "web"),
+            new(ClaimTypes.Role, "Web"),
+        };
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
+        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        // 12 hours: long enough to browse a menu and complete a checkout on a
+        // phone, short enough that a leaked URL token is not a standing
+        // credential. Refreshing costs one anonymous POST /api/web/session.
+        var expiresAtUtc = DateTime.UtcNow.AddHours(12);
+
+        var token = new JwtSecurityToken(
+            issuer: jwt["Issuer"],
+            audience: jwt["Audience"],
+            claims: claims,
+            expires: expiresAtUtc,
+            signingCredentials: creds);
+
+        return (new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc);
+    }
 }
