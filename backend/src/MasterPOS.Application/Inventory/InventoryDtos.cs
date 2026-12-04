@@ -234,29 +234,3 @@ public record ReorderSuggestionDto(
     decimal ReorderLevel,
     decimal CurrentBalance,
     decimal ShortBy);
-
-// ---- Opening Stock Value (perpetual-inventory cutover) ----
-
-/// <summary>Value of one warehouse's share of the cutover stock snapshot.</summary>
-public record OpeningStockValueWarehouseDto(
-    Guid WarehouseId, string WarehouseName, decimal Quantity, decimal Value);
-
-/// <summary>Preview (and post receipt) of the ONE-TIME entry that seeds the
-/// perpetual ledger: Dr Stock in Hand / Cr Capital Account for the stock the
-/// business already holds when perpetual inventory starts.
-///
-/// <param name="Posted">Once true the button must disappear — the posting is
-/// permanent and the rest of the fields describe what was posted.</param>
-/// <param name="ProductCount">Distinct stocked products with a positive
-/// balance; <paramref name="TotalQuantity"/> is the sum across them (mixed
-/// units, shown because the screen needs it).</param></summary>
-public record OpeningStockValueDto(
-    DateOnly AsOfDate,
-    bool Posted,
-    int ProductCount,
-    decimal TotalQuantity,
-    decimal TotalValue,
-    IReadOnlyList<OpeningStockValueWarehouseDto> Warehouses,
-    DateOnly? PostedDate,
-    decimal? PostedValue,
-    string? JournalNumber);

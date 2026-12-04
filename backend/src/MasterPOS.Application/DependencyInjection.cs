@@ -126,8 +126,10 @@ public static class DependencyInjection
         // Hotel / HMS — Folio (guest bill)
         services.AddScoped<IHotelFolioService, HotelFolioService>();
 
-        // One-time perpetual-inventory cutover (Dr Stock in Hand / Cr Capital)
-        services.AddScoped<IOpeningStockValueService, OpeningStockValueService>();
+        // One-time perpetual-inventory cutover removed (the UI that posted it
+        // is gone); AutopostJournalWriter and IStockValueService stay — the
+        // purchase/sale/adjustment paths still post Stock in Hand.
+
         return services;
     }
 }

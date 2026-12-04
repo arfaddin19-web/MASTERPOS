@@ -91,26 +91,6 @@ public interface IStockReportService
     Task<IReadOnlyList<ReorderSuggestionDto>> GetReorderSuggestionsAsync(CancellationToken ct = default);
 }
 
-/// <summary>The one-time perpetual-inventory cutover entry:
-/// Dr Stock in Hand / Cr Capital Account for the stock the business already
-/// holds when perpetual starts. Posting is permanent by design — a preview
-/// tells the screen what WOULD be posted (and, once done, what WAS), and
-/// <see cref="PostAsync"/> refuses a second posting for any reason: once from
-/// its own marker, again from the fact that Stock in Hand would no longer be
-/// empty. Existing opening-stock vouchers never post a journal, so they
-/// cannot double this up either.</summary>
-public interface IOpeningStockValueService
-{
-    /// <summary>Value of stock as at <paramref name="asOfDate"/> plus the
-    /// posted flag/details if the cutover entry already exists.</summary>
-    Task<OpeningStockValueDto> PreviewAsync(DateOnly asOfDate, CancellationToken ct = default);
-
-    /// <summary>Posts Dr Stock in Hand / Cr Capital Account in one
-    /// transaction. Throws if already posted, if Stock in Hand carries any
-    /// journal line, or if there is no positive stock value to book.</summary>
-    Task<OpeningStockValueDto> PostAsync(DateOnly asOfDate, CancellationToken ct = default);
-}
-
 /// <summary>FIFO stock valuation (decision 11/26/2026): the value behind the
 /// Stock in Hand ledger, tracked as receipt layers.
 ///
