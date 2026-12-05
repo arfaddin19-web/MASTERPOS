@@ -45,16 +45,34 @@ through the existing `app-info` endpoint (`OnPremTenantResolver` still returns
 null = "no scoping needed", preserving the single-company difference as the
 *capability* gap D2 permits — but the user never sees a different form).
 
-**D5 — Local TLS: installer-managed private CA.** `provision.ps1` creates a
-**persistent** CA per site (not per reinstall — otherwise every upgrade would
-invalidate every phone), installs it in the server's Windows Trusted Root, and
-issues the server cert from it. No domain, no port-forwarding, works offline.
+**D5 — Local TLS: self-signed by default, private CA opt-in.** *(REVISED
+2026-12-05 after the first build shipped it the other way round.)*
 
-> **Accepted cost of D5:** trust does not reach the network by itself.
-> Every phone/tablet on the LAN must install the CA profile (Android: Settings
-> → Install certificate; iOS: install the profile **and** enable Full Trust in
-> Certificate Trust Settings). A forgotten device = certificate error on that
-> device only.
+`provision.ps1` issues a **self-signed** `masterpos-lan.pfx` by default: a phone
+sees one tap-through (*Advanced → Proceed*) and **nothing gets installed on any
+device**. Passing `-UsePrivateCa` switches to a **persistent** CA per site
+(not per reinstall — otherwise every upgrade would invalidate every phone),
+installed in the server's Windows Trusted Root, with the leaf issued from it
+and `masterpos-root-ca.cer` exported for hand-out.
+
+**Why the default flipped:** the original D5 made the CA automatic, and the
+per-device cost of that turned out to be *more* friction than it removed —
+every phone needs the profile installed, iOS needs a second Certificate Trust
+Settings toggle, and the whole ritual repeats on every device the client ever
+buys. Clients objected. A tap-through needs no ceremony at all.
+
+**Also worth recording:** the private CA never solved the real endgame anyway.
+Play Store distribution wants a **publicly trusted** certificate, and Android
+apps targeting API 30+ ignore user-installed CAs unless the app opts in — so
+per-device `.cer` was never the road to the store app. If step 2 needs a
+trusted origin, the answer is a client-owned domain + Let's Encrypt (D3-style
+"the clean path, not the shortcut"), not this switch.
+
+> **Accepted cost when `-UsePrivateCa` IS used:** trust does not reach the
+> network by itself. Every phone/tablet must install the CA profile (Android:
+> Settings → Install certificate; iOS: install the profile **and** enable Full
+> Trust in Certificate Trust Settings). A forgotten device = certificate error
+> on that device only.
 > **Step-2 implication:** an Android app targeting API 30+ does not trust
 > user-installed CAs by default — a Capacitor wrapper can opt in explicitly via
 > `networkSecurityConfig`; a plain TWA cannot. Decide the wrapper *with this in
@@ -87,7 +105,7 @@ plumbing.
 | **Print — dispatcher** | keyed on `Deployment:Mode`, could disagree with the drain mode | ❌ **slice 1, fixed** |
 | **Login** | `CloudTenantResolver` (host/org) vs `OnPremTenantResolver` (null) — different screens | ⚠️ slice 3 |
 | **Multi-company** | local is 1-company by construction (setup rejects a 2nd; `/onboarding` Cloud-gated 403) | ✅ **accepted difference (D2)** |
-| **TLS** | 10-year self-signed `masterpos-lan.pfx` (SANs: localhost + hostname + LAN IPs), no CA trust | ❌ slice 2 (D5) |
+| **TLS** | 10-year `masterpos-lan.pfx`: **self-signed by default** (one tap-through per phone), private CA available via `-UsePrivateCa` (D5) | ⚠️ slice 2 (D5, opt-in) |
 | **Deploy / installer** | Inno installer + robocopy vs tar + `app/systemd` | ✅ inherent — *is* "the server differs" |
 
 ### The bug slice 1 fixed
@@ -116,7 +134,7 @@ Each slice is independently shippable; nothing flips a live client's printers
 until slice 4 has proven an enrollment.
 
 1. **Fix the dispatcher fork** — key `IPrintDispatcher` off `PrintQueueMode`. *(code, no behaviour change at defaults)*
-2. **Private-CA cert provisioning** — persistent CA + issued server cert + Trusted Root install in `provision.ps1`, plus the installer page that gets the CA onto client devices.
+2. **Cert provisioning** — self-signed default (no per-device action) with the private-CA path behind `-UsePrivateCa`: persistent CA + issued server cert + Trusted Root install in `provision.ps1`, `masterpos-root-ca.cer` exported for hand-out, guide steps for the devices that use it (D5).
 3. **Login unification** — identical screen both modes; local resolves its one company via `app-info` (D4).
 4. **Enrollment-gated print flip** — installer enrolls agent → verifies a lease → *then* writes `PrintJobs:Mode = CloudRelay` (D3). Fail ⇒ leave the drainer alone and say so.
 5. **Parity checklist** — a documented A/B gate run alongside the existing dual CI matrix, so "same" is a test rather than a claim.
@@ -126,7 +144,7 @@ until slice 4 has proven an enrollment.
 - [ ] Dual CI matrix green (already enforced by `check-known-failures.ps1` + `ci.yml`)
 - [ ] A local install and a cloud install answer the same login screen
 - [ ] A local install enrolls an agent and prints through it (slice 4)
-- [ ] `provision.ps1` issues a CA-signed cert; a phone that trusts the CA loads the app with no warning
+- [ ] `provision.ps1` issues a self-signed cert by default (no per-device install), and with `-UsePrivateCa` issues a CA-signed one whose `.cer` makes a phone load the app with no warning
 - [ ] Multi-company still refused on local (the two gates unregressed)
 
 ## Cross-references

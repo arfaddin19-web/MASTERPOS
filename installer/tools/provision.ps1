@@ -7,11 +7,12 @@
 #      invalidate the cert phones already trust), or generates fresh ones.
 #   2. Discovers this box's LAN IPv4s + hostname.
 #   3. Generates masterpos-lan.pfx (10y, SANs = each LAN IP + hostname +
-#      localhost), signed by the installer-managed PRIVATE CA on a fresh
-#      install (D5 -- docs/PARITY-PLAN.md) or self-signed on an existing one
-#      unless -UsePrivateCa migrates it. The public root cert is exported to
-#      masterpos-root-ca.cer for hand-out to phones. Regenerated only when
-#      missing or when the SAN set changed.
+#      localhost). SELF-SIGNED by default -- a phone accepts it with one
+#      tap-through and nothing gets installed on it. Pass -UsePrivateCa to
+#      sign it with an installer-managed private root instead (exported as
+#      masterpos-root-ca.cer for hand-out to phones that should see no
+#      warning at all). Regenerated only when missing or when the SAN set
+#      changed.
 #   4. Writes appsettings.Local.json (highest-priority config source -- see
 #      Program.cs) with conn string, random JWT key, LAN-bound Server
 #      urls/paths, CORS origins for every LAN reach path, PrintJobs, back-up
@@ -41,18 +42,20 @@ param(
     # install has shipped with so far; the canteen installer passes
     # -BuzzerHex 1B40 for its printer / top-gap test, and both must agree.
     [string]$BuzzerHex = "1B420300",
-    # D5 (docs/PARITY-PLAN.md): migrate this install from its self-signed LAN
-    # cert to one signed by the installer-managed private CA, so phones and
-    # store-distributed apps can actually trust it.
+    # D5 (docs/PARITY-PLAN.md): OPT IN to the installer-managed private CA so
+    # phones see a warning-free connection instead of a self-signed
+    # interstitial ("Advanced -> Proceed"). Off by default: pushing a CA
+    # profile onto every phone (plus the iOS Certificate-Trust-Settings toggle)
+    # is MORE friction than one tap-through, and it is a chore redone on every
+    # device the client ever buys.
     #
-    # NEVER passed implicitly: today's clients' phones may already trust the
-    # self-signed cert, and swapping the server cert underneath an upgrade
-    # would strand every one of them with a certificate error mid-service
-    # (the D3 "enroll first, then flip" lesson, applied to TLS). Fresh installs
-    # take the CA path automatically -- nothing trusts them yet. Existing ones
-    # stay on their cert until an operator deliberately asks for this.
+    # NOT a Play Store shortcut -- store distribution wants a publicly trusted
+    # cert, and Android apps targeting API 30+ ignore user-installed CAs
+    # unless the app opts in. Opt in for a warning-free LAN, full stop.
     #
-    # After a migration, EVERY device must be given masterpos-root-ca.cer:
+    # It reissues even when the SAN set did not change, and never runs
+    # implicitly. After it runs, EVERY device must be given
+    # masterpos-root-ca.cer:
     #   Android  -> Settings > Security > Install a certificate > CA certificate
     #   iOS      -> AirDrop/open the .cer, then Settings > General > About >
     #               Certificate Trust Settings > enable full trust
@@ -117,14 +120,23 @@ Write-Log "LAN IPs: $($lanIps -join ', '); host=$hostname"
 # (Verified 2026-12-04 that -DnsName survives adding -Signer: a signed leaf
 # still carries every SAN, LAN IPs still as dNSName entries.)
 #
-# TWO PATHS -- docs/PARITY-PLAN.md D5:
+# TWO PATHS -- docs/PARITY-PLAN.md D5. SELF-SIGNED IS THE DEFAULT; the
+# private CA is OPT-IN via -UsePrivateCa.
 #
-#   private CA (automatic on a FRESH install, or -UsePrivateCa to migrate):
+#   self-signed (DEFAULT -- every fresh install):
+#       the cert's root of trust is itself, so a phone shows a warning once
+#       ("Advanced -> Proceed"). NOTHING has to be installed on any device,
+#       which is the property clients actually asked for: pushing a CA profile
+#       onto every phone (and the extra iOS Certificate-Trust-Settings toggle)
+#       was more friction than a single tap-through, and it was a per-device
+#       chore on every device they ever buy.
+#
+#   private CA (opt-in -- -UsePrivateCa):
 #       masterpos-root-ca      Cert:\LocalMachine\My  -- private key, signs
 #                              Cert:\LocalMachine\Root -- so browsers ON this
 #                              machine trust the leaf too
 #       masterpos-root-ca.cer  public cert -- THIS is what a field tech hands
-#                              to every phone/tablet
+#                              to every phone/tablet that should see no warning
 #       masterpos-lan.pfx      leaf signed by that CA (same name + path as
 #                              before, so appsettings.Local.json is unchanged)
 #       ca-record.txt          CA thumbprint (idempotency marker)
@@ -135,14 +147,19 @@ Write-Log "LAN IPs: $($lanIps -join ', '); host=$hostname"
 #
 #       The CA is created ONCE and is never rotated by a reinstall: re-issuing
 #       it would invalidate trust on every device that already installed it
-#       (the same discipline as the JWT key reuse above).
+#       (the same discipline as the JWT key reuse above). After a migration
+#       EVERY device must be given masterpos-root-ca.cer.
 #
-#   self-signed (legacy installs -- UNCHANGED by default):
-#       their phones may already trust that exact cert, and swapping the
-#       server cert underneath an upgrade would strand all of them with a
-#       certificate error mid-service. That is the D3 "enroll first, then
-#       flip" lesson applied to TLS: migration is opt-in via -UsePrivateCa,
-#       and after it EVERY device must be given masterpos-root-ca.cer.
+#       Worth knowing before opting in: a private CA does NOT unlock the
+#       Play Store app (step 2) -- store distribution wants a PUBLICLY trusted
+#       cert, and Android apps targeting API 30+ ignore user-installed CAs
+#       unless the app opts in. So opt in for a warning-free LAN, not as a
+#       shortcut to the app stores.
+#
+#   Either way: an EXISTING install's cert is never swapped underneath it.
+#   Phones may already trust today's exact cert, and changing the server cert
+#   on an upgrade would strand every device with a certificate error
+#   mid-service (the D3 "enroll first, then flip" lesson applied to TLS).
 $dnsNames = @('localhost', $hostname) + @($lanIps) | Sort-Object -Unique
 $sanText = $dnsNames -join ','
 
@@ -168,11 +185,13 @@ if ($UsePrivateCa -and -not $leafIsCaIssued) {
     Write-Log "-UsePrivateCa: migrating this install onto the private-CA certificate."
 }
 # Which path issues this round?
-#   fresh install          -> CA (nothing trusts the old cert yet, so nothing breaks)
-#   operator asked         -> CA (an explicit migration)
-#   already CA-issued      -> CA (a SAN reissue must not downgrade to self-signed)
-#   legacy self-signed, no flag -> self-signed (unchanged)
-$useCa = (-not (Test-Path $pfxPath)) -or $UsePrivateCa -or $leafIsCaIssued
+#   operator passed -UsePrivateCa -> CA (an explicit opt-in / migration)
+#   already CA-issued              -> CA (a SAN reissue must not downgrade to
+#                                     self-signed and break trusted devices)
+#   everything else, INCLUDING a fresh install -> self-signed (the default:
+#                                     no cert profile has to be installed on
+#                                     any phone)
+$useCa = $UsePrivateCa -or $leafIsCaIssued
 
 $ca = $null
 if ($useCa) {
@@ -240,7 +259,7 @@ if ($needCert) {
             }
         } catch { Write-Log "WARNING: chain verification failed: $($_.Exception.Message)" }
     } else {
-        Write-Log "Issuing SELF-SIGNED HTTPS cert (legacy path -- pass -UsePrivateCa to migrate). SAN dnsName entries: $sanText"
+        Write-Log "Issuing SELF-SIGNED HTTPS cert (the default path -- one tap-through per phone, nothing installed). Pass -UsePrivateCa for a warning-free LAN. SAN dnsName entries: $sanText"
         $cert = New-SelfSignedCertificate `
             -Subject "CN=$hostname" `
             -DnsName $dnsNames `
