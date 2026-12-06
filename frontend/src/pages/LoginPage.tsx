@@ -93,6 +93,13 @@ export function LoginPage() {
 
   if (isAuthenticated) return <Navigate to={landingPath((f) => sessionCanView(session, f))} replace />;
 
+  // Whose workspace this form can actually enter. A branded Cloud host knows
+  // (the URL says so); a local install knows (single company). A Cloud host
+  // that names NO tenant cannot log in at all, so it must not claim to be
+  // signing into anyone — naming the install's only company next to "this
+  // address can't sign anyone in" reads as a straight contradiction.
+  const workspaceName = hostOrg ? hostOrg.name : mode !== 'Cloud' ? localOrgName : null;
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -175,13 +182,9 @@ export function LoginPage() {
           <div className="form-eyebrow">Welcome back</div>
           <div className="form-title">Sign in to your workspace</div>
           <div className="form-sub">
-            {hostOrg ? (
+            {workspaceName ? (
               <>
-                Signing in to <b>{hostOrg.name}</b>
-              </>
-            ) : localOrgName ? (
-              <>
-                Signing in to <b>{localOrgName}</b>
+                Signing in to <b>{workspaceName}</b>
               </>
             ) : (
               'Enter your credentials to continue.'
