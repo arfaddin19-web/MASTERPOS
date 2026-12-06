@@ -148,7 +148,7 @@ until slice 4 has proven an enrollment.
    > field: deliberately NOT done here. Revisit only if a client asks what
    > their org code is.
 4. **Enrollment-gated print flip** — installer enrolls agent → verifies a lease → *then* writes `PrintJobs:Mode = CloudRelay` (D3). Fail ⇒ leave the drainer alone and say so. **✅ shipped** — see "Slice 4" below.
-5. **Parity checklist** — a documented A/B gate run alongside the existing dual CI matrix, so "same" is a test rather than a claim.
+5. **Parity checklist** — a documented A/B gate run alongside the existing dual CI matrix, so "same" is a test rather than a claim. **✅ shipped** — see "Slice 5" below.
 
 ## Slice 4 — the print cutover (shipped 2026-12-06)
 
@@ -221,13 +221,87 @@ One bug this test work caught, worth keeping: PowerShell variables are
 `$Enroll` seam parameter and every run fell through to the real HTTP call.
 Renamed to `$enrollResp`; the harness case that caught it stays in the table.
 
+## Slice 5 — the parity gate (shipped 2026-12-06)
+
+The dual CI matrix proves *each* mode works. It cannot prove the two modes
+answer the **same** way, because a leg only ever sees its own host — that is
+the gap this slice closes: *"same" becomes an assertion, not a claim.*
+
+### The A/B test
+
+**`backend/tests/MasterPOS.Tests/ParityContractTests.cs`** boots an OnPrem
+host **and** a Cloud host against **one throwaway database**, provisions a
+company through the wizard, then sends both hosts the *same* anonymous
+requests:
+
+| Checked | Why it is the parity contract |
+|---|---|
+| Same HTTP status on every anonymous route (`/api/app-info/version`, `/api/health`, `/api/license`) | a mode that 404s/500s something the other serves is a fork |
+| **Same property names** in each body | a field present on one host and absent on the other is exactly the fork D2 exists to remove |
+| `version` equal everywhere | both read `ApiVersion.Current()`, so an "orphan API" can never show one build here and another there |
+| **`localOrg` / `localOrgName` equal** | the same database must tell both hosts the same org — this is what makes D4's login form identical. It fails if anyone re-forks the read on `Deployment:Mode` |
+| `org` null on both | the branded-host signal is absent off a subdomain, on both |
+| `status`/`database` = `ok` on both | health agrees about the world |
+| `/api/print/agent/status` with no token → **401 on both** | the auth wall did not fork with the mode either |
+
+The **one** difference it asserts is the accepted one (D2/D4): `mode` reports
+what the host was configured with. That is the mode, not a behaviour.
+
+### Every gap row, and the test that pins it
+
+| Gap-analysis row | Pinned by |
+|---|---|
+| Licensing (already identical) | `ParityContractTests` (same `/api/license` shape both hosts) |
+| Print — drain mode | `PrintDispatchModeTests` (drainer registration fork), `PrintAgentTests` (409 vs serves) |
+| Print — dispatcher (slice 1) | `PrintDispatchModeTests`, `PrintControllerModeTests` |
+| Login (slice 3) | `LocalOrgLoginTests`, `ParityContractTests`, `AppInfoModeTests`, `HostLoginTests`, `LoginOrgCodeTests` |
+| Multi-company — **accepted difference (D2)** | `OnboardingTests` (`/onboarding` Cloud-gated 403 on OnPrem), `LoginOrgCodeTests.OnPrem_login_ignores_the_org_field_entirely` |
+| TLS (slice 2, D5) | `Temp\opencode\ca-blocktest.ps1` — 34/34 on the real `provision.ps1` block. **Installer-side, not in CI** (it needs the Windows cert stores) |
+| Print cutover (slice 4, D3) | `Temp\opencode\cutover-test.ps1` 36/36 + `provision-config-test.ps1` 13/13. **Installer-side, not in CI** |
+| Deploy / installer | inherent — *is* "the server differs" |
+
+### How to re-run the gate
+
+```powershell
+# both legs, then the failure classifier (the 13-failure baseline must hold)
+$env:DEPLOYMENT__MODE = 'Cloud'   # or unset for OnPrem
+dotnet test backend/tests/MasterPOS.Tests --blame-hang --blame-hang-timeout 8min `
+  --logger "trx;LogFileName=x.trx" --results-directory <dir>
+backend\tests\check-known-failures.ps1 -TrxPath <dir>\x.trx
+```
+
+Two installer-side harnesses are **not** in CI and must be run by hand after
+any edit to `provision.ps1` or `cutover-print.ps1`:
+
+```powershell
+powershell -File Temp\opencode\ca-blocktest.ps1          # D5 cert block
+powershell -File Temp\opencode\cutover-test.ps1          # D3 cutover
+powershell -File Temp\opencode\provision-config-test.ps1 # config rebuild
+```
+
+### Live A/B (two real deployments)
+
+For a human sanity pass against the actual local box and the actual VPS:
+
+```powershell
+(Invoke-WebRequest http://127.0.0.1:5285/api/app-info/version -UseBasicParsing).Content
+(Invoke-WebRequest https://163.47.151.148.sslip.io/api/app-info/version -UseBasicParsing).Content
+```
+
+Expected: identical field sets, `version` equal, `mode` differing, and the
+login page drawing the **same three inputs** on both (`Username`,
+`Organisation code`, `Password`). *Run for real on 12/6 after slice 3 — both
+hosts returned the same six fields and the same input set; the only observed
+difference was `localOrg` being populated on the cloud VPS and null on this
+local box, which is the documented slug caveat above, not a fork.*
+
 ## Step 1 — acceptance
 
-- [ ] Dual CI matrix green (already enforced by `check-known-failures.ps1` + `ci.yml`)
+- [x] Dual CI matrix green *(enforced by `check-known-failures.ps1` + `ci.yml`; last run **13 failed / 274 passed / 287 total**, classifier exit 0 — the 13 are the documented WIP baseline)*
 - [x] A local install and a cloud install answer the same login screen *(slice 3 — `LocalOrgLoginTests` + the existing `AppInfoModeTests`/`HostLoginTests`/`LoginOrgCodeTests` legs: 18/18 targeted, 13/273/286 full suite, classifier exit 0)*
 - [ ] A local install enrolls an agent and prints through it (slice 4) — *the cutover logic itself is proven (`cutover-test.ps1` 36/36, `provision-config-test.ps1` 13/13); the end-to-end leg needs an installer run on a test PC with a printer, which cannot happen on this machine*
 - [ ] `provision.ps1` issues a self-signed cert by default (no per-device install), and with `-UsePrivateCa` issues a CA-signed one whose `.cer` makes a phone load the app with no warning
-- [ ] Multi-company still refused on local (the two gates unregressed)
+- [x] Multi-company still refused on local (the two gates unregressed) — *`SetupAndAuthTests.Setup_rejects_a_second_call_once_a_company_exists` + `OnboardingTests.Onboarding_is_forbidden_on_an_onprem_install`, both green in the run above*
 
 ## Cross-references
 
