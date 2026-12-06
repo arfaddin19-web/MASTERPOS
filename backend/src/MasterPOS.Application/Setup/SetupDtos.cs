@@ -85,6 +85,22 @@ public record SetupPrinterRequest(
 
 public record SetupStatusResponse(bool IsSetupComplete);
 
+/// <summary>
+/// The organisation THIS install belongs to, read by
+/// <c>/api/app-info/version</c> so the login screen can draw the SAME
+/// organisation-code field on a local install as it does on Cloud
+/// (docs/PARITY-PLAN.md D4). OnPrem still resolves login from the username
+/// alone — this only tells the form what to pre-fill, so the operator sees
+/// their own org code instead of a field that differs between hosts.
+///
+/// Reported ONLY when the database holds exactly one company. OnPrem is
+/// single-company by construction, so more than one means the rule is
+/// already broken and putting any slug in front of a user would be a guess
+/// (and on a shared host, a guess that points at a tenant). Null then, and
+/// the field simply draws empty — identical shape, no value.
+/// </summary>
+public record LocalOrgInfo(string Slug, string Name);
+
 /// <summary>Ids of the rows just created, plus the org code the new company
 /// logs in with in Cloud mode (derived when the caller did not supply one) —
 /// the provisioning caller needs it to hand to the tenant's staff.</summary>

@@ -34,6 +34,28 @@ public class SetupService : ISetupService
         return new SetupStatusResponse(exists);
     }
 
+    public async Task<LocalOrgInfo?> GetLocalOrgAsync(CancellationToken ct = default)
+    {
+        // Two counts, not FirstOrDefault: a guess here would pre-fill the
+        // login form with an org code that may belong to someone else. The
+        // count is fetched first so a large Companies table is never fully
+        // materialised just to decide there is more than one.
+        var count = await _db.Companies.CountAsync(ct);
+        if (count != 1) return null;
+
+        var only = await _db.Companies
+            .Select(c => new { c.Slug, c.Name })
+            .SingleAsync(ct);
+
+        // An install whose row predates slug derivation (the wizard has only
+        // derived codes since 11/21/2026) has no code to show. Cloud login
+        // requires one; OnPrem never reads it — so report nothing rather than
+        // invent a code the database does not actually hold.
+        return string.IsNullOrWhiteSpace(only.Slug)
+            ? null
+            : new LocalOrgInfo(only.Slug, only.Name);
+    }
+
     public async Task<SetupCompanyResponse> CompleteSetupAsync(SetupCompanyRequest request, CancellationToken ct = default)
     {
         if (await _db.Companies.AnyAsync(ct))
