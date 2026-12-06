@@ -147,14 +147,85 @@ until slice 4 has proven an enrollment.
    > Healing it means backfilling slugs on every live client for a cosmetic
    > field: deliberately NOT done here. Revisit only if a client asks what
    > their org code is.
-4. **Enrollment-gated print flip** — installer enrolls agent → verifies a lease → *then* writes `PrintJobs:Mode = CloudRelay` (D3). Fail ⇒ leave the drainer alone and say so.
+4. **Enrollment-gated print flip** — installer enrolls agent → verifies a lease → *then* writes `PrintJobs:Mode = CloudRelay` (D3). Fail ⇒ leave the drainer alone and say so. **✅ shipped** — see "Slice 4" below.
 5. **Parity checklist** — a documented A/B gate run alongside the existing dual CI matrix, so "same" is a test rather than a claim.
+
+## Slice 4 — the print cutover (shipped 2026-12-06)
+
+### The finding that reshaped it
+
+`MasterPOS.iss` `PrepareToInstall` **taskkills `MasterPOS.Api.exe`** and drops
+`maintenance.flag` (which `watchdog.ps1` honours), and `provision.ps1` runs in
+`[Run]` *before* `start-watchdog.ps1` brings the API back. So **the API is
+deliberately down for the whole of provisioning** — which means
+`provision.ps1`'s `Invoke-RestMethod …/api/print/agent/enroll` has no server
+to talk to and could only ever log `WARNING: … enrollment failed` and carry
+on. The enroll-then-flip gate could not live where it was written; the
+installer's header comment claiming otherwise has been corrected.
+
+### Where it lives now
+
+**`installer/tools/cutover-print.ps1`**, a new `[Run]` step **after**
+`start-watchdog.ps1`. It flips `PrintJobs:Mode = LocalQueue → CloudRelay` only
+when every link holds, in this order:
+
+1. `/api/health` answers (the API is up now);
+2. `Deployment:Mode` is not Cloud (Cloud is hard-forced to CloudRelay anyway);
+3. an agent token exists — the stored one, or a fresh exchange from
+   `-AgentEnrollmentCode`;
+4. the **agent process is running** (started via `schtasks /Run` if it was
+   not) — a relay with no agent behind it *is* D3's dead-printer outcome;
+5. **pre-flip** `POST /api/print/agent/jobs` → **409**. The 409 proves the
+   token authenticates (the guard filter runs before the action) and that the
+   mode really is `LocalQueue`;
+6. write `PrintJobs:Mode = CloudRelay`, restart the API;
+7. **post-flip** the same call → **200 `{jobs:[]}`**. This is the half that
+   step 5 structurally *cannot* prove: the controller checks
+   `IsLocalQueue` first and returns before the `X-Device-Id` match and the
+   device-binding/revocation checks, so those only get exercised after the
+   flip. 200 means token + header + binding + the CloudRelay lease route all
+   accepted **this** agent.
+
+**Any failure leaves `PrintJobs:Mode` alone** and writes its reason to
+`install.log` — 13 named outcomes, so the log always says *which* link broke:
+`skipped-no-agent`, `skipped-cloud`, `skipped-api-down`, `already-relay`,
+`skipped-enroll-failed`, `skipped-no-token`, `skipped-agent-not-running`,
+`skipped-unreachable`, `skipped-token-rejected`, `skipped-unexpected`,
+`rolled-back-restart-failed`, `rolled-back-verify-failed`, `flipped`.
+**A failure *after* the flip rolls back to `LocalQueue` and restarts again** —
+so the worst case is a brief restart, never a silent cutover.
+
+Supporting fix: `provision.ps1` rebuilds `appsettings.Local.json` wholesale on
+every run, so it now **reads `PrintJobs` back first and carries every key
+forward** (notably `Mode`). Without that, the next reinstall would silently
+undo a completed cutover — the same failure D3 forbids, pointing the other
+way.
+
+### What is and is not verified
+
+Verified: enrollment, token authenticity, device-id/binding acceptance, the
+lease route serving this agent, and the config round trip — all machine-checked
+by `Temp\opencode\cutover-test.ps1` (**36/36** across 14 cases, covering all
+13 outcomes) driving the shipped script
+through every branch against a throwaway `AppDir` with injectable seams (no
+live API, no agent, no printer), plus `provision-config-test.ps1` (**13/13**)
+running the real config block for the preservation rules.
+
+**Not verified by anything automated: that a real slip comes out of a real
+printer.** That needs an installer run on a test PC with a printer attached —
+the same installer-QA gate `publish.ps1` already defers to. Until that runs,
+slice 4's acceptance box stays honest-but-unproven end-to-end.
+
+One bug this test work caught, worth keeping: PowerShell variables are
+**case-insensitive**, so a local `$enroll = $null` silently overwrote the
+`$Enroll` seam parameter and every run fell through to the real HTTP call.
+Renamed to `$enrollResp`; the harness case that caught it stays in the table.
 
 ## Step 1 — acceptance
 
 - [ ] Dual CI matrix green (already enforced by `check-known-failures.ps1` + `ci.yml`)
 - [x] A local install and a cloud install answer the same login screen *(slice 3 — `LocalOrgLoginTests` + the existing `AppInfoModeTests`/`HostLoginTests`/`LoginOrgCodeTests` legs: 18/18 targeted, 13/273/286 full suite, classifier exit 0)*
-- [ ] A local install enrolls an agent and prints through it (slice 4)
+- [ ] A local install enrolls an agent and prints through it (slice 4) — *the cutover logic itself is proven (`cutover-test.ps1` 36/36, `provision-config-test.ps1` 13/13); the end-to-end leg needs an installer run on a test PC with a printer, which cannot happen on this machine*
 - [ ] `provision.ps1` issues a self-signed cert by default (no per-device install), and with `-UsePrivateCa` issues a CA-signed one whose `.cer` makes a phone load the app with no warning
 - [ ] Multi-company still refused on local (the two gates unregressed)
 

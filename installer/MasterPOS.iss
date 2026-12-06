@@ -13,16 +13,23 @@
 ;   3. Runs tools\provision.ps1 -- generates masterpos-lan.pfx (self-signed,
 ;      SANs = LAN IPs + hostname + localhost), writes appsettings.Local.json
 ;      (conn string, random JWT key, LAN-bound http://0.0.0.0:5285 +
-;      https://0.0.0.0:443, CORS origins per LAN IP, PrintJobs, Backups),
-;      opens Windows Firewall for 5285/443, registers a single hidden logon
-;      task "MasterPOS API Watchdog" + a Startup-folder vbs launcher.
-;      With the optional "print agent" task it also writes the Phase 3
-;      agent's agentsettings.json (%ProgramData%), exchanges the enrollment
-;      code for its token, and registers the "MasterPOS Print Agent" logon
-;      task (see docs/PRINT-AGENT-PROTOCOL.md).
+;      https://0.0.0.0:443, CORS origins per LAN IP, PrintJobs -- carrying
+;      forward any existing PrintJobs:Mode -- Backups), opens Windows
+;      Firewall for 5285/443, registers a single hidden logon task
+;      "MasterPOS API Watchdog" + a Startup-folder vbs launcher. With the
+;      optional "print agent" task it also writes the Phase 3 agent's
+;      agentsettings.json (%ProgramData%) and registers the "MasterPOS Print
+;      Agent" logon task (see docs/PRINT-AGENT-PROTOCOL.md).
+;      It does NOT exchange the enrollment code: by the time it runs the API
+;      is deliberately stopped (see below), so there is nothing to call.
 ;   4. Creates/updates the database schema via MasterPOS.Migrator.exe.
 ;   5. Removes the maintenance.flag and starts the watchdog, which starts
-;      the API and keeps it alive (no flashing 2-minute scheduler task.
+;      the API and keeps it alive (no flashing 2-minute scheduler task).
+;   6. Runs tools\cutover-print.ps1 -- now that the API IS up: enrolls the
+;      agent (or reuses its stored token), proves the lease channel, and
+;      only then writes PrintJobs:Mode = CloudRelay. Any failure leaves the
+;      in-process drainer alone (D3 in docs/PARITY-PLAN.md -- an installer
+;      must never stop a client's printers with nobody on site to notice).
 ;
 ; During an upgrade the installer writes C:\MasterPOS\maintenance.flag and
 ; taskkills MasterPOS.Api.exe in PrepareToInstall -- that keeps the (already
@@ -247,6 +254,16 @@ Filename: "{app}\migrator\MasterPOS.Migrator.exe"; Parameters: """{code:GetConnS
 ; Clear the maintenance flag and launch the watchdog, which starts the API
 ; on 5285/443 and keeps it alive. No service, no 2-minute scheduler task.
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\start-watchdog.ps1"" -AppDir ""{app}"""; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; StatusMsg: "Starting MasterPOS..."
+
+; D3 print cutover -- runs LAST, once the API is actually answering, because
+; enrollment and the lease probe both need it (PrepareToInstall stopped it
+; for the whole file-copy). Flips PrintJobs:Mode = CloudRelay only after the
+; agent is enrolled AND its lease channel is proven; otherwise it leaves the
+; local drainer exactly as it was and says so in install.log. Always passes
+; -AppDir; {code:GetAgentParams} only adds -Agent/-AgentServerUrl/
+; -AgentEnrollmentCode when the task was selected this run -- an UPGRADE
+; still finds a previously-installed agentsettings.json and verifies it.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\cutover-print.ps1"" -AppDir ""{app}""{code:GetAgentParams}"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; StatusMsg: "Verifying print agent..."
 
 ; Offered on the Finish page.
 Filename: "{#MyAppURL}"; Description: "Launch MasterPOS in your browser"; Flags: postinstall shellexec skipifsilent

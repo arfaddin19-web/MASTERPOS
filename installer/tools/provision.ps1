@@ -83,11 +83,17 @@ Write-Log "Provisioning: AppDir=$AppDir"
 
 # ---- reuse/generate secrets --------------------------------------------
 $signingKey = $null; $certPassword = $null
+# PrintJobs (notably PrintJobs:Mode) is ALSO carried forward. This block
+# rebuilds the whole file, so anything not read here is silently reset --
+# and resetting Mode would undo a cutover-print.ps1 flip (or a deliberate
+# print-server CloudRelay) the next time anyone re-runs the installer.
+$existingPrintJobs = $null
 if (Test-Path $localConfigPath) {
     try {
         $existing = Get-Content $localConfigPath -Raw | ConvertFrom-Json
         $signingKey   = $existing.Jwt.SigningKey
         $certPassword = $existing.Server.CertPassword
+        if ($null -ne $existing.PrintJobs) { $existingPrintJobs = $existing.PrintJobs }
         Write-Log "Reusing secrets from existing appsettings.Local.json."
     } catch { Write-Log "Existing Local config unreadable ($($_.Exception.Message)) -- will regenerate." }
 }
@@ -318,6 +324,24 @@ foreach ($ip in $lanIps) {
     $origins += "http://${ip}:5285"
     $origins += "https://${ip}"
 }
+# PrintJobs is rebuilt from the EXISTING file first (so a re-run never
+# silently resets PrintJobs:Mode -- the cutover in cutover-print.ps1, or a
+# deliberate print-server CloudRelay), then filled with today's defaults for
+# anything the site has never set. An explicitly passed -BuzzerHex still
+# wins, because a caller naming it means to change it.
+$printJobsCfg = [ordered]@{}
+if ($null -ne $existingPrintJobs) {
+    foreach ($p in $existingPrintJobs.PSObject.Properties) {
+        if ($null -ne $p.Value) { $printJobsCfg[$p.Name] = $p.Value }
+    }
+}
+if (-not $printJobsCfg.Contains('RetentionDays')) { $printJobsCfg['RetentionDays'] = 30 }
+if ($PSBoundParameters.ContainsKey('BuzzerHex') -or -not $printJobsCfg.Contains('BuzzerCommandHex')) {
+    $printJobsCfg['BuzzerCommandHex'] = $BuzzerHex
+}
+if ($printJobsCfg.Contains('Mode')) {
+    Write-Log "Preserving existing PrintJobs:Mode = $($printJobsCfg['Mode'])."
+}
 $cfg = [ordered]@{
     ConnectionStrings = [ordered]@{ Default = $ConnString }
     Jwt               = [ordered]@{ SigningKey = $signingKey }
@@ -329,7 +353,7 @@ $cfg = [ordered]@{
         CertPassword = $certPassword
     }
     Cors              = [ordered]@{ AllowedOrigins = $origins }
-    PrintJobs         = [ordered]@{ RetentionDays = 30; BuzzerCommandHex = $BuzzerHex }
+    PrintJobs         = $printJobsCfg
 }
 $cfg | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $localConfigPath -Encoding utf8
 Write-Log "appsettings.Local.json written."
