@@ -18,7 +18,9 @@ allowed between the two is *where the server runs*.
 | **2** | **Staff mobile app** → App Store + Play Store | Staff POS on phone/tablet. |
 | **3** | **Website + ordering**, built **separately**, integrated into MPOS only for clients who ask | Keeps the customer-facing site out of the core until it has proved itself. |
 
-Step 3's ordering conflicts with work already started — see "Parked" below.
+Step 3's ordering conflicts with work already started — D7 below records that
+the website-ordering work was parked on 2026-12-04 and **resumed on
+2026-12-06**, so step 3 is partly in flight rather than untouched.
 
 ## Decisions (D1–D7)
 
@@ -112,7 +114,14 @@ reimplementing the staff POS natively — a second native codebase would put
 permanent pressure on the parity you are buying in step 1. Known risk: Apple's
 rules against thin web wrappers make iOS the harder of the two stores.
 
-**D7 — Website ordering: parked**, commit `0a99ce6`. Revisit at step 3.
+**D7 — Website ordering: RESUMED 2026-12-06** (was: *parked*, commit
+`0a99ce6`; owner confirmed the resume). Active in the working tree again:
+`GET /api/web/menu` + `POST /api/web/orders`, a `WebOrders` config block
+(`Enabled = false` by default, so an install that never asked for it answers
+404 on both routes), `WebOrder`, `WebOrderIngestService`, and the
+`AddWebOrdering` migration. **It is not committed yet**, so it rides along in
+any deploy of the working tree — which the owner has accepted for the
+2026-12-06 deploys.
 
 **D8 — Step 2 build route: Capacitor with BUNDLED assets, Android first.**
 *(Settled 2026-12-06, refining D6.)* Owner decisions: Capacitor over a TWA,
@@ -142,10 +151,12 @@ guarded; revisit when the API starts changing shape.
 Full detail, build commands, prerequisites, the Play checklist and the traps:
 **`docs/MOBILE-APP.md`**.
 
-**Open (decide at step 3, not now):** website as a codebase *inside* MPOS
+**Open (decide at step 3):** website as a codebase *inside* MPOS
 (multi-tenant schema, gated by a `RequireFeature`-style per-client toggle) vs a
-**standalone service** talking to MPOS over an API contract. Both viable; do
-not resume the parked work before choosing.
+**standalone service** talking to MPOS over an API contract. Both viable.
+The resumed in-tree work has chosen **inside MPOS** — the routes live in
+`MasterPOS.Api` and the order row in the same database — so that fork is
+effectively made; confirm it is deliberate before it reaches a paying client.
 
 ## Step 1 — parity gap analysis
 
