@@ -136,6 +136,17 @@ until slice 4 has proven an enrollment.
 1. **Fix the dispatcher fork** — key `IPrintDispatcher` off `PrintQueueMode`. *(code, no behaviour change at defaults)*
 2. **Cert provisioning** — self-signed default (no per-device action) with the private-CA path behind `-UsePrivateCa`: persistent CA + issued server cert + Trusted Root install in `provision.ps1`, `masterpos-root-ca.cer` exported for hand-out, guide steps for the devices that use it (D5).
 3. **Login unification** — identical screen both modes; local resolves its one company via `app-info` (D4). **✅ shipped** — `app-info/version` gained `localOrg`/`localOrgName`, reported *only* when the database holds exactly one company (never guessed), and the org field is now drawn whenever no branded host claimed the URL. The field's `required` follows `Deployment:Mode` because that is the one thing that genuinely differs: Cloud refuses an empty org server-side, OnPrem ignores the box. Two signals stay separate — `org` = "hide the field" (branded host), `localOrg` = "pre-fill it" (this install). Pinned by `LocalOrgLoginTests` (2, own throwaway DB: one company → advertised; two → null).
+
+   > **Known caveat (found by probing the deployed local install, 12/6):**
+   > the pre-fill only fires where a code *exists*. An install set up before
+   > 11/21/2026 has `Companies.Slug = NULL` (the wizard only started deriving
+   > codes then), so its org field draws empty while a fresh install and the
+   > single-tenant cloud VPS both pre-fill. The FORM is identical in every
+   > case — same three fields, same submit — and OnPrem reads nothing out of
+   > the box either way, so this is a missing pre-fill, not a broken login.
+   > Healing it means backfilling slugs on every live client for a cosmetic
+   > field: deliberately NOT done here. Revisit only if a client asks what
+   > their org code is.
 4. **Enrollment-gated print flip** — installer enrolls agent → verifies a lease → *then* writes `PrintJobs:Mode = CloudRelay` (D3). Fail ⇒ leave the drainer alone and say so.
 5. **Parity checklist** — a documented A/B gate run alongside the existing dual CI matrix, so "same" is a test rather than a claim.
 
