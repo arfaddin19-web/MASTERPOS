@@ -27,3 +27,9 @@ supabase/.temp/
 # One-off frontend scratch scripts
 frontend/_bisect.js
 frontend/.quick-final-deploy.ps1
+
+# Toolchain the Android build needs but must never ship or commit: JDK 21
+# (Capacitor 9 requires source/release 21; the machine's system JDK is 17).
+# Downloaded by hand to an apostrophe-free path on purpose -- see
+# docs/MOBILE-APP.md "Build prerequisites".
+.tools/

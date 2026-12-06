@@ -1,13 +1,19 @@
 import axios from 'axios';
 import { getDeviceId } from '../lib/device';
 import { getActiveBranchId } from '../lib/branch';
+import { resolveApiBase } from '../lib/serverOrigin';
 
 // The backend is a local-install-per-client server (see backend/README.md's
 // deployment model) — same machine, same network, as documented there.
 // VITE_API_BASE_URL overrides this for dev; defaults to same-origin /api,
 // which is how a production build served by (or reverse-proxied alongside)
 // the API itself would resolve it.
-const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api';
+//
+// Inside the Capacitor app (step 2, D8) the UI ships in the APK and is NOT
+// served by the API, so same-origin does not apply: serverOrigin.ts resolves
+// the operator's chosen server into an absolute base instead. The browser
+// path is byte-for-byte the relative `/api` it has always been.
+const baseURL = resolveApiBase();
 
 export const apiClient = axios.create({ baseURL });
 

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Step 2, docs/PARITY-PLAN.md D6/D8.
+
+  NOTE: XML comments must not contain a double hyphen. This file is parsed by
+  AAPT2 during the Gradle build, and one in here fails the build with a
+  message naming the LINE but not the cause, so it reads like a corrupt file
+  rather than a typo. Temp\opencode\gen-android-icons.ps1 now scans res/ for
+  this before every build and refuses to pass.
+
+  This file is the whole reason the staff app is a CAPACITOR wrapper rather
+  than a TWA. A TWA is rendered by Chrome and inherits Chrome's network
+  policy: an Android app targeting API 30+ ignores certificates the user
+  installed, and there is no app-level way to opt back in. A Capacitor app
+  can, right here.
+
+  Two things a MPOS install needs:
+
+  1. PLAIN HTTP. A local install's phones are told to open
+     http://<server-ip>:5285 (see installer/CONFIGURATION-GUIDE.md), which is
+     the cleartext listener on 5285. Private LAN addresses cannot be listed in
+     a <domain-config>: the element takes a literal host, not a CIDR, and a
+     shop's LAN range is unknown at build time, so cleartext is permitted
+     app-wide. It does not weaken anything already served over HTTPS, and it
+     is the operator, not a link, who chooses which server this app talks to.
+
+  2. USER-INSTALLED CAs. A local install's certificate is self-signed by
+     default (D5), or issued by the site's private CA when -UsePrivateCa was
+     used. Either way a phone that trusts it does so via a user credential,
+     which Android excludes from the default trust anchors. Listing "user"
+     here is what makes that trust count for THIS app only; the phone's other
+     apps stay on the system store.
+
+  The cloud VPS needs neither: it serves a publicly trusted Let's Encrypt
+  certificate over HTTPS, which the system anchors already cover.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

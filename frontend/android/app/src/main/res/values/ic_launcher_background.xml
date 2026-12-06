@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sampled from frontend/public/pwa-512x512.png by
+         Temp\opencode\gen-android-icons.ps1. Keep this equal to the
+         artwork's own background colour, or the adaptive icon shows a
+         square seam under a launcher mask.
+         (No double hyphen in here: XML comments reject it and AAPT2 fails
+         the build. That bit this file twice.) -->
+    <color name="ic_launcher_background">#F4F3EF</color>
+</resources>

@@ -87,6 +87,34 @@ rules against thin web wrappers make iOS the harder of the two stores.
 
 **D7 — Website ordering: parked**, commit `0a99ce6`. Revisit at step 3.
 
+**D8 — Step 2 build route: Capacitor with BUNDLED assets, Android first.**
+*(Settled 2026-12-06, refining D6.)* Owner decisions: Capacitor over a TWA,
+a **configurable origin** rather than one hard-coded server, **Play Store
+first**, and **no store accounts yet** — so the deliverable is a signed,
+installable build plus a submission checklist, not a listing.
+
+Why Capacitor and not a TWA: D6 already noted that an Android app targeting
+API 30+ ignores user-installed CAs and *a plain TWA cannot opt back in*. MPOS's
+clients are mostly **local installs**, where phones reach the server over
+`http://<lan>:5285` or a self-signed `https://<lan>` — exactly the cases a TWA
+cannot handle. Capacitor's `network_security_config.xml` can, and
+`CapacitorHttp` sends API calls through the native stack so WebView CORS never
+applies to them. One build therefore reaches the cloud and a LAN box.
+
+Why **bundled** assets rather than a remote-URL shell: the UI must be usable
+*before* any server is known (first run has none), and keeping the server
+picker as a route in our own SPA is far simpler than juggling WebView
+navigations between origins. The cost — UI updates ship with a store release
+instead of a deploy — is accepted for now and recorded in
+`docs/MOBILE-APP.md` §2.
+
+**Known consequence:** the APK's UI version and a client's server version can
+skew (a local client may run an older API than the app expects). Not yet
+guarded; revisit when the API starts changing shape.
+
+Full detail, build commands, prerequisites, the Play checklist and the traps:
+**`docs/MOBILE-APP.md`**.
+
 **Open (decide at step 3, not now):** website as a codebase *inside* MPOS
 (multi-tenant schema, gated by a `RequireFeature`-style per-client toggle) vs a
 **standalone service** talking to MPOS over an API contract. Both viable; do
@@ -302,6 +330,38 @@ local box, which is the documented slug caveat above, not a fork.*
 - [ ] A local install enrolls an agent and prints through it (slice 4) — *the cutover logic itself is proven (`cutover-test.ps1` 36/36, `provision-config-test.ps1` 13/13); the end-to-end leg needs an installer run on a test PC with a printer, which cannot happen on this machine*
 - [ ] `provision.ps1` issues a self-signed cert by default (no per-device install), and with `-UsePrivateCa` issues a CA-signed one whose `.cer` makes a phone load the app with no warning
 - [x] Multi-company still refused on local (the two gates unregressed) — *`SetupAndAuthTests.Setup_rejects_a_second_call_once_a_company_exists` + `OnboardingTests.Onboarding_is_forbidden_on_an_onprem_install`, both green in the run above*
+
+## Step 2 — staff mobile app (started 2026-12-06)
+
+Route settled as **D8** above. What exists now:
+
+* `frontend/capacitor.config.ts` — bundled assets, `androidScheme: https`,
+  `CapacitorHttp` enabled (native HTTP → no WebView CORS);
+* `frontend/android/` — the generated native project, hardened:
+  `network_security_config.xml` (cleartext + user CAs), brand launcher icons
+  regenerated from the gold "M" (Capacitor ships a teal placeholder), release
+  signing wired to a keystore **outside the repo** at
+  `C:\MASTERPOS-keys\android\`, date-based `versionCode`;
+* `frontend/src/lib/serverOrigin.ts` + `LoginPage` — the runtime server
+  picker; the browser path stays byte-for-byte `/api`;
+* `frontend/build-android.ps1` — one command: XML guard → `vite build` →
+  `cap sync` → gradle;
+* **`docs/MOBILE-APP.md`** — prerequisites, build, signing, network config,
+  Play submission checklist, and every trap hit along the way.
+
+**Verified on this machine:** `app-debug.apk` (6.7 MB, `com.masterpos.app`,
+minSdk 26) and a **signed** `app-release.aab` (3.4 MB, `jarsigner -verify`
+clean) both build through the script, and the bundled web assets match
+`dist/` exactly.
+
+**Not done:** Play Console account ($25) and Apple Developer ($99/yr) — none
+owned yet; store-listing copy, screenshots and a privacy-policy URL; any
+device QA; iOS entirely.
+
+- [x] A signed Android build exists and is reproducible by one command
+- [ ] Store listing submitted (blocked on the Play Console account)
+- [ ] Device QA: cloud origin **and** a local LAN origin both log in
+- [ ] iOS build
 
 ## Cross-references
 

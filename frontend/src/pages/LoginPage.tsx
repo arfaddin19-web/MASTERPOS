@@ -8,6 +8,7 @@ import { LicenseLock } from '../components/LicenseLock';
 import { LicenseWarningBanner } from '../components/LicenseWarningBanner';
 import { landingPath } from '../lib/landing';
 import { IS_CANTEEN } from '../lib/edition';
+import { DEFAULT_SERVER, getStoredServer, isNativeApp, setStoredServer } from '../lib/serverOrigin';
 
 export function LoginPage() {
   const { login, isAuthenticated, session } = useAuth();
@@ -34,6 +35,11 @@ export function LoginPage() {
   const [host, setHost] = useState(() => {
     const saved = localStorage.getItem('masterpos.server');
     if (saved) return saved;
+    // In the installed app (step 2) the page's own host is Capacitor's
+    // https://localhost, which is meaningless as a server address — offer the
+    // cloud instead. The browser keeps its original behaviour: this tab IS
+    // already on the server, so default to the machine it was loaded from.
+    if (isNativeApp()) return DEFAULT_SERVER;
     return window.location.port ? window.location.host : `${window.location.hostname}:5285`;
   });
 
@@ -45,6 +51,15 @@ export function LoginPage() {
     getLicense()
       .then(setLicense)
       .catch(() => setLicense(null));
+  }, []);
+
+  // First run of the INSTALLED app: nothing has chosen a server yet, so the
+  // API base is still the meaningless https://localhost. Open the server
+  // picker straight away instead of showing a form whose calls will all fail
+  // -- this screen IS the app's launcher. In the browser there is nothing to
+  // pick: the page was already served by the server it should talk to.
+  useEffect(() => {
+    if (isNativeApp() && !getStoredServer()) setShowServer(true);
   }, []);
 
   // Mode is cosmetic here: a failed fetch keeps OnPrem rendering (the server
@@ -98,6 +113,17 @@ export function LoginPage() {
     e.preventDefault();
     let h = host.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
     if (!h) return;
+    if (isNativeApp()) {
+      // Installed app: its own origin is Capacitor's https://localhost and is
+      // NOT the server, so "same host" never matches and navigating to the
+      // typed address would leave the bundled UI behind. Store the choice and
+      // reload — the app boots again, reads the new base and talks to it.
+      // (api/client.ts resolves this at load, which is why a reload and not
+      // a state change is the whole mechanism.)
+      setStoredServer(h);
+      window.location.reload();
+      return;
+    }
     if (h === window.location.host) {
       setShowServer(false);
       return;
