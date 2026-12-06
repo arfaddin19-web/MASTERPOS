@@ -7,25 +7,25 @@ namespace MasterPOS.Api.Controllers;
 
 /// <summary>Build/version metadata for the running API, shown in the SPA's
 /// footer — plus the deployment mode, which the LOGIN screen needs before
-/// any token exists (Cloud must show the organisation-code field, OnPrem must
-/// not: SAAS-ROADMAP Phase 1, §4.6/§4.5) — and, since the branded-host
-/// addition (11/24/2026), the tenant the request's HOST names: when the
-/// caller arrived on a client subdomain the response carries `org`/`orgName`
-/// so the login page can hide the org field and say whose workspace this is
-/// before anyone types anything. Anonymous: none of this is business data
-/// beyond the slug already present in the URL the caller typed, and all of
-/// it is read pre-auth — the footer and the login form are drawn
-/// before/around other authed calls.
+/// any token exists — and, since the branded-host addition (11/24/2026), the
+/// tenant the request's HOST names: when the caller arrived on a client
+/// subdomain the response carries `org`/`orgName` so the login page can say
+/// whose workspace this is before anyone types anything. Anonymous: none of
+/// this is business data beyond the slug already present in the URL the
+/// caller typed, and all of it is read pre-auth — the footer and the login
+/// form are drawn before/around other authed calls.
 ///
 /// `localOrg`/`localOrgName` (PARITY D4 — docs/PARITY-PLAN.md) are the
-/// OTHER half of the org field: the single organisation on a LOCAL install,
-/// so the form draws the identical three fields on both hosts and simply
-/// knows what to pre-fill. Two signals, deliberately separate:
-/// `org` says "this HOST already named a tenant → hide the field";
-/// `localOrg` says "this install has exactly one company → offer its code".
-/// A branded host is a Cloud concept, so OnPrem's resolver never returns
-/// one and the two can never be confused — and a local install still
-/// resolves LOGIN from the username alone; this only feeds the form.</summary>
+/// OTHER signal: the single organisation on a LOCAL install, so a local
+/// login shows the same "Signing in to …" line a branded cloud address does.
+/// The org-CODE field itself no longer exists in the form (owner decision
+/// 2026-12-06) — `localOrg` is retained for completeness and `localOrgName`
+/// is what the UI actually reads. Two signals, deliberately separate:
+/// `org` says "this HOST already named a tenant" (Cloud only), `localOrg*`
+/// says "this install has exactly one company" (mode-blind, never guessed).
+/// A branded host is a Cloud concept, so OnPrem's resolver never returns one
+/// and the two can never be confused — and a local install still resolves
+/// LOGIN from the username alone; this only feeds the form.</summary>
 [AllowAnonymous]
 [ApiController]
 [Route("api/app-info")]

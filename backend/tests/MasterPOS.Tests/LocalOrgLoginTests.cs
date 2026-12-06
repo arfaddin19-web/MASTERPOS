@@ -174,6 +174,42 @@ public class LocalOrgLoginTests : IDisposable
             $"two companies means no safe answer, but app-info returned '{withTwo.LocalOrgName}'");
     }
 
+    [Fact]
+    public async Task A_single_company_whose_row_predates_slug_derivation_still_names_itself()
+    {
+        // An install set up before 11/21/2026 has Companies.Slug = NULL. The
+        // org CODE cannot be shown (there is none, and inventing one would be
+        // a lie), but the login line must still say whose workspace this is —
+        // otherwise a local login falls back to the generic wording while a
+        // branded cloud address says "Signing in to X", and the two screens
+        // differ again for a reason that has nothing to do with the mode.
+        var connectionString = FreshConnectionString();
+
+        var schemaOptions = new DbContextOptionsBuilder<MasterPosDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
+        using (var schemaDb = new MasterPosDbContext(schemaOptions))
+        {
+            await ApiTestFixture.EnsureSchemaAsync(schemaDb);
+        }
+
+        using var host = CreateOnPremHost(connectionString);
+        var setup = await ProvisionAsync(host.CreateClient(), "Pre Slug Era Cafe");
+        Assert.Equal("pre-slug-era-cafe", setup.Slug);
+
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MasterPosDbContext>();
+            await db.Database.ExecuteSqlRawAsync("UPDATE [Core].[Companies] SET [Slug] = NULL");
+        }
+
+        var info = await AppInfoAsync(host);
+
+        Assert.True(string.IsNullOrEmpty(info.LocalOrg),
+            $"the slug must stay absent, got '{info.LocalOrg}'");
+        Assert.Equal("Pre Slug Era Cafe", info.LocalOrgName);
+    }
+
     public void Dispose()
     {
         // Pooling=false on every connection to this database, so this is the

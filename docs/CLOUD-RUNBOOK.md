@@ -44,10 +44,16 @@ values with `;`/spaces break bash sourcing silently.
 
 Each client can log in from **their own address** with no org code — Cloud
 mode resolves the tenant from the request's Host label
-(`kathmanducafe.mpossoftware.com` → company slug `kathmanducafe`); the
-login page then hides the org field and shows "Signing in to …".
-Fallback is automatic: apex domain, bare IP, `www`, or an unknown label →
-the classic org-field login (pinned by `HostLoginTests`).
+(`kathmanducafe.mpossoftware.com` → company slug `kathmanducafe`).
+
+**The org-code field no longer exists at all** (owner decision 2026-12-06,
+`docs/PARITY-PLAN.md` D4): every cloud client has a subdomain, a local
+install is single-company, so the login form is Username + Password on both.
+The *server* still accepts `org` and still answers
+`Organisation code is required.` when a Host names no tenant — but the form
+now shows guidance instead ("Open your own MasterPOS address — for example
+clienta.mpossoftware.com.np"), because there is no box left to type it into.
+Pinned by `HostLoginTests` (server) and `LocalOrgLoginTests` (form).
 
 **Adding a client's hostname:**
 1. DNS: an `A` record for the client's label → `163.47.151.148`

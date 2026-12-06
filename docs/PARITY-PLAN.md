@@ -39,11 +39,38 @@ is atomic, not aspirational. The code-side prerequisite (slice 1) is that the
 `IPrintDispatcher` fork keys off `PrintQueueMode` instead of
 `Deployment:Mode`, which it did not.
 
-**D4 — Login is identical on both.** Same screen, same fields, same flow.
-The org field appears on both; a local install resolves it to its one company
-through the existing `app-info` endpoint (`OnPremTenantResolver` still returns
-null = "no scoping needed", preserving the single-company difference as the
-*capability* gap D2 permits — but the user never sees a different form).
+**D4 — Login is identical on both: two fields, no org code.** *(REVISED
+2026-12-06. The first implementation made the org field appear on BOTH hosts
+so the forms matched; the owner rejected that — and the better answer is to
+delete the field rather than equalise it.)*
+
+Every cloud client gets their own address — `clienta.mpossoftware.com.np` —
+and `CloudTenantResolver.ExtractLabel` reads the **first DNS label** as the
+tenant, so **the URL is the org code**. A local install is single-company and
+never needed one. Result: **Username + Password, nothing else, on both hosts.**
+
+The *server* contract is deliberately unchanged: `LoginRequest.Org` still
+exists and Cloud still answers "Organisation code is required." when a host
+names no tenant — so `HostLoginTests` and `LoginOrgCodeTests` keep pinning
+that fallback, and an API client still has a way in. What changed is the
+**form**: it no longer renders a box nobody can fill.
+
+The one case where a Cloud host names no tenant (apex, bare IP, unknown
+label) now shows guidance instead of a dead field — *"Open your own MasterPOS
+address — for example clienta.mpossoftware.com.np"* — because the server can
+only answer with an error for a field that no longer exists.
+
+`app-info`'s `localOrgName` feeds the same "Signing in to …" line a branded
+cloud address gets, so the two screens match in wording as well as shape.
+`OnPremTenantResolver` still returns null: local login stays byte-for-byte
+username-only, and D2's single-company *capability* gap is untouched.
+
+**Verified live before shipping:** on the VPS the branded host
+`vps-trial-traders.163.47.151.148.sslip.io` (cert already issued, valid to
+2027) resolves the tenant and answers a bad password with the vague
+`Invalid username or password.`, while the bare host still answers
+`Organisation code is required.` — i.e. the field was only ever load-bearing
+on a host that names nobody.
 
 **D5 — Local TLS: self-signed by default, private CA opt-in.** *(REVISED
 2026-12-05 after the first build shipped it the other way round.)*
@@ -131,7 +158,7 @@ plumbing.
 | **Licensing** | `ILicenseSource` does not exist — both modes read `license.dat` + machine fingerprint | ✅ already identical |
 | **Print — drain mode** | `PrintQueueMode` already supports OnPrem+CloudRelay via `PrintJobs:Mode` | ✅ config-only |
 | **Print — dispatcher** | keyed on `Deployment:Mode`, could disagree with the drain mode | ❌ **slice 1, fixed** |
-| **Login** | `CloudTenantResolver` (host/org) vs `OnPremTenantResolver` (null) — different screens | ⚠️ slice 3 |
+| **Login** | `CloudTenantResolver` (host/org) vs `OnPremTenantResolver` (null) — different screens | ✅ **slice 3 done** — field deleted, two fields both hosts (D4 rev) |
 | **Multi-company** | local is 1-company by construction (setup rejects a 2nd; `/onboarding` Cloud-gated 403) | ✅ **accepted difference (D2)** |
 | **TLS** | 10-year `masterpos-lan.pfx`: **self-signed by default** (one tap-through per phone), private CA available via `-UsePrivateCa` (D5) | ⚠️ slice 2 (D5, opt-in) |
 | **Deploy / installer** | Inno installer + robocopy vs tar + `app/systemd` | ✅ inherent — *is* "the server differs" |
@@ -163,18 +190,17 @@ until slice 4 has proven an enrollment.
 
 1. **Fix the dispatcher fork** — key `IPrintDispatcher` off `PrintQueueMode`. *(code, no behaviour change at defaults)*
 2. **Cert provisioning** — self-signed default (no per-device action) with the private-CA path behind `-UsePrivateCa`: persistent CA + issued server cert + Trusted Root install in `provision.ps1`, `masterpos-root-ca.cer` exported for hand-out, guide steps for the devices that use it (D5).
-3. **Login unification** — identical screen both modes; local resolves its one company via `app-info` (D4). **✅ shipped** — `app-info/version` gained `localOrg`/`localOrgName`, reported *only* when the database holds exactly one company (never guessed), and the org field is now drawn whenever no branded host claimed the URL. The field's `required` follows `Deployment:Mode` because that is the one thing that genuinely differs: Cloud refuses an empty org server-side, OnPrem ignores the box. Two signals stay separate — `org` = "hide the field" (branded host), `localOrg` = "pre-fill it" (this install). Pinned by `LocalOrgLoginTests` (2, own throwaway DB: one company → advertised; two → null).
+3. **Login unification** — identical screen both modes (D4). **✅ shipped, then REVISED 2026-12-06** — see D4 above. The field was first made to appear on both hosts with `localOrg` pre-filling it; the owner rejected that shape, and the final answer is **the field is gone entirely**: every cloud client has a subdomain (the URL is the org code), a local install is single-company, so both hosts draw **Username + Password**. What remains of the work: `app-info` still returns `localOrg`/`localOrgName` (mode-blind, never guessed), and `localOrgName` now feeds the same "Signing in to …" line a branded cloud address shows — including on installs whose row predates slug derivation, where the slug is null but the name is not. `LoginPage` also gains a guidance line for a Cloud host that names no tenant. Pinned by `LocalOrgLoginTests` (3).
 
-   > **Known caveat (found by probing the deployed local install, 12/6):**
-   > the pre-fill only fires where a code *exists*. An install set up before
-   > 11/21/2026 has `Companies.Slug = NULL` (the wizard only started deriving
-   > codes then), so its org field draws empty while a fresh install and the
-   > single-tenant cloud VPS both pre-fill. The FORM is identical in every
-   > case — same three fields, same submit — and OnPrem reads nothing out of
-   > the box either way, so this is a missing pre-fill, not a broken login.
-   > Healing it means backfilling slugs on every live client for a cosmetic
-   > field: deliberately NOT done here. Revisit only if a client asks what
-   > their org code is.
+   > **The NULL-slug caveat (found by probing the deployed local install,
+   > 12/6):** an install set up before 11/21/2026 has `Companies.Slug = NULL`
+   > (the wizard only started deriving codes then). When the org field existed
+   > that meant nothing to pre-fill. After the field was deleted it costs
+   > nothing: `GetLocalOrgAsync` reports the company's **name** even when the
+   > slug is null, so the "Signing in to …" line still renders — only the
+   > unused `localOrg` code stays null. No slug backfill was performed, and
+   > none is needed for login (local never reads it; a NULL slug on Cloud
+   > would be a pre-slug-era local install, not a cloud tenant).
 4. **Enrollment-gated print flip** — installer enrolls agent → verifies a lease → *then* writes `PrintJobs:Mode = CloudRelay` (D3). Fail ⇒ leave the drainer alone and say so. **✅ shipped** — see "Slice 4" below.
 5. **Parity checklist** — a documented A/B gate run alongside the existing dual CI matrix, so "same" is a test rather than a claim. **✅ shipped** — see "Slice 5" below.
 
@@ -326,7 +352,7 @@ local box, which is the documented slug caveat above, not a fork.*
 ## Step 1 — acceptance
 
 - [x] Dual CI matrix green *(enforced by `check-known-failures.ps1` + `ci.yml`; last run **13 failed / 274 passed / 287 total**, classifier exit 0 — the 13 are the documented WIP baseline)*
-- [x] A local install and a cloud install answer the same login screen *(slice 3 — `LocalOrgLoginTests` + the existing `AppInfoModeTests`/`HostLoginTests`/`LoginOrgCodeTests` legs: 18/18 targeted, 13/273/286 full suite, classifier exit 0)*
+- [x] A local install and a cloud install answer the same login screen *(slice 3, revised 2026-12-06: the org field is **deleted**, so both hosts draw Username + Password — see D4. Server fallback still pinned by `HostLoginTests`/`LoginOrgCodeTests`; the form pinned by `LocalOrgLoginTests`)*
 - [ ] A local install enrolls an agent and prints through it (slice 4) — *the cutover logic itself is proven (`cutover-test.ps1` 36/36, `provision-config-test.ps1` 13/13); the end-to-end leg needs an installer run on a test PC with a printer, which cannot happen on this machine*
 - [ ] `provision.ps1` issues a self-signed cert by default (no per-device install), and with `-UsePrivateCa` issues a CA-signed one whose `.cer` makes a phone load the app with no warning
 - [x] Multi-company still refused on local (the two gates unregressed) — *`SetupAndAuthTests.Setup_rejects_a_second_call_once_a_company_exists` + `OnboardingTests.Onboarding_is_forbidden_on_an_onprem_install`, both green in the run above*

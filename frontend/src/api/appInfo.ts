@@ -1,22 +1,23 @@
 import { apiClient } from './client';
 
-/** Build/version of the running API, shown in the app footer — plus the
- *  deployment mode and the two things that decide the org field on the
- *  login screen (PARITY D4, docs/PARITY-PLAN.md: the SAME three-field form
- *  on both hosts):
+/** Build/version of the running API, shown in the app footer — plus the two
+ *  signals the login screen uses to say WHO this is (PARITY D4,
+ *  docs/PARITY-PLAN.md: Username + Password on both hosts, NO org field):
  *
  *  - `org`/`orgName`: the tenant this HOST names. Set only when the caller
- *    opened a client subdomain (`kathmanducafe.mpossoftware.com`) — then the
- *    form hides the org field entirely, because the URL already says which
- *    business this is. Branded hosts are a Cloud concept.
- *  - `localOrg`/`localOrgName`: the single organisation on a LOCAL install.
- *    Returned whenever the database holds exactly one company (never
- *    guessed otherwise), so a local install pre-fills the org field with its
- *    own code instead of showing a form that differs from Cloud's. OnPrem
- *    login ignores the field server-side — this is what the operator SEES.
+ *    opened a client subdomain (`kathmanducafe.mpossoftware.com`) — there the
+ *    URL IS the org code, so this becomes the "Signing in to …" line and the
+ *    slug is re-sent on login to survive a proxy that rewrites Host.
+ *    Branded hosts are a Cloud concept.
+ *  - `localOrg`/`localOrgName`: this install's own company, returned only
+ *    when the database holds exactly one (never guessed). Feeds the same
+ *    "Signing in to …" line so a local login reads like a branded cloud one.
+ *    `localOrg` (the code) is unused by the form since the field was
+ *    deleted; `localOrgName` still arrives where the slug is NULL — installs
+ *    set up before 11/21/2026 predate slug derivation.
  *
  *  Defaults to OnPrem/no-org so an older API that doesn't send the fields
- *  renders the classic form. */
+ *  still renders. */
 export async function getAppInfo(): Promise<{
   version: string;
   mode: 'OnPrem' | 'Cloud';

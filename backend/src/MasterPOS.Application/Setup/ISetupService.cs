@@ -6,13 +6,14 @@ public interface ISetupService
 
     /// <summary>
     /// The single organisation on this install, for the login screen's
-    /// organisation-code field (PARITY D4: same form on both hosts).
+    /// "Signing in to …" line (PARITY D4: same form on both hosts).
     ///
     /// Deliberately mode-blind — the answer is "does the database hold one
     /// company", not "what does Deployment:Mode say", so the Cloud and OnPrem
     /// code paths are the same statement. Returns null when there is no
     /// company yet (pre-setup) or more than one (never guess a slug — see
-    /// <see cref="LocalOrgInfo"/>).
+    /// <see cref="LocalOrgInfo"/>). A single company whose row predates slug
+    /// derivation still returns, with a null Slug.
     /// </summary>
     Task<LocalOrgInfo?> GetLocalOrgAsync(CancellationToken ct = default);
 

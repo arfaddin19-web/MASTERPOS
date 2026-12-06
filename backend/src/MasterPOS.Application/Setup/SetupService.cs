@@ -47,13 +47,13 @@ public class SetupService : ISetupService
             .Select(c => new { c.Slug, c.Name })
             .SingleAsync(ct);
 
-        // An install whose row predates slug derivation (the wizard has only
-        // derived codes since 11/21/2026) has no code to show. Cloud login
-        // requires one; OnPrem never reads it — so report nothing rather than
-        // invent a code the database does not actually hold.
-        return string.IsNullOrWhiteSpace(only.Slug)
-            ? null
-            : new LocalOrgInfo(only.Slug, only.Name);
+        // The NAME is reported even when the code is missing: an install set
+        // up before 11/21/2026 has Companies.Slug = NULL, and the login line
+        // can still say whose workspace this is. Only the slug is optional —
+        // Cloud login still requires one of its own (CloudTenantResolver),
+        // which is exactly why a NULL slug is a pre-slug-era LOCAL install
+        // and not something this method has to repair.
+        return new LocalOrgInfo(only.Slug, only.Name);
     }
 
     public async Task<SetupCompanyResponse> CompleteSetupAsync(SetupCompanyRequest request, CancellationToken ct = default)

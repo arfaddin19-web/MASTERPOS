@@ -15,23 +15,30 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [org, setOrg] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showServer, setShowServer] = useState(false);
   const [license, setLicense] = useState<LicenseState | null>(null);
-  // Deployment mode is NOT what draws the org field any more (PARITY D4):
-  // the field is shown on both hosts so the two login screens are the same
-  // form. Mode only decides whether it is REQUIRED — Cloud demands an org
-  // code server-side, OnPrem ignores whatever is in the box. Starts as
-  // OnPrem, the shipped default, so a failed app-info call can never block
-  // the form behind a value that was never fetched.
+  // THERE IS NO ORGANISATION-CODE FIELD ANY MORE (owner decision 2026-12-06,
+  // superseding the D4 "show it on both hosts" approach).
+  //
+  // Every cloud client gets their own address -- clienta.mpossoftware.com.np
+  // -- and CloudTenantResolver reads the FIRST DNS label as the tenant, so the
+  // URL already IS the org code. A local install is single-company and never
+  // needed one. Two fields, identical on both hosts, nothing to type but a
+  // username and password.
+  //
+  // Mode still matters for ONE thing: a Cloud host that names no tenant
+  // (apex, bare IP, unknown label) cannot resolve a company at all, so the
+  // form must say so instead of letting someone type into a login that can
+  // only ever answer "Organisation code is required."
   const [mode, setMode] = useState<'OnPrem' | 'Cloud'>('OnPrem');
-  // Branded-host tenant (server resolves the subdomain the browser opened):
-  // when set, the org field is hidden — the client's URL already says which
-  // business this is — and the form says whose workspace it is instead.
-  // This, not the mode, is what hides the field.
+  // Branded-host tenant: the address the browser opened names the business.
   const [hostOrg, setHostOrg] = useState<{ slug: string; name: string } | null>(null);
+  // This install's own company, used only for the "Signing in to …" line so
+  // a local login reads the same as a branded cloud one. The slug is NOT
+  // used: local login is username-only and the field it used to fill is gone.
+  const [localOrgName, setLocalOrgName] = useState<string | null>(null);
   const [host, setHost] = useState(() => {
     const saved = localStorage.getItem('masterpos.server');
     if (saved) return saved;
@@ -62,19 +69,17 @@ export function LoginPage() {
     if (isNativeApp() && !getStoredServer()) setShowServer(true);
   }, []);
 
-  // Mode is cosmetic here: a failed fetch keeps OnPrem rendering (the server
-  // still enforces whichever mode it actually runs — if Cloud demands an org
-  // code the submit will say so via the API error below).
-  // A returned `org` means THIS host names a tenant → branded login, field
-  // hidden. Otherwise, a returned `localOrg` pre-fills the field with this
-  // install's own code (D4: local draws the same form and simply knows what
-  // to put in it) without ever overwriting something the operator typed.
+  // A returned `org` means THIS host names a tenant → branded login, and the
+  // form says whose workspace it is. Otherwise `localOrgName` is this
+  // install's own company, which gives a local login the same "Signing in
+  // to …" line a branded cloud one has. A failed fetch just leaves both
+  // unset; the server still enforces whichever mode it actually runs.
   useEffect(() => {
     getAppInfo()
       .then((info) => {
         setMode(info.mode);
         if (info.org) setHostOrg({ slug: info.org, name: info.orgName || info.org });
-        else if (info.localOrg) setOrg((prev) => prev || info.localOrg!);
+        if (info.localOrgName) setLocalOrgName(info.localOrgName);
       })
       .catch(() => setMode('OnPrem'));
   }, []);
@@ -93,14 +98,12 @@ export function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      // Org is sent whenever the box has a value — the SAME submit in both
-      // modes (D4), no mode fork in the form. Cloud validates it; OnPrem
-      // accepts and ignores it (OnPremTenantResolver returns null), so a
-      // local install that pre-filled its own code behaves byte-for-byte
-      // like a blank one. On a branded host the server resolves the tenant
-      // from the request's own Host header, and we ALSO send the slug so
-      // the login survives any proxy that rewrites Host.
-      const signedIn = await login(username, password, org.trim() || hostOrg?.slug || undefined);
+      // No org value exists to send any more. On a branded host the server
+      // resolves the tenant from the request's own Host header; we ALSO send
+      // the slug so the login survives any proxy that rewrites Host. On a
+      // local install neither is set and the payload is byte-for-byte
+      // { username, password } -- the original contract.
+      const signedIn = await login(username, password, hostOrg?.slug);
       navigate(landingPath((f) => sessionCanView(signedIn, f)), { replace: true });
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -176,10 +179,26 @@ export function LoginPage() {
               <>
                 Signing in to <b>{hostOrg.name}</b>
               </>
+            ) : localOrgName ? (
+              <>
+                Signing in to <b>{localOrgName}</b>
+              </>
             ) : (
               'Enter your credentials to continue.'
             )}
           </div>
+
+          {/* Cloud, and this host names no tenant (apex, bare IP, unknown
+              label): the server can only answer "Organisation code is
+              required" and there is no field to type one into any more, so
+              say where to go instead of letting someone fail on submit.
+              Local is never in this state — single company, username-only. */}
+          {mode === 'Cloud' && !hostOrg && (
+            <div className="error-text">
+              This address can&rsquo;t sign anyone in. Open your own MasterPOS address instead — for
+              example <b>clienta.mpossoftware.com.np</b>.
+            </div>
+          )}
 
           <div className="field">
             <label htmlFor="username">Username</label>
@@ -193,28 +212,6 @@ export function LoginPage() {
               required
             />
           </div>
-          {/* D4: identical on both hosts. Only a branded host hides it —
-              there the URL is the org code. `required` follows the mode
-              because that is where the difference genuinely lives: Cloud
-              refuses a login with no org, OnPrem ignores the box (a local
-              install with no derived slug simply leaves it empty and still
-              signs in). */}
-          {!hostOrg && (
-            <div className="field">
-              <label htmlFor="org">Organisation code</label>
-              <input
-                id="org"
-                className="input"
-                value={org}
-                onChange={(e) => setOrg(e.target.value)}
-                placeholder="e.g. acme-cafe"
-                autoComplete="organization"
-                autoCapitalize="none"
-                spellCheck={false}
-                required={mode === 'Cloud'}
-              />
-            </div>
-          )}
           <div className="field">
             <label htmlFor="password">Password</label>
             <input
