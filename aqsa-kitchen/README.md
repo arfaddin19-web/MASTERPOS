@@ -40,7 +40,7 @@ python -m http.server 8080 --directory aqsa-kitchen
 | API address + site key      | `js/config.js` — `apiBase` (leave `''` when the site is served by MasterPOS at `/site/`) and `siteKey` (must equal the server's `WebOrders:SiteKey`) |
 | Brand colours | `css/style.css` → `:root` — `--brand` lime green (main theme, fills), `--brand-dark` (text), `--accent` yellow-green, `--leaf` soft green background, `--deep`/`--ink` deep green |
 | Logo                        | `assets/logo.svg` (and `assets/favicon.svg`) |
-| Dishes & prices             | **LIVE from MasterPOS** — Masters → item → "Show on website". The markup in `menu.html` is only the offline fallback |
+| Dishes, prices & pictures | **LIVE from the product master** — Masters → item: upload the photo and tick "Show on website". Nothing is edited on the site itself (pictures are served by `/api/web/products/{id}/image`); the markup in `menu.html` is only the offline fallback |
 | Opening hours               | topbar, footer, `index.html` `#hours`, `contact.html` |
 | Address / phone / email     | search for `Pokhara-8, Nepal`, `+977 9818167004`, `order@aqsakitchen@gmail.com` across the four HTML files |
 | Photos                      | drop into `assets/` — see `assets/README.md` |

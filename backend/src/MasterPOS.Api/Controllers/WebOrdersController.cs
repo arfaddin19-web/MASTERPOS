@@ -7,11 +7,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace MasterPOS.Api.Controllers;
 
 /// <summary>
-/// The public website's two endpoints — the only anonymous, write-capable
-/// surface in the app.
+/// The public website's routes — the only anonymous, write-capable surface in
+/// the app.
 ///
-/// <c>GET  /api/web/menu</c>     the published menu (read-only)
-/// <c>POST /api/web/orders</c>   place one order (guest checkout, cash later)
+/// <c>GET  /api/web/menu</c>                the published menu (read-only)
+/// <c>GET  /api/web/products/{id}/image</c>  one published dish's picture
+/// <c>POST /api/web/orders</c>               place one order (guest checkout, cash later)
 ///
 /// Guarding, in layers, because "public" and "can write to the POS" is the
 /// most dangerous combination in the product:
@@ -64,6 +65,32 @@ public class WebOrdersController : ControllerBase
             // server to the website, which then tells its visitors to call.
             return BadRequest(new { message = ex.Message });
         }
+    }
+
+    /// <summary>One published dish's picture, streamed from disk — the photo
+    /// the operator uploaded in the product master, so a dish is edited once
+    /// and both the POS and the website show it.
+    ///
+    /// Not rate limited on purpose: a menu page fires one request per row and
+    /// the "weborders" policy is sized for ORDERS (20/5 min), so sharing it
+    /// would blank the thumbnails after the second visit. Every unauthorised
+    /// case answers 404 instead: item unpublished, no picture, file gone.</summary>
+    [HttpGet("products/{id:guid}/image")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Image(Guid id, CancellationToken ct)
+    {
+        if (!_options.Enabled)
+            return NotFound(new { message = "Online ordering is not enabled on this server." });
+
+        var image = await _ingest.GetPublishedImageAsync(id, ct);
+        if (image is null)
+            return NotFound(new { message = "This item has no picture." });
+
+        // Published photos are public content; an hour of cache stops an
+        // 18-dish menu re-reading the same files on every page view.
+        Response.Headers["Cache-Control"] = "public, max-age=3600";
+        return PhysicalFile(image.FullPath, image.ContentType);
     }
 
     [HttpPost("orders")]

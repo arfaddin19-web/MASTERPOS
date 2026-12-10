@@ -37,6 +37,12 @@
       .replace(/^-+|-+$/g, '') || 'menu';
   }
 
+  /** First letter of a dish — the tile behind a picture that is loading or missing. */
+  function initial(name) {
+    var s = String(name || '').trim();
+    return s ? s.charAt(0).toUpperCase() : '•';
+  }
+
   function money(amount) {
     var n = Number(amount) || 0;
     return (cfg.currency || 'Rs') + ' ' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -147,7 +153,17 @@
 
     els.menuList.innerHTML = categories.map(function (cat) {
       var rows = grouped[cat].map(function (item) {
-        return '<div class="menu-row">' +
+        // The picture comes from the PRODUCT MASTER (Product.ImagePath) — the
+        // same file the POS shows — served by /api/web/products/{id}/image.
+        // The letter behind it is what shows while it loads or if it 404s.
+        var thumb = item.imagePath
+          ? '<div class="menu-row__thumb" data-initial="' + esc(initial(item.name)) + '">' +
+              '<img src="' + esc(api('/api/web/products/' + item.id + '/image')) + '" ' +
+                   'alt="" loading="lazy" onerror="this.remove()">' +
+            '</div>'
+          : '';
+        return '<div class="menu-row' + (thumb ? ' menu-row--pic' : '') + '">' +
+          thumb +
           '<div class="menu-row__body">' +
             '<h3>' + esc(item.name) + '</h3>' +
             (item.description ? '<p>' + esc(item.description) + '</p>' : '') +

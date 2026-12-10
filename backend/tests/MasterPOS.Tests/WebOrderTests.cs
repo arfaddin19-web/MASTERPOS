@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using MasterPOS.Application.Web;
 using MasterPOS.Domain.Common;
@@ -350,5 +351,74 @@ public class WebOrderTests
         Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.True(response.StatusCode is HttpStatusCode.OK or HttpStatusCode.BadRequest,
             $"expected 200 or 400, got {(int)response.StatusCode}");
+    }
+
+    // ------------------------------------------------------------------
+    // Dish pictures (synced from the product master)
+    // ------------------------------------------------------------------
+
+    /// <summary>The photo a dish shows on the site is the one the operator
+    /// uploaded in the product master — same file, one source of truth. The
+    /// POS route for it is [Authorize], so the website needs its own public
+    /// route: this pins that it streams real bytes with a sane content type
+    /// and a cache header.</summary>
+    [Fact]
+    public async Task A_published_dish_picture_is_served_to_the_website()
+    {
+        var item = await CreateOnlineProductAsync(salePrice: 450m);
+        await UploadPictureAsync(item, "dish.jpg", "image/jpeg");
+
+        using var host = EnabledHost();
+        var client = host.CreateClient();
+
+        var response = await client.GetAsync($"/api/web/products/{item}/image");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("public", response.Headers.CacheControl?.ToString() ?? string.Empty);
+        Assert.True((await response.Content.ReadAsByteArrayAsync()).Length > 0);
+    }
+
+    /// <summary>A photo of an item the shop has NOT published must be
+    /// unreachable: the id alone may not become a picture oracle.</summary>
+    [Fact]
+    public async Task An_unpublished_dish_picture_is_not_served()
+    {
+        var unit = await MastersTestHelpers.CreateUnitAsync(_fixture.AdminClient);
+        var draft = await MastersTestHelpers.CreateProductAsync(_fixture.AdminClient, unit.Id, "Hidden Dish");
+        await UploadPictureAsync(draft.Id, "secret.jpg", "image/jpeg");
+
+        using var host = EnabledHost();
+        var client = host.CreateClient();
+
+        var response = await client.GetAsync($"/api/web/products/{draft.Id}/image");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_published_dish_without_a_picture_404s()
+    {
+        var item = await CreateOnlineProductAsync(salePrice: 150m);
+
+        using var host = EnabledHost();
+        var client = host.CreateClient();
+
+        var response = await client.GetAsync($"/api/web/products/{item}/image");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>Uploads through the real POS endpoint (multipart), so the test
+    /// covers upload → store → public serve, not a hand-placed file.</summary>
+    private async Task UploadPictureAsync(Guid productId, string fileName, string contentType)
+    {
+        var content = new ByteArrayContent(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        var form = new MultipartFormDataContent();
+        form.Add(content, "file", fileName);
+
+        var response = await _fixture.AdminClient.PutAsync($"/api/masters/products/{productId}/image", form);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

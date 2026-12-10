@@ -474,7 +474,13 @@ if (servesFrontend)
             var path = ctx.Request.Path.Value ?? string.Empty;
             var isHtml = (ctx.Response.ContentType ?? string.Empty)
                 .StartsWith("text/html", StringComparison.OrdinalIgnoreCase);
-            if (isHtml || path.Equals("/sw.js", StringComparison.OrdinalIgnoreCase))
+            // The Aqsa Kitchen site at /site/ ships UNSHED files (js/order.js,
+            // css/style.css) that change with every deploy, so they must
+            // revalidate too: heuristic freshness served a stale order.js on
+            // 12/10/2026 and the live menu silently rendered with no pictures
+            // while the API was already returning imagePath for16 dishes.
+            var isSite = path.StartsWith("/site/", StringComparison.OrdinalIgnoreCase);
+            if (isHtml || isSite || path.Equals("/sw.js", StringComparison.OrdinalIgnoreCase))
             {
                 ctx.Response.Headers["Cache-Control"] = "no-cache, must-revalidate";
             }

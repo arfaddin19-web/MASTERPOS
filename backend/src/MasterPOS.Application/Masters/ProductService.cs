@@ -177,9 +177,12 @@ public class ProductService : IProductService
 
     /// <summary>On-disk picture directory lives OUTSIDE the SPA's wwwroot — a deploy
     /// robocopies <c>frontend\dist</c> over wwwroot wholesale, and images are served
-    /// through an authenticated API endpoint, so pictures must never sit in web-root.
-    /// Mirrors the LicenseService precedent of app-base-directory file storage.</summary>
-    private static string ImageStorageRoot => Path.Combine(AppContext.BaseDirectory, "Data", "product-images");
+    /// through API endpoints (the authenticated POS one, and the public website one in
+    /// <c>WebOrderIngestService</c>), so pictures must never sit in web-root.
+    /// Mirrors the LicenseService precedent of app-base-directory file storage.
+    /// Public so the /api/web image route builds the SAME path — one definition of
+    /// where pictures live, never two.</summary>
+    public static string ImageStorageRoot => Path.Combine(AppContext.BaseDirectory, "Data", "product-images");
 
     public async Task<ProductDto> SetImageAsync(Guid id, string fileName, string contentType, Stream content, CancellationToken ct = default)
     {

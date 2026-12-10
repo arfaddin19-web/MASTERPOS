@@ -219,10 +219,25 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
   boot with `Unable to resolve service for type MasterPOS.Api.Web.WebOrderOptions`.
 - `ApiTestFixture.CreateModeHost` gained `params (string Key, string Value)[] settings`
   (apply boot-time config sections such as `WebOrders:Enabled` before the host starts).
-- **Tests: `WebOrderTests` (8)** — disabled=404, wrong key=401, menu only published items,
+- **Tests: `WebOrderTests` (13)** — disabled=404, wrong key=401, menu only published items,
   happy path = open Takeaway bill + tracking code + `website` cashier, repeat customer
-  matched by phone, unpublished/missing-address/empty-basket rejected with nothing written.
-  Full suite 12/09: **13 failed / 283 passed / 296**, classifier exit 0.
+  matched by phone, unpublished/missing-address/empty-basket rejected with nothing written,
+  branded-host tenant resolution, never-500 on an unresolvable host, and the three picture
+  routes. Full suite 12/10: **13 failed / 285 passed / 298**, classifier exit 0.
+- **Dish pictures are synced from the product master** (no photo upload on the site — one
+  photo per product, edited in Masters, shown in the POS AND on the site): the menu DTO
+  carries `ImagePath`, and a new **public** `GET /api/web/products/{id}/image` streams the
+  file. The POS route for the same file is `[Authorize]`, so the site could never use it.
+  The image route applies the menu's publication filter (an unpublished item's photo is 404)
+  and is deliberately NOT under the `weborders` rate limit (a menu page fires one request per
+  row; that policy is sized for orders). `ProductService.ImageStorageRoot` is now public so
+  there is one definition of where pictures live.
+- **Caching trap (12/10/2026):** `/site/*` files are un-hashed. Program.cs now sends
+  `Cache-Control: no-cache, must-revalidate` for every `/site/` path (it already did for HTML
+  and `sw.js`), and `sw.js` returns early for `/site/` — without BOTH, heuristic freshness /
+  the SPA's stale-while-revalidate served the previous `js/order.js` and the live menu
+  rendered with **zero pictures** while the API already returned `imagePath`. Symptom:
+  menu JSON has `imagePath` but the page has no `.menu-row__thumb`.
 - PS 5.1 traps hit on the way: `Set-Content -Encoding UTF8` writes a **BOM** (write
   `config.js` as ASCII), and a JSON insert must keep its **leading comma** — a missing one
   silently produces an invalid live `appsettings.json` (backup + `ConvertFrom-Json` verify

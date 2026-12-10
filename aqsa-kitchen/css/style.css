@@ -383,6 +383,36 @@ code {
   border-bottom: 1px dashed var(--line);
 }
 .menu-row:last-child { border-bottom: none; }
+.menu-row__body { flex: 1; min-width: 0; }
+
+/* Dish picture, straight from the product master (Product.ImagePath) and
+   served by /api/web/products/{id}/image. The letter sits BEHIND the photo,
+   so a slow or missing file degrades to a tidy initial tile, not a hole. */
+.menu-row--pic { align-items: center; }
+.menu-row__thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+}
+.menu-row__thumb::after {
+  content: attr(data-initial);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  color: var(--brand-dark);
+}
+.menu-row__thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .menu-row h3 {
   font-family: var(--font-body);
   text-transform: lowercase;

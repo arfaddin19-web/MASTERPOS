@@ -29,6 +29,14 @@ self.addEventListener('fetch', (event) => {
   // API traffic and streaming/SSE stays on the network, never cached.
   if (url.pathname.startsWith('/api/')) return;
 
+  // The Aqsa Kitchen site (/site/) is a separate, UNSHED site whose files
+  // change with every deploy — serving it from this app-shell cache would
+  // hand visitors the previous js/order.js after each release (seen on
+  // 12/10/2026: the menu rendered with no pictures while the API already
+  // returned imagePath). Let the browser's own cache handle it; the server
+  // sends no-cache for /site/, so it always revalidates.
+  if (url.pathname.startsWith('/site/')) return;
+
   const isAsset =
     /\.(js|css|png|svg|ico|webmanifest|woff2?|ttf)$/.test(url.pathname) ||
     /\/(assets|fonts)\//.test(url.pathname);

@@ -16,6 +16,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MasterPOS.Api.Web;
 
+/// <summary>Where a published item's picture sits on disk and how to label it
+/// for the browser — the website menu's thumbnail source.</summary>
+public sealed record PublishedImage(string FullPath, string ContentType);
+
 /// <summary>
 /// The bridge between the public website and the POS: turns
 /// <c>POST /api/web/orders</c> into an ordinary open MasterPOS bill, exactly as
@@ -85,7 +89,7 @@ public sealed class WebOrderIngestService
         _http = http;
     }
 
-    /// <summary>The published menu: online-visible, active, POS-sellable items
+    /// <summary>Published menu: online-visible, active, POS-sellable items
     /// for one company. Anonymous callers get exactly this — never raw
     /// <c>Products</c>.</summary>
     public async Task<IReadOnlyList<WebMenuItemDto>> GetMenuAsync(CancellationToken ct = default)
@@ -115,6 +119,52 @@ public sealed class WebOrderIngestService
         ).ToListAsync(ct);
 
         return items;
+    }
+
+    /// <summary>On-disk picture of a PUBLISHED item, for the website's menu
+    /// thumbnails — the same file the POS uploads, so a dish's photo is edited
+    /// once, in the product master, and both places show it.
+    ///
+    /// Returns null (→ 404) when the item is not published, has no picture, or
+    /// the file is gone: an anonymous caller must not be able to fetch a photo
+    /// of an item the shop has NOT put online, so this repeats the menu's
+    /// publication filter rather than trusting the id.</summary>
+    public async Task<PublishedImage?> GetPublishedImageAsync(Guid productId, CancellationToken ct)
+    {
+        var companyId = await ResolveCompanyIdAsync(ct);
+
+        var storedName = await (
+            from p in _db.Products.AsNoTracking()
+            where p.Id == productId
+                  && p.CompanyId == companyId
+                  && !p.IsDeleted
+                  && p.IsActive
+                  && p.IsOnlineVisible
+                  && p.TrackInPos
+                  && p.ProductType != ProductType.Consumable
+                  && p.ProductType != ProductType.Raw
+                  && p.ImagePath != null
+            select p.ImagePath
+        ).FirstOrDefaultAsync(ct);
+
+        if (string.IsNullOrEmpty(storedName)) return null;
+
+        // ImagePath is data, never a path we may trust to stay inside the
+        // storage root — strip any directory part before combining.
+        var path = System.IO.Path.Combine(
+            ProductService.ImageStorageRoot, System.IO.Path.GetFileName(storedName));
+
+        if (!System.IO.File.Exists(path)) return null;
+
+        var contentType = System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            _ => "image/jpeg",
+        };
+
+        return new PublishedImage(path, contentType);
     }
 
     /// <summary>Place one order. Throws <see cref="AppException"/> for every
