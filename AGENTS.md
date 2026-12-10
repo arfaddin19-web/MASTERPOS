@@ -191,6 +191,43 @@ Clients get the identical cleanup as **`installer\tools\cleanup-open-orders.ps1`
 the install's `appsettings.Local.json` (`-ConfigPath` to override), writes matching `AuditTrail`
 rows itself. Pinned by `StaleOrderCleanupTests` (9 tests, incl. hosted-service registration).
 
+**Website ordering (Aqsa Kitchen) — added 12/09/2026:** the static marketing site
+`aqsa-kitchen\` (green/halal theme) places orders straight into MasterPOS, cash paid on
+pickup/delivery. Full map, config, security model and punch list: **`docs/WEB-ORDERING.md`**
+— read it before touching `/api/web`. In one paragraph: `GET /api/web/menu` returns only
+`Product.IsOnlineVisible` items; `POST /api/web/orders` (site-key gated, `weborders` rate
+limit) resolves tenant → branch → a `website` service user, IMPERSONATES that principal on
+the request so the ordinary `IOrderService`/`IPartyService` run unchanged, and writes
+Party → Order → lines → `Web.Orders` (tracking code) inside ONE transaction. Website is
+served **same-origin at `/site/`** (deploy-local step 6/8, deploy-cloud stages it before
+packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
+- **Migration `20261204171702_AddWebOrdering`** (purely additive: `Products.IsOnlineVisible`
+  + `Products.OnlineDescription` + 3 `Web` tables) — **applied to the live `MasterPOS`**
+  on 12/09/2026; cloud applied at the same time. `UpsertProductRequest`/`ProductDto` gained
+  the two fields as TRAILING optional params (existing positional call sites still compile).
+- **Live config**: `C:\apibuild17\appsettings.json` now carries a `WebOrders` section
+  (Enabled=true, 48-char SiteKey matching `aqsa-kitchen/js/config.js`, MaxOrdersPerWindow 20),
+  inserted byte-level before the final `}` — backup `appsettings.json.bak-weborders`, and
+  every pre-existing section verified unchanged after the edit. Cloud uses `WebOrders__*`
+  env vars in `/etc/masterpos/api.env`.
+- **Publishing is an operator action**: Masters → item → "Show on website". Nothing else
+  reaches the public menu (0 of21 live products published as of 12/09, so the site shows
+  its "call us" notice until they are ticked).
+- **TRAP (cost an hour):** the `WebOrderOptions` singleton registration must sit OUTSIDE
+  the `AddRateLimiter(options => …)` lambda. Inside it, the lambda only runs when the
+  limiter resolves its options — so `AddSingleton` never happens and EVERY host dies at
+  boot with `Unable to resolve service for type MasterPOS.Api.Web.WebOrderOptions`.
+- `ApiTestFixture.CreateModeHost` gained `params (string Key, string Value)[] settings`
+  (apply boot-time config sections such as `WebOrders:Enabled` before the host starts).
+- **Tests: `WebOrderTests` (8)** — disabled=404, wrong key=401, menu only published items,
+  happy path = open Takeaway bill + tracking code + `website` cashier, repeat customer
+  matched by phone, unpublished/missing-address/empty-basket rejected with nothing written.
+  Full suite 12/09: **13 failed / 283 passed / 296**, classifier exit 0.
+- PS 5.1 traps hit on the way: `Set-Content -Encoding UTF8` writes a **BOM** (write
+  `config.js` as ASCII), and a JSON insert must keep its **leading comma** — a missing one
+  silently produces an invalid live `appsettings.json` (backup + `ConvertFrom-Json` verify
+  after any manual config edit).
+
 ## Build & test
 - Backend: `dotnet build backend/src/MasterPOS.Api/MasterPOS.Api.csproj -c Production`
   (0 warnings/errors required).

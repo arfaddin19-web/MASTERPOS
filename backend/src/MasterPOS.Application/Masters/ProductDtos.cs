@@ -28,7 +28,11 @@ public record ProductDto(
     IReadOnlyList<ProductUnitConversionDto> UnitConversions,
     bool HasTransactions,
     string? ImagePath = null,
-    int? SortOrder = null);
+    int? SortOrder = null,
+    /// <summary>Published to the shop's website menu (read by GET /api/web/menu).</summary>
+    bool IsOnlineVisible = false,
+    /// <summary>Site-only description; null = the site falls back to nothing.</summary>
+    string? OnlineDescription = null);
 
 /// <param name="ProductType">Enum member name: "Inventory", "Service", "Consumable" or "Raw".</param>
 /// <param name="ItemCode">Unique-per-company product code; auto-generated as
@@ -55,7 +59,12 @@ public record UpsertProductRequest(
     bool TrackInPos,
     bool IsActive,
     bool IsRecipe,
-    IReadOnlyList<UpsertProductUnitConversion> UnitConversions);
+    IReadOnlyList<UpsertProductUnitConversion> UnitConversions,
+    /// <summary>Publish to the website menu. Off by default: an item only
+    /// reaches the public site when somebody ticks it, and
+    /// GET /api/web/menu refuses anything not marked here.</summary>
+    bool IsOnlineVisible = false,
+    string? OnlineDescription = null);
 
 public record UpsertProductUnitConversion(Guid UnitId, decimal Factor);
 

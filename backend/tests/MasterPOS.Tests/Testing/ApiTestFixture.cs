@@ -301,14 +301,29 @@ public class ApiTestFixture : IAsyncLifetime
     /// outranks that environment variable (pinned by AppInfoModeTests), so the
     /// requested mode is what the host actually runs. Every other setting
     /// mirrors the private Cloud-host helpers in the test files: test DB only
-    /// (never the live one), license enforcement off, EventLog off.</summary>
-    public WebApplicationFactory<Program> CreateModeHost(string mode, string? connectionString = null) =>
-        new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder => builder
-                .UseSetting("Deployment:Mode", mode)
+    /// (never the live one), license enforcement off, EventLog off.
+    ///
+    /// <paramref name="settings"/> are EXTRA key/value pairs applied last, so a
+    /// test can boot a host with a config section the production app only
+    /// reads at boot (e.g. <c>WebOrders:Enabled</c> — WebOrderOptions is a
+    /// singleton resolved from configuration when the host starts, so the
+    /// values must be in place BEFORE the first request).</summary>
+    public WebApplicationFactory<Program> CreateModeHost(
+        string mode,
+        string? connectionString = null,
+        params (string Key, string Value)[] settings)
+    {
+        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Deployment:Mode", mode)
                 .UseSetting("ConnectionStrings:Default", connectionString ?? ConnectionString)
                 .UseSetting("License:PublicKey", string.Empty)
-                .UseSetting("Logging:EventLog:LogLevel:Default", "None"));
+                .UseSetting("Logging:EventLog:LogLevel:Default", "None");
+
+            foreach (var (key, value) in settings)
+                builder.UseSetting(key, value);
+        });
+    }
 
     /// <summary>Mirror of <c>SetupService.DeriveSlug</c>'s production rule so
     /// an existing OnPrem-era database gets the same slug a fresh setup would

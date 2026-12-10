@@ -88,6 +88,8 @@ interface FormState {
   trackInPos: boolean;
   isActive: boolean;
   isRecipe: boolean;
+  isOnlineVisible: boolean;
+  onlineDescription: string;
   useConversions: boolean;
   conversions: ConversionRow[];
   imagePath: string | null;
@@ -114,6 +116,8 @@ function blankForm(defWarehouseId = ''): FormState {
     trackInPos: true,
     isActive: true,
     isRecipe: false,
+    isOnlineVisible: false,
+    onlineDescription: '',
     useConversions: true,
     conversions: [],
     imagePath: null,
@@ -141,6 +145,8 @@ function toForm(p: ProductDto): FormState {
     trackInPos: p.trackInPos,
     isActive: p.isActive,
     isRecipe: p.isRecipe,
+    isOnlineVisible: p.isOnlineVisible ?? false,
+    onlineDescription: p.onlineDescription ?? '',
     useConversions: (p.unitConversions?.length ?? 0) > 0,
     conversions: (p.unitConversions ?? []).map((c) => ({ unitId: c.unitId, factor: String(c.factor), key: c.unitId })),
     imagePath: p.imagePath,
@@ -347,6 +353,8 @@ export function ProductsTab() {
         trackInPos: form.trackInPos,
         isActive: form.isActive,
         isRecipe: form.productType === 'Service' ? form.isRecipe : false,
+        isOnlineVisible: form.isOnlineVisible,
+        onlineDescription: form.onlineDescription.trim() || null,
         unitConversions:
           isStockType(form.productType) && form.useConversions
             ? form.conversions
@@ -659,6 +667,10 @@ export function ProductsTab() {
               <div><span className="view-label">Default Warehouse</span><div>{selected.defaultWarehouseName ?? '—'}</div></div>
               <div><span className="view-label">Enable in POS</span><div>{selected.trackInPos ? 'Yes' : 'No'}</div></div>
               <div><span className="view-label">Active</span><div>{selected.isActive ? 'Yes' : 'No'}</div></div>
+              <div><span className="view-label">Show on website</span><div>{selected.isOnlineVisible ? 'Shown' : 'Hidden'}</div></div>
+              {selected.onlineDescription && (
+                <div><span className="view-label">Website description</span><div>{selected.onlineDescription}</div></div>
+              )}
             </div>
 
             {selected.unitConversions.length > 0 && (
@@ -1056,6 +1068,30 @@ export function ProductsTab() {
                   <span>{form.isActive ? 'Active' : 'Inactive'}</span>
                   <Switch on={form.isActive} onToggle={() => setForm((f) => ({ ...f, isActive: !f.isActive }))} />
                 </div>
+              </div>
+            </div>
+
+            {/* Website publication: only Active + POS-tracked items ever reach
+                GET /api/web/menu, so this tick is the single switch between
+                "on the counter" and "on the site". */}
+            <div className="frow">
+              <div className="field">
+                <label>Show on website</label>
+                <div className="toggle-field">
+                  <span>{form.isOnlineVisible ? 'Shown' : 'Hidden'}</span>
+                  <Switch on={form.isOnlineVisible} onToggle={() => setForm((f) => ({ ...f, isOnlineVisible: !f.isOnlineVisible }))} />
+                </div>
+              </div>
+              <div className="field">
+                <label>Website description</label>
+                <input
+                  className="input"
+                  type="text"
+                  maxLength={300}
+                  placeholder="What the customer reads on the site"
+                  value={form.onlineDescription}
+                  onChange={(e) => setForm((f) => ({ ...f, onlineDescription: e.target.value }))}
+                />
               </div>
             </div>
 

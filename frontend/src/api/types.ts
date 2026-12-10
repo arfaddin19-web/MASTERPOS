@@ -289,6 +289,11 @@ export interface ProductDto {
   /** POS card position (see the Reorder flow on the counter screen). Null =
    *  never ordered — those items sort after every numbered one, then by name. */
   sortOrder: number | null;
+  /** Published to the shop's website menu (GET /api/web/menu) — the "show on
+   *  website" tick in the item form. */
+  isOnlineVisible: boolean;
+  /** Website-only description shown under the dish name; null = none. */
+  onlineDescription: string | null;
 }
 
 export interface DiningTableDto {

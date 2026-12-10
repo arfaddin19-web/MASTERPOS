@@ -12,9 +12,11 @@
      ALL appsettings*.json (the live file holds this site's real values —
      cert password etc. — and must never be overwritten; repo copies are
      templates),
-  5. seeds appsettings.json ONLY when missing,
-  6. copies the FRESH frontend into wwwroot LAST (so the SPA can never be
-     older than the API it talks to),
+  5. copies the FRESH frontend into wwwroot LAST (so the SPA can never be
+     older than the API it talks to), after seeding appsettings.json ONLY
+     when missing,
+  6. copies the Aqsa Kitchen marketing site into wwwroot\site (served by
+     THIS API so its ordering calls are same-origin -- no CORS),
   7. PRUNES wwwroot\assets files not present in the fresh dist (stale
      hashed chunks accumulate otherwise),
   8. starts the API with ONLY ASPNETCORE_ENVIRONMENT=Production (never
@@ -38,22 +40,22 @@ function RobocopyOk([string]$what) {
     if ($LASTEXITCODE -ge 8) { Fail "robocopy failed for $what (exit $LASTEXITCODE)" }
 }
 
-Write-Host '==> 1/7 Building the frontend...' -ForegroundColor Cyan
+Write-Host '==> 1/8 Building the frontend...' -ForegroundColor Cyan
 Push-Location (Join-Path $repo 'frontend')
 & npx vite build
 if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'vite build failed.' }
 Pop-Location
 
-Write-Host '==> 2/7 Stopping the live API...' -ForegroundColor Cyan
+Write-Host '==> 2/8 Stopping the live API...' -ForegroundColor Cyan
 Stop-Process -Name 'MasterPOS.Api' -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
-Write-Host '==> 3/7 Publishing Production/win-x64...' -ForegroundColor Cyan
+Write-Host '==> 3/8 Publishing Production/win-x64...' -ForegroundColor Cyan
 if (Test-Path $publishTemp) { Remove-Item $publishTemp -Recurse -Force }
 & dotnet publish $apiProj -c Production -r win-x64 --self-contained true -o $publishTemp --nologo -v q
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed.' }
 
-Write-Host '==> 4/7 Copying to C:\apibuild17 (live config protected)...' -ForegroundColor Cyan
+Write-Host '==> 4/8 Copying to C:\apibuild17 (live config protected)...' -ForegroundColor Cyan
 # /E (never mirror -- mirroring with exclusions would DELETE the excluded
 # wwwroot). Exclusions are AGENTS.md's list verbatim.
 & robocopy $publishTemp $live /E `
@@ -67,18 +69,24 @@ if (-not (Test-Path (Join-Path $live 'appsettings.json'))) {
     Write-Host '   seeded missing appsettings.json from the template' -ForegroundColor Yellow
 }
 
-Write-Host '==> 5/7 Fresh frontend into wwwroot (LAST)...' -ForegroundColor Cyan
+Write-Host '==> 5/8 Fresh frontend into wwwroot (LAST)...' -ForegroundColor Cyan
 & robocopy $dist (Join-Path $live 'wwwroot') /E /R:2 /W:2 /NFL /NDL /NP | Out-Null
 RobocopyOk 'frontend'
 
-Write-Host '==> 6/7 Pruning stale hashed assets...' -ForegroundColor Cyan
+Write-Host '==> 6/8 Copying the Aqsa Kitchen website into wwwroot\site...' -ForegroundColor Cyan
+# Served by THIS api, so the site's ordering calls are same-origin: its
+# js/config.js apiBase stays '' and no CORS entry is ever needed.
+& robocopy (Join-Path $repo 'aqsa-kitchen') (Join-Path $live 'wwwroot\site') /E /R:2 /W:2 /NFL /NDL /NP | Out-Null
+RobocopyOk 'website'
+
+Write-Host '==> 7/8 Pruning stale hashed assets...' -ForegroundColor Cyan
 $keep = @(Get-ChildItem (Join-Path $dist 'assets') -File -ErrorAction SilentlyContinue | ForEach-Object Name)
 $stale = @(Get-ChildItem (Join-Path $live 'wwwroot\assets') -File -ErrorAction SilentlyContinue |
     Where-Object { $keep -notcontains $_.Name })
 foreach ($f in $stale) { Remove-Item $f.FullName -Force }
 Write-Host "   removed $($stale.Count) stale asset(s)"
 
-Write-Host '==> 7/7 Starting the API + health check...' -ForegroundColor Cyan
+Write-Host '==> 8/8 Starting the API + health check...' -ForegroundColor Cyan
 $prevEnv = $env:ASPNETCORE_ENVIRONMENT
 $env:ASPNETCORE_ENVIRONMENT = 'Production'   # ONLY this -- Server:Url binds the ports
 Start-Process -FilePath (Join-Path $live 'MasterPOS.Api.exe') -WorkingDirectory $live

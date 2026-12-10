@@ -41,6 +41,10 @@ export interface UpsertProductRequest {
   isActive: boolean;
   isRecipe?: boolean;
   unitConversions?: UpsertProductUnitConversion[];
+  /** Publish to the website menu (default false — an item reaches the public
+   *  site only when somebody ticks it). */
+  isOnlineVisible?: boolean;
+  onlineDescription?: string | null;
 }
 
 export async function createProduct(request: UpsertProductRequest) {

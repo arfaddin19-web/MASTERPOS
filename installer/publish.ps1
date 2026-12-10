@@ -16,6 +16,9 @@
        tabs; vite alone is the blessed path) and copies the result into
        MasterPOS.Api's wwwroot, so the published API serves the UI itself
        on the same port -- one process, one port, nothing else to run.
+       The Aqsa Kitchen marketing site (aqsa-kitchen) is copied in as
+       wwwroot\site for the same reason: served by this API, its ordering
+       calls are same-origin and need no CORS.
     2. Publishes MasterPOS.Api, MasterPOS.Migrator and the Phase 3 print
        agent (MasterPOS.PrintAgent, tray app) as self-contained win-x64
        executables under installer\stage\.
@@ -56,6 +59,14 @@ Write-Host "==> 2/6 Copying the frontend build into wwwroot..." -ForegroundColor
 if (Test-Path $wwwroot) { Remove-Item $wwwroot -Recurse -Force }
 New-Item -ItemType Directory -Path $wwwroot | Out-Null
 Copy-Item (Join-Path $frontend "dist\*") $wwwroot -Recurse
+
+# Aqsa Kitchen site -> wwwroot\site (served same-origin by this API, so its
+# js/config.js apiBase stays '' and no CORS entry is ever needed).
+$siteSource = Join-Path $repoRoot "aqsa-kitchen"
+if (Test-Path $siteSource) {
+    Copy-Item $siteSource (Join-Path $wwwroot "site") -Recurse -Force
+    Write-Host "   website -> wwwroot\site" -ForegroundColor DarkGray
+}
 
 Write-Host "==> 3/6 Publishing MasterPOS.Api (self-contained win-x64)..." -ForegroundColor Cyan
 $apiOut = Join-Path $stage "api"

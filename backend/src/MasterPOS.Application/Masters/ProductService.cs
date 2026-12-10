@@ -488,6 +488,11 @@ public class ProductService : IProductService
         product.TrackInPos = request.TrackInPos;
         product.IsActive = request.IsActive;
         product.IsRecipe = request.IsRecipe && productType == ProductType.Service;
+        // Website publication is a POS-side decision (tick "show on website"
+        // in the item form) and can be flipped for an item with history — it
+        // changes no bill and no stock number.
+        product.IsOnlineVisible = request.IsOnlineVisible;
+        product.OnlineDescription = request.OnlineDescription?.Trim() ?? null;
     }
 
     /// <summary>Replaces a product's per-product bulk-unit conversions. Only
@@ -553,7 +558,9 @@ public class ProductService : IProductService
             .ToList(),
         hasTransactions,
         p.ImagePath,
-        p.SortOrder);
+        p.SortOrder,
+        p.IsOnlineVisible,
+        p.OnlineDescription);
 
     /// <summary>Product ids that appear in any real transaction — a sale, a
     /// purchase, or a stock movement of any kind. See <see cref="HasTransactionsAsync"/>.

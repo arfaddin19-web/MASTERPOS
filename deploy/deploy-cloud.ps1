@@ -74,6 +74,17 @@ if (-not (Test-Path (Join-Path $stageDir 'appsettings.Cloud.json'))) {
 }
 
 Write-Host '==> 3/5 Packing + uploading...' -ForegroundColor Cyan
+# The Aqsa Kitchen marketing site ships INSIDE the app (wwwroot/site) so the
+# cloud instance serves it same-origin: its js/config.js apiBase stays ''
+# and no CORS entry is needed. Copy it into the staged publish right before
+# packing, which covers both branches of step 1 (frontend rebuilt or skipped).
+$siteSrc = Join-Path $repoRoot 'aqsa-kitchen'
+if (Test-Path $siteSrc) {
+    $siteDst = Join-Path $stageDir 'wwwroot\site'
+    New-Item -ItemType Directory -Force -Path $siteDst | Out-Null
+    Copy-Item (Join-Path $siteSrc '*') $siteDst -Recurse -Force
+    Write-Host '   staged website -> wwwroot/site' -ForegroundColor DarkGray
+}
 if (Test-Path $tgz) { Remove-Item $tgz -Force }
 & tar.exe -czf $tgz -C $stageDir .
 if ($LASTEXITCODE -ne 0) { throw 'tar failed.' }

@@ -114,6 +114,11 @@ else
 // Per-device identity (X-Device-Id header) — the key the POS terminal lock
 // binds sessions/bills to. Null header = legacy client, enforcement no-ops.
 builder.Services.AddScoped<IDeviceContext, HttpDeviceContext>();
+// Public website ordering (aqsa-kitchen): the two /api/web endpoints. Scoped
+// like every other service — it resolves the tenant and mints the website
+// service principal PER REQUEST, so nothing about the caller can leak between
+// concurrent orders.
+builder.Services.AddScoped<WebOrderIngestService>();
 
 // Direct-to-printer slip delivery: the POS posts plain text slips to a
 // persisted SQL Server queue (PrintJobs) and a background service drains it,
@@ -194,6 +199,14 @@ builder.Services.AddHostedService<StaleOpenOrderCleanupService>();
 // endpoints (login, agent enrollment) per CLIENT IP — see the policy for
 // why the client identity comes from the LAST X-Forwarded-For entry and
 // why header-less callers are unlimited.
+// WEBSITE ORDERING options, loaded ONCE at boot (WebOrderOptions is a
+// singleton: the values decide whether an install accepts website orders at
+// all, so reading them per-request would make one config change behave
+// differently across a single burst of traffic). The rate-limiter policy below
+// and the /api/web controller both read this one instance.
+var webOrderOptions = WebOrderOptions.Load(builder.Configuration);
+builder.Services.AddSingleton(webOrderOptions);
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -224,6 +237,38 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 30,
                 Window = TimeSpan.FromSeconds(15),
+                QueueLimit = 0,
+            });
+    });
+
+    // WEBSITE ORDERING (POST /api/web/orders): one order per basket, so the
+    // window is measured in MINUTES, not seconds, and the partition is the
+    // real client — the same X-Forwarded-For rule as "auth" (see that policy
+    // for why the LAST entry is the trustworthy one). Unlike "auth" this one
+    // DOES apply to header-less callers (the LAN case): an ordering endpoint
+    // must be rate limited on a direct connection too, because that is exactly
+    // how this app is reached inside a shop. The permit count is config so a
+    // busy lunch rush — or the test suite, which posts from one address — can
+    // be tuned without a rebuild.
+    options.AddPolicy("weborders", context =>
+    {
+        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
+        string client;
+        if (string.IsNullOrWhiteSpace(forwarded))
+        {
+            client = context.Connection.RemoteIpAddress?.ToString() ?? "local";
+        }
+        else
+        {
+            var entries = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            client = entries[^1];
+        }
+
+        return RateLimitPartition.GetFixedWindowLimiter(client, _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = webOrderOptions.MaxOrdersPerWindow,
+                Window = TimeSpan.FromMinutes(5),
                 QueueLimit = 0,
             });
     });

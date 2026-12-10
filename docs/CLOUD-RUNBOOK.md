@@ -22,6 +22,13 @@ creation. Values are **quoted** in that file so both systemd (its
 EnvironmentFile parser) and bash (`source`) can read them — unquoted
 values with `;`/spaces break bash sourcing silently.
 
+Also in that file since **12/09/2026**: `WebOrders__Enabled`,
+`WebOrders__SiteKey`, `WebOrders__MaxOrdersPerWindow` — the public
+website-ordering gate (`GET /api/web/menu`, `POST /api/web/orders`). The
+site key must equal `aqsa-kitchen/js/config.js`'s `siteKey`; blank/absent
+`Enabled` answers 404 on both routes. Backup from that change:
+`/etc/masterpos/api.env.bak-weborders`. Full model: `docs/WEB-ORDERING.md`.
+
 ## Hardening (applied 11/24/2026, verified)
 
 - **ufw active**, default deny incoming; only `22/tcp`, `80/tcp`,

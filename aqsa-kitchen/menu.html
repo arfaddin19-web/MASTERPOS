@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menu — Aqsa Kitchen</title>
+  <meta name="description" content="The full Aqsa Kitchen menu: starters, mains, breads, desserts and drinks. Prices and daily specials.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="topbar">
+    <div class="container topbar__inner">
+      <span>100% Halal</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
+      <span>Open daily 10:00 AM – 10:00 PM</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
+      <a href="tel:+00000000000">Call to order: +00 000 000 000</a>
+    </div>
+  </div>
+
+  <header class="site-header" id="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="index.html" aria-label="Aqsa Kitchen home">
+        <img class="brand__mark" src="assets/logo.svg" alt="" width="40" height="40">
+        <span class="brand__text">
+          <strong>Aqsa Kitchen</strong>
+          <small>fresh · homestyle · daily</small>
+        </span>
+      </a>
+
+      <button class="cart-toggle" id="cart-toggle" type="button" aria-controls="cart-panel" aria-expanded="false">
+        <span class="cart-toggle__label">Basket</span>
+        <span class="cart-toggle__count" id="cart-count">0</span>
+      </button>
+
+      <button class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+        <span class="nav-toggle__bar"></span>
+        <span class="nav-toggle__bar"></span>
+        <span class="nav-toggle__bar"></span>
+        <span class="visually-hidden">Menu</span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="index.html" data-nav="index.html">Home</a></li>
+          <li><a href="menu.html" data-nav="menu.html">Menu</a></li>
+          <li><a href="about.html" data-nav="about.html">About</a></li>
+          <li><a href="contact.html" data-nav="contact.html">Contact</a></li>
+        </ul>
+        <a class="btn btn--primary nav-cta" href="contact.html">Order now</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-head">
+      <div class="container">
+        <p class="eyebrow">Our menu</p>
+        <h1>Short menu, cooked fresh all day</h1>
+        <p class="lead">We keep the list deliberately small so every dish gets made properly.
+          Prices are in your local currency and include taxes.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="filters" id="menu-filters" role="tablist" aria-label="Menu categories">
+          <button class="chip is-active" data-filter="all" role="tab" aria-selected="true">All</button>
+          <button class="chip" data-filter="starters" role="tab" aria-selected="false">Starters</button>
+          <button class="chip" data-filter="mains" role="tab" aria-selected="false">Mains</button>
+          <button class="chip" data-filter="breads" role="tab" aria-selected="false">Breads & sides</button>
+          <button class="chip" data-filter="desserts" role="tab" aria-selected="false">Desserts</button>
+          <button class="chip" data-filter="drinks" role="tab" aria-selected="false">Drinks</button>
+        </div>
+
+        <p class="notice" id="order-status" hidden>Loading the menu…</p>
+
+        <div class="menu-groups" id="menu-list">
+          <div class="menu-group" data-category="starters">
+            <h2 class="menu-group__title">Starters</h2>
+            <div class="menu-list">
+              <div class="menu-row"><div><h3>mezze trio</h3><p>Hummus, mutabal and fattoush with warm bread</p></div><span class="price">$8.50</span></div>
+              <div class="menu-row"><div><h3>soup of the day</h3><p>Ask the counter — changes with the season</p></div><span class="price">$5.00</span></div>
+              <div class="menu-row"><div><h3>crispy cauliflower</h3><p>Spiced batter, tahini drizzle, fresh herbs</p></div><span class="price">$7.00</span></div>
+            </div>
+          </div>
+
+          <div class="menu-group" data-category="mains">
+            <h2 class="menu-group__title">Mains</h2>
+            <div class="menu-list">
+              <div class="menu-row"><div><h3>grilled chicken plate</h3><p>Marinated overnight, served with rice and garlic sauce</p></div><span class="price">$13.00</span></div>
+              <div class="menu-row"><div><h3>vegetable stew</h3><p>Seasonal vegetables slow cooked in spiced tomato</p></div><span class="price">$10.50</span></div>
+              <div class="menu-row"><div><h3>house special platter</h3><p>Grill, rice, salad and two sides — made for sharing</p></div><span class="price">$24.00</span></div>
+              <div class="menu-row"><div><h3>daily slow cook</h3><p>Simmered from the morning, limited portions</p></div><span class="price">$12.00</span></div>
+            </div>
+          </div>
+
+          <div class="menu-group" data-category="breads">
+            <h2 class="menu-group__title">Breads & sides</h2>
+            <div class="menu-list">
+              <div class="menu-row"><div><h3>fresh flatbread</h3><p>Baked to order, best eaten straight away</p></div><span class="price">$2.50</span></div>
+              <div class="menu-row"><div><h3>rice portion</h3><p>Buttered and lightly spiced</p></div><span class="price">$3.50</span></div>
+              <div class="menu-row"><div><h3>garden salad</h3><p>Cucumber, tomato, onion, lemon and olive oil</p></div><span class="price">$5.00</span></div>
+            </div>
+          </div>
+
+          <div class="menu-group" data-category="desserts">
+            <h2 class="menu-group__title">Desserts</h2>
+            <div class="menu-list">
+              <div class="menu-row"><div><h3>baklava (2 pcs)</h3><p>Layered pastry, nuts, light syrup</p></div><span class="price">$5.50</span></div>
+              <div class="menu-row"><div><h3>rice pudding</h3><p>Served cold with a dusting of cinnamon</p></div><span class="price">$4.50</span></div>
+            </div>
+          </div>
+
+          <div class="menu-group" data-category="drinks">
+            <h2 class="menu-group__title">Drinks</h2>
+            <div class="menu-list">
+              <div class="menu-row"><div><h3>fresh lemon mint</h3><p>Squeezed to order, lightly sweetened</p></div><span class="price">$4.00</span></div>
+              <div class="menu-row"><div><h3>tea / coffee</h3><p>Ask for cardamom or cinnamon</p></div><span class="price">$3.00</span></div>
+              <div class="menu-row"><div><h3>still / sparkling water</h3><p>Chilled bottle</p></div><span class="price">$2.00</span></div>
+            </div>
+          </div>
+        </div>
+
+        <p class="note" id="menu-empty" hidden>No dishes in this category yet — check back soon.</p>
+        <p class="note">Sample items and prices. Tell me your real dishes and prices and I will swap them in.</p>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="container cta__inner">
+        <div>
+          <h2>Ready to order?</h2>
+          <p>Call ahead and we will have it ready for pickup.</p>
+        </div>
+        <a class="btn btn--light" href="contact.html">Contact us</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__grid">
+      <div>
+        <div class="brand brand--footer">
+          <img class="brand__mark" src="assets/logo.svg" alt="" width="36" height="36">
+          <strong>Aqsa Kitchen</strong>
+        </div>
+        <p>Fresh, homestyle food served daily.</p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <ul class="footer-links">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="menu.html">Menu</a></li>
+          <li><a href="about.html">About</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Visit</h4>
+        <p>Pokhara-8, Nepal</p>
+        <p><a href="tel:+00000000000">+00 000 000 000</a><br>
+           <a href="mailto:hello@aqsekitchen.example">hello@aqsekitchen.example</a></p>
+      </div>
+      <div>
+        <h4>Hours</h4>
+        <p>Mon – Sun<br>10:00 AM – 10:00 PM</p>
+      </div>
+    </div>
+    <div class="container site-footer__base">
+      <span>© <span id="year">2026</span> Aqsa Kitchen. All rights reserved.</span>
+      <span>Made with care.</span>
+    </div>
+  </footer>
+
+  <div class="cart-scrim" id="cart-scrim" hidden></div>
+
+  <aside class="cart-panel" id="cart-panel" hidden aria-label="Your basket">
+    <header class="cart-panel__head">
+      <h2 id="cart-title">Your basket</h2>
+      <button type="button" class="cart-panel__close" id="cart-close" aria-label="Close basket">✕</button>
+    </header>
+
+    <!-- View 1 — the basket -->
+    <div class="cart-view" id="cart-view-list">
+      <p class="cart-empty" id="cart-empty">Your basket is empty — pick something from the menu.</p>
+      <ul class="cart-lines" id="cart-lines"></ul>
+
+      <section class="cart-recent" id="cart-recent" hidden>
+        <h3>Your recent orders</h3>
+        <ul id="cart-recent-list"></ul>
+      </section>
+
+      <footer class="cart-panel__foot">
+        <p class="cart-total"><span>Total</span> <strong id="cart-total">Rs 0</strong></p>
+        <button type="button" class="btn btn--primary btn--block" id="go-checkout">Checkout</button>
+      </footer>
+    </div>
+
+    <!-- View 2 — the customer's details -->
+    <form class="cart-view" id="order-form" hidden novalidate>
+      <div class="field">
+        <label for="cust-name">Your name</label>
+        <input id="cust-name" name="customerName" type="text" autocomplete="name">
+        <p class="field__error" data-error-for="customerName" hidden>Please tell us your name.</p>
+      </div>
+
+      <div class="field">
+        <label for="cust-phone">Phone number</label>
+        <input id="cust-phone" name="phone" type="tel" autocomplete="tel">
+        <p class="field__error" data-error-for="phone" hidden>Please give a phone number we can call you on.</p>
+      </div>
+
+      <fieldset class="field choice-group">
+        <legend>How would you like it?</legend>
+        <label class="choice"><input type="radio" name="fulfilment" value="pickup" checked> Pickup</label>
+        <label class="choice"><input type="radio" name="fulfilment" value="delivery"> Delivery</label>
+      </fieldset>
+
+      <div class="field" id="address-row" hidden>
+        <label for="cust-address">Delivery address</label>
+        <input id="cust-address" name="address" type="text" autocomplete="street-address">
+        <p class="field__error" data-error-for="address" hidden>Please add the delivery address.</p>
+      </div>
+
+      <div class="field">
+        <label for="cust-note">Note for the kitchen <span class="optional">(optional)</span></label>
+        <textarea id="cust-note" name="note" rows="3" maxlength="500"></textarea>
+      </div>
+
+      <p class="pay-note">Pay cash on pickup or delivery — nothing is charged online.</p>
+      <p class="field__error" id="submit-error" hidden></p>
+
+      <button type="submit" class="btn btn--primary btn--block" id="place-order">Place order</button>
+      <button type="button" class="btn btn--ghost btn--block" data-back>Back to basket</button>
+    </form>
+
+    <!-- View 3 — confirmation -->
+    <div class="cart-view" id="cart-view-done" hidden>
+      <div class="done">
+        <p class="done__tick" aria-hidden="true">✓</p>
+        <h3>Thank you — your order is in.</h3>
+        <p class="done__number" id="done-number"></p>
+        <p class="done__total">Total <strong id="done-total"></strong></p>
+        <p class="done__tracking">Tracking code <strong id="done-tracking"></strong></p>
+        <p class="done__when" id="done-when"></p>
+        <button type="button" class="btn btn--dark btn--block" data-back>Back to the menu</button>
+      </div>
+    </div>
+  </aside>
+
+  <script src="js/main.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/order.js"></script>
+</body>
+</html>

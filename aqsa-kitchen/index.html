@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aqsa Kitchen — Home-cooked flavour, served fresh every day</title>
+  <meta name="description" content="Aqsa Kitchen serves fresh, homestyle food daily. Dine in, takeaway or order for pickup. See our menu, opening hours and location.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="topbar">
+    <div class="container topbar__inner">
+      <span>100% Halal</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
+      <span>Open daily 10:00 AM – 10:00 PM</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
+      <a href="tel:+00000000000">Call to order: +00 000 000 000</a>
+    </div>
+  </div>
+
+  <header class="site-header" id="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="index.html" aria-label="Aqsa Kitchen home">
+        <img class="brand__mark" src="assets/logo.svg" alt="" width="40" height="40">
+        <span class="brand__text">
+          <strong>Aqsa Kitchen</strong>
+          <small>fresh · homestyle · daily</small>
+        </span>
+      </a>
+
+      <button class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+        <span class="nav-toggle__bar"></span>
+        <span class="nav-toggle__bar"></span>
+        <span class="nav-toggle__bar"></span>
+        <span class="visually-hidden">Menu</span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="index.html" data-nav="index.html">Home</a></li>
+          <li><a href="menu.html" data-nav="menu.html">Menu</a></li>
+          <li><a href="about.html" data-nav="about.html">About</a></li>
+          <li><a href="contact.html" data-nav="contact.html">Contact</a></li>
+        </ul>
+        <a class="btn btn--primary nav-cta" href="contact.html">Order now</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero__inner">
+        <div class="hero__copy">
+          <p class="eyebrow">Welcome to Aqsa Kitchen</p>
+          <h1>Real food, cooked the way home cooking should be.</h1>
+          <p class="lead">
+            Every dish is made fresh to order with everyday ingredients — no shortcuts,
+            no reheated trays. Dine in with us, grab it to go, or call ahead for pickup.
+          </p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="menu.html">View the menu</a>
+            <a class="btn btn--ghost" href="contact.html">Find us</a>
+          </div>
+          <ul class="hero__points">
+            <li>Freshly prepared daily</li>
+            <li>100% halal ingredients</li>
+            <li>Family portions available</li>
+            <li>Vegetarian options</li>
+          </ul>
+        </div>
+        <div class="hero__art" aria-hidden="true">
+          <div class="hero__plate">
+            <span class="hero__plate-ring"></span>
+            <span class="hero__plate-inner">AK</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="signature">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">Signature dishes</p>
+          <h2>What our regulars come back for</h2>
+        </div>
+        <div class="grid grid--3">
+          <article class="card">
+            <div class="card__thumb card__thumb--a" aria-hidden="true">01</div>
+            <h3>House Special Platter</h3>
+            <p>A little of everything, plated for sharing. The safest order for a first visit.</p>
+          </article>
+          <article class="card">
+            <div class="card__thumb card__thumb--b" aria-hidden="true">02</div>
+            <h3>Daily Slow Cook</h3>
+            <p>Simmered from the morning and finished when you order it. Ask what is on today.</p>
+          </article>
+          <article class="card">
+            <div class="card__thumb card__thumb--c" aria-hidden="true">03</div>
+            <h3>Fresh Breads & Sides</h3>
+            <p>Warm breads, salads and sides made in small batches so nothing sits around.</p>
+          </article>
+        </div>
+        <p class="note">Swap in your real dish photos by dropping files into <code>aqsa-kitchen/assets/</code>.</p>
+      </div>
+    </section>
+
+    <section class="section section--alt" id="about-teaser">
+      <div class="container split">
+        <div>
+          <p class="eyebrow">Our story</p>
+          <h2>A small kitchen with a big appetite for getting it right.</h2>
+          <p>
+            Aqsa Kitchen started with one idea: food should taste like someone actually
+            cared while cooking it. We keep the menu short so every dish gets the attention
+            it deserves, and we cook in small batches throughout the day.
+          </p>
+          <a class="link" href="about.html">Read more about us →</a>
+        </div>
+        <ul class="stat-list">
+          <li><strong>Daily</strong><span>fresh prep, never frozen</span></li>
+          <li><strong>Small batch</strong><span>cooked through the day</span></li>
+          <li><strong>Family run</strong><span>you will meet the cooks</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="menu-preview">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">A taste of the menu</p>
+          <h2>Picked from each category</h2>
+        </div>
+        <div class="menu-list">
+          <div class="menu-row"><div><h3>mezze trio</h3><p>Hummus, mutabal and salad, warm bread on the side</p></div><span class="price">$8.50</span></div>
+          <div class="menu-row"><div><h3>grilled chicken plate</h3><p>Marinated overnight, served with rice and garlic sauce</p></div><span class="price">$13.00</span></div>
+          <div class="menu-row"><div><h3>vegetable stew</h3><p>Seasonal vegetables slow cooked in spiced tomato</p></div><span class="price">$10.50</span></div>
+          <div class="menu-row"><div><h3>fresh lemon mint</h3><p>Squeezed to order, lightly sweetened</p></div><span class="price">$4.00</span></div>
+        </div>
+        <div class="center">
+          <a class="btn btn--dark" href="menu.html">See the full menu</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--dark" id="hours">
+      <div class="container split">
+        <div>
+          <p class="eyebrow eyebrow--light">Visit us</p>
+          <h2>Open every day</h2>
+          <p>Kitchen closes 15 minutes before the door does — come a little earlier for the full menu.</p>
+          <a class="btn btn--gold" href="contact.html">Directions & contact</a>
+        </div>
+        <dl class="hours">
+          <div><dt>Monday – Thursday</dt><dd>10:00 AM – 10:00 PM</dd></div>
+          <div><dt>Friday – Saturday</dt><dd>10:00 AM – 11:00 PM</dd></div>
+          <div><dt>Sunday</dt><dd>11:00 AM – 10:00 PM</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section" id="reviews">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">Kind words</p>
+          <h2>From the people who eat here</h2>
+        </div>
+        <div class="grid grid--3">
+          <blockquote class="quote"><p>“Tastes like it came out of someone's home kitchen — in the best way.”</p><cite>— A regular</cite></blockquote>
+          <blockquote class="quote"><p>“Ordered for the whole family. Everything arrived hot and nothing was missing.”</p><cite>— Pickup order</cite></blockquote>
+          <blockquote class="quote"><p>“Short menu, big flavours, fair prices. That is all I want.”</p><cite>— Neighbour</cite></blockquote>
+        </div>
+        <p class="note">Placeholder testimonials — replace with real reviews from Google or your customers.</p>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="container cta__inner">
+        <div>
+          <h2>Hungry already?</h2>
+          <p>Call us, send a message, or just walk in. There is usually a table free.</p>
+        </div>
+        <a class="btn btn--light" href="contact.html">Get in touch</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__grid">
+      <div>
+        <div class="brand brand--footer">
+          <img class="brand__mark" src="assets/logo.svg" alt="" width="36" height="36">
+          <strong>Aqsa Kitchen</strong>
+        </div>
+        <p>Fresh, homestyle food served daily.</p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <ul class="footer-links">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="menu.html">Menu</a></li>
+          <li><a href="about.html">About</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Visit</h4>
+        <p>Pokhara-8, Nepal</p>
+        <p><a href="tel:+00000000000">+00 000 000 000</a><br>
+           <a href="mailto:hello@aqsekitchen.example">hello@aqsekitchen.example</a></p>
+      </div>
+      <div>
+        <h4>Hours</h4>
+        <p>Mon – Sun<br>10:00 AM – 10:00 PM</p>
+      </div>
+    </div>
+    <div class="container site-footer__base">
+      <span>© <span id="year">2026</span> Aqsa Kitchen. All rights reserved.</span>
+      <span>Made with care.</span>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -38,7 +38,9 @@ public static class MastersTestHelpers
         decimal salePrice = 150m,
         bool isVatApplicable = true,
         decimal reorderLevel = 0m,
-        bool trackInPos = true)
+        bool trackInPos = true,
+        bool isOnlineVisible = false,
+        string? onlineDescription = null)
     {
         // The backend has no ProductType "Recipe" — a Recipe is a Service-typed
         // product flagged IsRecipe:true (with a BOM). Tests that ask for a
@@ -62,7 +64,9 @@ public static class MastersTestHelpers
             TrackInPos: trackInPos,
             IsActive: true,
             IsRecipe: productType == "Recipe",
-            UnitConversions: Array.Empty<UpsertProductUnitConversion>()));
+            UnitConversions: Array.Empty<UpsertProductUnitConversion>(),
+            IsOnlineVisible: isOnlineVisible,
+            OnlineDescription: onlineDescription));
         return await response.ReadAsAsync<ProductDto>();
     }
 
