@@ -70,66 +70,18 @@
 
     <section class="section">
       <div class="container">
-        <div class="filters" id="menu-filters" role="tablist" aria-label="Menu categories">
-          <button class="chip is-active" data-filter="all" role="tab" aria-selected="true">All</button>
-          <button class="chip" data-filter="starters" role="tab" aria-selected="false">Starters</button>
-          <button class="chip" data-filter="mains" role="tab" aria-selected="false">Mains</button>
-          <button class="chip" data-filter="breads" role="tab" aria-selected="false">Breads & sides</button>
-          <button class="chip" data-filter="desserts" role="tab" aria-selected="false">Desserts</button>
-          <button class="chip" data-filter="drinks" role="tab" aria-selected="false">Drinks</button>
-        </div>
+        <!-- Chips and dishes are BOTH built from GET /api/web/menu at runtime
+             (js/order.js): the product master owns the categories, dishes,
+             photos and prices. Nothing is hard-coded here, so no sample
+             content can contradict the real menu — while the server is off,
+             the notice below is all a visitor sees. -->
+        <div class="filters" id="menu-filters" role="tablist" aria-label="Menu categories"></div>
 
-        <p class="notice" id="order-status" hidden>Loading the menu…</p>
+        <p class="notice" id="order-status">Loading the menu…</p>
 
-        <div class="menu-groups" id="menu-list">
-          <div class="menu-group" data-category="starters">
-            <h2 class="menu-group__title">Starters</h2>
-            <div class="menu-list">
-              <div class="menu-row"><div><h3>mezze trio</h3><p>Hummus, mutabal and fattoush with warm bread</p></div><span class="price">$8.50</span></div>
-              <div class="menu-row"><div><h3>soup of the day</h3><p>Ask the counter — changes with the season</p></div><span class="price">$5.00</span></div>
-              <div class="menu-row"><div><h3>crispy cauliflower</h3><p>Spiced batter, tahini drizzle, fresh herbs</p></div><span class="price">$7.00</span></div>
-            </div>
-          </div>
-
-          <div class="menu-group" data-category="mains">
-            <h2 class="menu-group__title">Mains</h2>
-            <div class="menu-list">
-              <div class="menu-row"><div><h3>grilled chicken plate</h3><p>Marinated overnight, served with rice and garlic sauce</p></div><span class="price">$13.00</span></div>
-              <div class="menu-row"><div><h3>vegetable stew</h3><p>Seasonal vegetables slow cooked in spiced tomato</p></div><span class="price">$10.50</span></div>
-              <div class="menu-row"><div><h3>house special platter</h3><p>Grill, rice, salad and two sides — made for sharing</p></div><span class="price">$24.00</span></div>
-              <div class="menu-row"><div><h3>daily slow cook</h3><p>Simmered from the morning, limited portions</p></div><span class="price">$12.00</span></div>
-            </div>
-          </div>
-
-          <div class="menu-group" data-category="breads">
-            <h2 class="menu-group__title">Breads & sides</h2>
-            <div class="menu-list">
-              <div class="menu-row"><div><h3>fresh flatbread</h3><p>Baked to order, best eaten straight away</p></div><span class="price">$2.50</span></div>
-              <div class="menu-row"><div><h3>rice portion</h3><p>Buttered and lightly spiced</p></div><span class="price">$3.50</span></div>
-              <div class="menu-row"><div><h3>garden salad</h3><p>Cucumber, tomato, onion, lemon and olive oil</p></div><span class="price">$5.00</span></div>
-            </div>
-          </div>
-
-          <div class="menu-group" data-category="desserts">
-            <h2 class="menu-group__title">Desserts</h2>
-            <div class="menu-list">
-              <div class="menu-row"><div><h3>baklava (2 pcs)</h3><p>Layered pastry, nuts, light syrup</p></div><span class="price">$5.50</span></div>
-              <div class="menu-row"><div><h3>rice pudding</h3><p>Served cold with a dusting of cinnamon</p></div><span class="price">$4.50</span></div>
-            </div>
-          </div>
-
-          <div class="menu-group" data-category="drinks">
-            <h2 class="menu-group__title">Drinks</h2>
-            <div class="menu-list">
-              <div class="menu-row"><div><h3>fresh lemon mint</h3><p>Squeezed to order, lightly sweetened</p></div><span class="price">$4.00</span></div>
-              <div class="menu-row"><div><h3>tea / coffee</h3><p>Ask for cardamom or cinnamon</p></div><span class="price">$3.00</span></div>
-              <div class="menu-row"><div><h3>still / sparkling water</h3><p>Chilled bottle</p></div><span class="price">$2.00</span></div>
-            </div>
-          </div>
-        </div>
+        <div class="menu-groups" id="menu-list"></div>
 
         <p class="note" id="menu-empty" hidden>No dishes in this category yet — check back soon.</p>
-        <p class="note">Sample items and prices. Tell me your real dishes and prices and I will swap them in.</p>
       </div>
     </section>
 

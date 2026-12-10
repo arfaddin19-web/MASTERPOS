@@ -179,11 +179,17 @@
       '</div>';
     }).join('');
 
-    // Rebuild the filter chips to match the LIVE categories (the sample ones
-    // in the HTML are only a fallback). main.js listens on #menu-filters
-    // itself, so replacing its children keeps the filter working.
+    renderChips(categories);
+  }
+
+  // Rebuild the filter chips from the LIVE categories — or just "All" when
+  // there is nothing to filter (server off, feature off, empty menu).
+  // main.js listens on #menu-filters itself, so replacing its children keeps
+  // the filter working.
+  function renderChips(categories) {
+    if (!els.filters) return;
     els.filters.innerHTML = [{ label: 'All', filter: 'all' }]
-      .concat(categories.map(function (cat) { return { label: cat, filter: slug(cat) }; }))
+      .concat((categories || []).map(function (cat) { return { label: cat, filter: slug(cat) }; }))
       .map(function (chip, index) {
         return '<button class="chip' + (index === 0 ? ' is-active' : '') + '" type="button" ' +
           'data-filter="' + esc(chip.filter) + '" role="tab" aria-selected="' + (index === 0) + '">' +
@@ -203,6 +209,7 @@
 
   function loadMenu() {
     if (cfg.orderEnabled === false) {
+      renderChips([]);
       els.status.hidden = false;
       els.status.textContent = 'Online ordering is off for now — please call us to order.';
       return;
@@ -211,6 +218,7 @@
     fetch(api('/api/web/menu'), { headers: { 'Accept': 'application/json' } })
       .then(function (res) {
         if (res.status === 404) {
+          renderChips([]);
           els.status.hidden = false;
           els.status.textContent = 'Online ordering is not switched on yet — please call us to order.';
           throw new Error('disabled');
@@ -220,6 +228,7 @@
       })
       .then(function (items) {
         if (!Array.isArray(items) || items.length === 0) {
+          renderChips([]);
           els.status.hidden = false;
           els.status.textContent = 'The menu is being updated — please call us to order.';
           return;
@@ -230,12 +239,92 @@
       })
       .catch(function (err) {
         if (err && err.message === 'disabled') return;
-        // Keep the sample markup on screen; only explain that ordering is off.
+        // No sample dishes exist any more: explain, never invent a menu.
+        renderChips([]);
         els.status.hidden = false;
         els.status.textContent =
-          'We cannot reach the kitchen system right now — the menu below may be out of date. ' +
-          'Please call us to order.';
+          'We cannot reach the kitchen system right now — please call us to order.';
       });
+  }
+
+  // ------------------------------------------------------------ home page ---
+  // Home shows the SAME live feed as the menu page (minus the basket): the
+  // signature cards and the price preview both come from the product master,
+  // so no dish, photo or price is ever hard-coded in the HTML.
+  function loadHome() {
+    var status = els.homeStatus;
+
+    function say(message) {
+      if (!status) return;
+      status.hidden = false;
+      status.textContent = message;
+    }
+
+    if (cfg.orderEnabled === false) {
+      say('Online ordering is off for now — please call us to order.');
+      return;
+    }
+
+    fetch(api('/api/web/menu'), { headers: { 'Accept': 'application/json' } })
+      .then(function (res) {
+        if (!res.ok) throw new Error('menu http ' + res.status);
+        return res.json();
+      })
+      .then(function (items) {
+        if (!Array.isArray(items) || items.length === 0) {
+          say('The menu is being updated — please call us to order.');
+          return;
+        }
+        renderSignature(items);
+        renderPreview(items);
+        if (status) status.hidden = true;
+        document.body.classList.add('has-live-menu');
+      })
+      .catch(function () {
+        say('We cannot reach the kitchen system right now — please call us to order.');
+      });
+  }
+
+  // Dishes WITH a photo first (they are what makes the section look like a
+  // restaurant), then whatever fills the row up to three.
+  function renderSignature(items) {
+    if (!els.signatureGrid) return;
+    var withPhoto = items.filter(function (i) { return !!i.imagePath; });
+    var withoutPhoto = items.filter(function (i) { return !i.imagePath; });
+    var picks = withPhoto.concat(withoutPhoto).slice(0, 3);
+
+    els.signatureGrid.innerHTML = picks.map(function (item) {
+      return '<article class="card card--dish">' +
+        '<div class="card__photo" data-initial="' + esc(initial(item.name)) + '">' +
+          (item.imagePath
+            ? '<img src="' + esc(api('/api/web/products/' + item.id + '/image')) + '" alt="" loading="lazy" onerror="this.remove()">'
+            : '') +
+        '</div>' +
+        '<h3>' + esc(item.name) + '</h3>' +
+        '<p>' + esc(item.description || item.category || 'Made fresh to order') + '</p>' +
+        '<span class="price">' + money(item.price) + '</span>' +
+      '</article>';
+    }).join('');
+  }
+
+  // Four dishes in the POS's own display order (SortOrder), photos included.
+  function renderPreview(items) {
+    if (!els.previewList) return;
+    els.previewList.innerHTML = items.slice(0, 4).map(function (item) {
+      var thumb = item.imagePath
+        ? '<div class="menu-row__thumb" data-initial="' + esc(initial(item.name)) + '">' +
+            '<img src="' + esc(api('/api/web/products/' + item.id + '/image')) + '" alt="" loading="lazy" onerror="this.remove()">' +
+          '</div>'
+        : '';
+      return '<div class="menu-row' + (thumb ? ' menu-row--pic' : '') + '">' +
+        thumb +
+        '<div class="menu-row__body">' +
+          '<h3>' + esc(item.name) + '</h3>' +
+          (item.description ? '<p>' + esc(item.description) + '</p>' : '') +
+        '</div>' +
+        '<span class="price">' + money(item.price) + '</span>' +
+      '</div>';
+    }).join('');
   }
 
   // ------------------------------------------------------------ panel UI ---
@@ -381,10 +470,18 @@
       doneNumber: $('#done-number'),
       doneTotal: $('#done-total'),
       doneTracking: $('#done-tracking'),
-      doneWhen: $('#done-when')
+      doneWhen: $('#done-when'),
+      // Home page (no basket): same live feed, minus the ordering flow.
+      signatureGrid: $('#signature-grid'),
+      previewList: $('#preview-list'),
+      homeStatus: $('#home-status')
     };
 
-    if (!els.toggle || !els.menuList) return;   // not the ordering page
+    if (!els.toggle || !els.menuList) {
+      // Not the menu page — but the home page still wants the live dishes.
+      if (els.signatureGrid || els.previewList) loadHome();
+      return;
+    }
 
     els.toggle.addEventListener('click', function () {
       if (els.panel.hidden) openCart(); else closeCart();

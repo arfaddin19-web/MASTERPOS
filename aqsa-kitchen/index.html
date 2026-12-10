@@ -89,24 +89,11 @@
           <p class="eyebrow">Signature dishes</p>
           <h2>What our regulars come back for</h2>
         </div>
-        <div class="grid grid--3">
-          <article class="card">
-            <div class="card__thumb card__thumb--a" aria-hidden="true">01</div>
-            <h3>House Special Platter</h3>
-            <p>A little of everything, plated for sharing. The safest order for a first visit.</p>
-          </article>
-          <article class="card">
-            <div class="card__thumb card__thumb--b" aria-hidden="true">02</div>
-            <h3>Daily Slow Cook</h3>
-            <p>Simmered from the morning and finished when you order it. Ask what is on today.</p>
-          </article>
-          <article class="card">
-            <div class="card__thumb card__thumb--c" aria-hidden="true">03</div>
-            <h3>Fresh Breads & Sides</h3>
-            <p>Warm breads, salads and sides made in small batches so nothing sits around.</p>
-          </article>
-        </div>
-        <p class="note">Swap in your real dish photos by dropping files into <code>aqsa-kitchen/assets/</code>.</p>
+        <!-- Filled live from GET /api/web/menu (js/order.js): the product
+             master's own dishes, photos and prices — nothing is hard-coded
+             here. The notice covers a server that is switched off. -->
+        <div class="grid grid--3" id="signature-grid"></div>
+        <p class="notice" id="home-status" hidden></p>
       </div>
     </section>
 
@@ -136,12 +123,9 @@
           <p class="eyebrow">A taste of the menu</p>
           <h2>Picked from each category</h2>
         </div>
-        <div class="menu-list">
-          <div class="menu-row"><div><h3>mezze trio</h3><p>Hummus, mutabal and salad, warm bread on the side</p></div><span class="price">$8.50</span></div>
-          <div class="menu-row"><div><h3>grilled chicken plate</h3><p>Marinated overnight, served with rice and garlic sauce</p></div><span class="price">$13.00</span></div>
-          <div class="menu-row"><div><h3>vegetable stew</h3><p>Seasonal vegetables slow cooked in spiced tomato</p></div><span class="price">$10.50</span></div>
-          <div class="menu-row"><div><h3>fresh lemon mint</h3><p>Squeezed to order, lightly sweetened</p></div><span class="price">$4.00</span></div>
-        </div>
+        <!-- Live too: the first few dishes from the product master, in Rs.
+             Empty until GET /api/web/menu answers. -->
+        <div class="menu-list" id="preview-list"></div>
         <div class="center">
           <a class="btn btn--dark" href="menu.html">See the full menu</a>
         </div>
@@ -161,21 +145,6 @@
           <div><dt>Friday – Saturday</dt><dd>10:00 AM – 11:00 PM</dd></div>
           <div><dt>Sunday</dt><dd>11:00 AM – 10:00 PM</dd></div>
         </dl>
-      </div>
-    </section>
-
-    <section class="section" id="reviews">
-      <div class="container">
-        <div class="section__head">
-          <p class="eyebrow">Kind words</p>
-          <h2>From the people who eat here</h2>
-        </div>
-        <div class="grid grid--3">
-          <blockquote class="quote"><p>“Tastes like it came out of someone's home kitchen — in the best way.”</p><cite>— A regular</cite></blockquote>
-          <blockquote class="quote"><p>“Ordered for the whole family. Everything arrived hot and nothing was missing.”</p><cite>— Pickup order</cite></blockquote>
-          <blockquote class="quote"><p>“Short menu, big flavours, fair prices. That is all I want.”</p><cite>— Neighbour</cite></blockquote>
-        </div>
-        <p class="note">Placeholder testimonials — replace with real reviews from Google or your customers.</p>
       </div>
     </section>
 
@@ -226,5 +195,7 @@
   </footer>
 
   <script src="js/main.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/order.js"></script>
 </body>
 </html>

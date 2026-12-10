@@ -74,9 +74,16 @@
             <div><dt>Hours</dt><dd>Mon – Thu 10:00 AM – 10:00 PM<br>Fri – Sat 10:00 AM – 11:00 PM<br>Sun 11:00 AM – 10:00 PM</dd></div>
           </dl>
 
-          <div class="map-box" role="img" aria-label="Map placeholder">
-            <span>Map goes here</span>
-            <small>Paste your Google Maps embed inside <code>.map-box</code></small>
+          <!-- Live Google Maps embed — the keyless ?q= form, so no API key or
+               account is involved. Swap the query for your exact place URL if
+               Google has the listing (any maps.google.com share link works). -->
+          <div class="map-box">
+            <iframe
+              title="Aqsa Kitchen on Google Maps"
+              src="https://www.google.com/maps?q=Aqsa%20Kitchen%2C%20Pokhara-8%2C%20Nepal&amp;output=embed"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"></iframe>
+            <small>Aqsa Kitchen, Pokhara-8 — open it in Google Maps for directions</small>
           </div>
         </div>
 
