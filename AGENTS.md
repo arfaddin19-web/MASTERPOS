@@ -856,8 +856,18 @@ runs from a scheduled task **"MasterPOS API Watchdog"** every 2 minutes and from
 without waiting for the poller). The API can silently die with no crash trace
 (happened once mid-day when nothing was listening on 5285 and the SPA/LAN went
 down with it); now it self-heals. The watchdog also logs to
-`C:\apibuild17\watchdog.log`. During a deploy, `Stop-Process -Name MasterPOS.Api`
-then republish is still fine — the scheduler just starts it again if needed.
+`C:\apibuild17\watchdog.log`.
+
+**The deploy race (hit 12/10/2026):** the old note here said stopping the API
+   and republishing was "fine — the scheduler just starts it again if needed" —
+   that is WRONG: the watchdog can restart the API while robocopy is still
+   writing, locking the DLLs (robocopy **exit 11**, a half-copied
+   `C:\apibuild17` that boots but runs mixed old/new code).
+   `deploy\deploy-local.ps1` now holds the watchdog's OWN
+   `Global\MasterPOS_Watchdog` mutex for steps 2-8 — `watchdog-api.ps1` takes
+   that mutex before doing anything, so it parks for the copy and, because
+   mutex ownership dies with the deploy process, a crashed deploy can never
+   leave the watchdog switched off (it resumes on its next run).
 
 Why appsettings is special: the site's real values live in
 `C:\apibuild17\appsettings.json` (committed appsettings.json in the repo is a

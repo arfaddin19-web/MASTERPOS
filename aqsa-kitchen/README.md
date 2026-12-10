@@ -42,7 +42,7 @@ python -m http.server 8080 --directory aqsa-kitchen
 | Logo                        | `assets/logo.svg` (and `assets/favicon.svg`) |
 | Dishes & prices             | **LIVE from MasterPOS** — Masters → item → "Show on website". The markup in `menu.html` is only the offline fallback |
 | Opening hours               | topbar, footer, `index.html` `#hours`, `contact.html` |
-| Address / phone / email     | search for `Pokhara-8, Nepal`, `+00 000 000 000`, `hello@aqsekitchen.example` across the four HTML files |
+| Address / phone / email     | search for `Pokhara-8, Nepal`, `+977 9818167004`, `hello@aqsekitchen.example` across the four HTML files |
 | Photos                      | drop into `assets/` — see `assets/README.md` |
 | Google map                  | paste the embed inside `.map-box` in `contact.html` |
 | Contact form delivery       | `js/main.js` submit handler (currently shows a message only) |

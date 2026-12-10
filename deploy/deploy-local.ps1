@@ -46,6 +46,19 @@ Push-Location (Join-Path $repo 'frontend')
 if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'vite build failed.' }
 Pop-Location
 
+# THE WATCHDOG RACE (bit us on 12/10/2026): the self-healing watchdog runs
+# every 2 minutes and restarts the API whenever 5285 goes quiet -- including
+# while we are copying files over it. It grabbed the app mid-deploy, locked
+# the DLLs, and robocopy failed (exit 11), leaving C:\apibuild17 half-updated.
+# watchdog-api.ps1 takes THIS named mutex before doing anything, so holding it
+# parks the watchdog for the duration of the copy -- and because mutex
+# ownership dies with this process, a crashed deploy can never leave the
+# watchdog switched off: it simply resumes on its next scheduled run.
+$watchdogMutex = New-Object System.Threading.Mutex($false, 'Global\MasterPOS_Watchdog')
+$watchdogParked = $watchdogMutex.WaitOne(0)
+if (-not $watchdogParked) { $watchdogParked = $watchdogMutex.WaitOne(15000) }
+Write-Host ('   watchdog ' + $(if ($watchdogParked) { 'parked for the deploy (mutex held)' } else { 'NOT parked -- a run is holding the mutex; copying anyway' })) -ForegroundColor DarkGray
+
 Write-Host '==> 2/8 Stopping the live API...' -ForegroundColor Cyan
 Stop-Process -Name 'MasterPOS.Api' -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
@@ -110,4 +123,13 @@ $liveHash = if ((Get-Content (Join-Path $live 'wwwroot\index.html') -Raw) -match
 $distHash = if ((Get-Content (Join-Path $dist 'index.html') -Raw) -match 'assets/index-[\w-]+\.js') { $Matches[0] } else { '?' }
 if ($liveHash -ne $distHash) { Fail "wwwroot mismatch: live=$liveHash dist=$distHash" }
 Write-Host "   SPA $liveHash == dist" -ForegroundColor Green
+
+# Hand the watchdog its mutex back (or, if this process dies first, Windows
+# releases it for us -- either way the self-healing loop comes back).
+if ($watchdogParked) {
+    try { $watchdogMutex.ReleaseMutex() } catch { }
+}
+$watchdogMutex.Dispose()
+Write-Host '   watchdog resumed' -ForegroundColor DarkGray
+
 Write-Host 'DEPLOY_LOCAL_OK' -ForegroundColor Green
