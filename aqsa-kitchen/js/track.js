@@ -112,6 +112,41 @@
     return Array.prototype.slice.call(document.querySelectorAll(selector));
   }
 
+  // Live updates: staff move the order along, so the page keeps looking —
+  // every 15s while the order is still in flight, stopping the moment it is
+  // Delivered or Cancelled (nothing left to wait for). Each refresh also runs
+  // the server's payment reconciliation, so a payment made elsewhere settles
+  // here too.
+  var REFRESH_MS = 15000;
+  var refreshTimer = null;
+  var currentStatus = null;
+
+  function isTerminal(status) {
+    return status === 'Delivered' || status === 'Cancelled';
+  }
+
+  function scheduleRefresh() {
+    stopRefresh();
+    if (!currentStatus || isTerminal(currentStatus)) {
+      var live = $('#t-live');
+      if (live) live.hidden = true;
+      return;
+    }
+    var live = $('#t-live');
+    if (live) {
+      live.hidden = false;
+      live.textContent = 'This page updates itself every 15 seconds until your order is delivered.';
+    }
+    refreshTimer = setInterval(function () { fetchOrder(true); }, REFRESH_MS);
+  }
+
+  function stopRefresh() {
+    if (refreshTimer) {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+  }
+
   function track() {
     var input = $('#track-code');
     var code = input.value.trim();
@@ -125,12 +160,26 @@
       return;
     }
     error.hidden = true;
+    stopRefresh();   // a new lookup replaces the old order's refresh loop
 
     var button = $('#track-go');
     button.disabled = true;
     button.textContent = 'Looking…';
 
-    fetch(api('/api/web/orders/' + encodeURIComponent(code)), {
+    fetchOrder(false).then(function () {
+      button.disabled = false;
+      button.textContent = 'Track my order';
+    });
+  }
+
+  /** silent = a background refresh: it must never clear a view that is
+   *  already showing something, or nag the customer with an error while the
+   *  network blips. */
+  function fetchOrder(silent) {
+    var input = $('#track-code');
+    var code = input.value.trim();
+
+    return fetch(api('/api/web/orders/' + encodeURIComponent(code)), {
       headers: { 'Accept': 'application/json' }
     })
       .then(function (res) {
@@ -144,17 +193,16 @@
       })
       .then(function (order) {
         render(order);
+        currentStatus = order.fulfilmentStatus;
         // Keep the code in the URL so a refresh (or a shared link) still works.
         if (window.history && window.history.replaceState) {
           window.history.replaceState(null, '', '?code=' + encodeURIComponent(code));
         }
+        scheduleRefresh();
       })
       .catch(function (err) {
+        if (silent) return;
         showError((err && err.message) || 'We could not look that up — please try again.');
-      })
-      .then(function () {
-        button.disabled = false;
-        button.textContent = 'Track my order';
       });
   }
 
