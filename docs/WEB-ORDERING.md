@@ -93,6 +93,26 @@ payment start alike: the mode must be `IsEnabled` **and**
 tab shows the same verdict in words (*"Switched on, but QR credentials are
 not configured yet"*).
 
+### Confirmation without webhooks
+
+The gap webhooks would close: a customer pays, closes the tab, and the
+5-second poll dies with them — money taken, order still `Pending`. Instead of
+a public callback endpoint (which needs provider configuration and a
+internet-reachable server), the two reads that care **reconcile on load**:
+
+- `GET /api/web/orders` (staff panel) and `GET /api/web/orders/{code}`
+  (the tracker) first call `RefreshPendingPaymentsAsync(3)` — at most three
+  attempts, only those **older than 15 s** and **not checked in the last
+  60 s** (an attempt's `ModifiedAtUtc` doubles as "checked at");
+- each check is best-effort: a provider that is unreachable, unconfigured or
+  slow is skipped and retried on the next read, never breaking the page;
+- a settled attempt records the money through `AddPaymentAsync`, exactly as
+  the customer's own poll would.
+
+So a paid-but-unobserved order becomes `Paid` the next time anybody looks —
+staff or customer — with no provider setup. A true webhook remains possible
+later for instant confirmation while nobody is looking.
+
 ## Order tracking
 
 `GET /api/web/orders/{code}` + `track.html` (deep-linkable as
@@ -257,7 +277,7 @@ Invoke-WebRequest http://127.0.0.1:5285/api/web/orders/AAAAAAAAAAAAAAAAAAAAAA   
 Invoke-WebRequest http://127.0.0.1:5285/api/website/delivery-zones -Headers @{Authorization="Bearer $token"}
 ```
 
-Tests: `WebOrderTests.cs` (13) and `WebCheckoutTests.cs` (10) — disabled=404,
+Tests: `WebOrderTests.cs` (13) and `WebCheckoutTests.cs` (11) — disabled=404,
 wrong key=401, menu only published items, order → open bill with tracking
 code attributed to the `website` user, repeat customer matched by phone,
 branded-host tenant resolution, never-500 on an unresolvable host, the three
@@ -266,15 +286,18 @@ charge landing as a `Delivery Charge` line, delivery-without-area and
 under-minimum refused before any write, payment-method gating, the tracking
 code as the only key, area CRUD (incl. duplicate-name refusal), staff status
 moves where **cancelling also cancels the POS bill**, an out-of-stock item
-reported and refused, and a counter-paid bill reading as Paid then Refunded
-(payments actually come off the bill).
+reported and refused, a counter-paid bill reading as Paid then Refunded, and
+**a payment that cannot be checked never breaking the tracker or the panel**
+(the reconciliation sweep's contract).
 
 ## Deliberately not built yet (next slices)
 
 - **Full ops board** — the panel lists orders with a status filter and
   action buttons; a card-per-column board with times and sounds is not built.
-- **Payment webhooks / Khalti** — confirmation is poll-only; Khalti has no
-  service at all (enum exists) and needs merchant credentials.
+- **True payment webhooks** — reconciliation (above) covers the practical gap
+  without provider setup; a webhook would only add confirmation while nobody
+  at all is looking, and needs each provider's callback configuration.
+- **Khalti** — needs merchant credentials and API docs.
 - **Delivery zones with live distances** — areas are manual by the client's
   choice; a Google Distance Matrix integration would need an API key and the
   shop's coordinates.

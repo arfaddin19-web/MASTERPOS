@@ -284,6 +284,22 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
   test fails with "out of stock"; (4) payment status is now DERIVED
   (`WebOrderStatus.EffectivePayment`) because a cash bill settled at the counter never tells
   the website anything — without it the tracker said "Pending" forever.
+- **Payment reconciliation without webhooks (11/12/2026):** the gap webhooks close (customer
+  pays, closes the tab, the5s poll dies with them → money taken, order Pending) is closed by
+  `WebOrderIngestService.RefreshPendingPaymentsAsync`, called by the two reads that care —
+  `GET /api/web/orders` (panel) and `GET /api/web/orders/{code}` (tracker). Capped at3
+  attempts, only those older than15s and not checked in the last60s (**an attempt's
+  `ModifiedAtUtc` is the "checked at" stamp**), and every check is best-effort: a provider
+  that is unreachable/unconfigured/slow is skipped, never breaking the page. No public
+  callback endpoint, no provider config, no background service (which would have needed a
+  principal — see the impersonation rule above).
+  **TRAP:** `FindByTrackingCodeAsync` loads the order `AsNoTracking`, so
+  `web.PaymentStatus = Paid` inside the poll persisted **nothing** — the money landed and the
+  status stayed Pending. The derived status was quietly masking it. Fixed by re-reading the
+  row TRACKED inside the transaction. **Rule: never mutate an entity loaded AsNoTracking and
+  expect SaveChanges to write it** — EF does not track it, and the failure is silent.
+  Tests: `WebCheckoutTests` now11 (24 across both web classes), including "a payment that
+  cannot be checked never breaks the tracker or the panel".
 - PS 5.1 traps hit on the way: `Set-Content -Encoding UTF8` writes a **BOM** (write
   `config.js` as ASCII), and a JSON insert must keep its **leading comma** — a missing one
   silently produces an invalid live `appsettings.json` (backup + `ConvertFrom-Json` verify

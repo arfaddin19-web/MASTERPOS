@@ -1,3 +1,4 @@
+using MasterPOS.Api.Web;
 using MasterPOS.Application.Common;
 using MasterPOS.Application.Web;
 using Microsoft.AspNetCore.Authorization;
@@ -28,8 +29,13 @@ namespace MasterPOS.Api.Controllers;
 public class WebsiteController : ControllerBase
 {
     private readonly IWebsiteAdminService _admin;
+    private readonly WebOrderIngestService _ingest;
 
-    public WebsiteController(IWebsiteAdminService admin) => _admin = admin;
+    public WebsiteController(IWebsiteAdminService admin, WebOrderIngestService ingest)
+    {
+        _admin = admin;
+        _ingest = ingest;
+    }
 
     // ------------------------------------------------------ delivery areas
 
@@ -70,7 +76,27 @@ public class WebsiteController : ControllerBase
     [HttpGet("orders")]
     [ProducesResponseType(typeof(IReadOnlyList<WebOrderAdminDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<WebOrderAdminDto>>> ListOrders(CancellationToken ct)
-        => Ok(await _admin.ListOrdersAsync(ct));
+    {
+        // Settle payments that arrived while nobody was watching (the customer
+        // paid, closed the tab, and the poll died with it) BEFORE the panel
+        // reads — the staff view is often the first place anyone looks.
+        // Best-effort and throttled to a couple of provider calls per refresh:
+        // a provider outage must never stop the list from rendering.
+        try
+        {
+            await _ingest.RefreshPendingPaymentsAsync(3, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // swallow: reconciliation is a bonus, the list is the contract
+        }
+
+        return Ok(await _admin.ListOrdersAsync(ct));
+    }
 
     [HttpPatch("orders/{id:guid}/fulfilment")]
     public async Task<ActionResult> UpdateFulfilment(Guid id, UpdateFulfilmentRequest request, CancellationToken ct)

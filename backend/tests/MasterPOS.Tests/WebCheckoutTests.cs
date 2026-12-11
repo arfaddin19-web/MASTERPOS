@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using MasterPOS.Application.Sales;
 using MasterPOS.Application.Web;
 using MasterPOS.Domain.Common;
+using MasterPOS.Domain.Web;
 using MasterPOS.Infrastructure.Persistence;
 using MasterPOS.Tests.Testing;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -350,6 +351,67 @@ public class WebCheckoutTests
         // The tracker follows the refund too.
         var trackedAfter = await client.GetFromJsonAsync<OrderTrackingDto>($"/api/web/orders/{order.TrackingCode}");
         Assert.Equal("Refunded", trackedAfter!.PaymentStatus);
+    }
+
+    /// <summary>The reconciliation sweep runs on the tracker and the panel, so
+    /// it must be impossible for it to break them: a pending attempt whose
+    /// provider cannot answer (here: no Fonepay credentials on this company)
+    /// is skipped, the order stays Pending, and both reads still work.</summary>
+    [Fact]
+    public async Task A_payment_that_cannot_be_checked_never_breaks_the_tracker_or_the_panel()
+    {
+        var product = await CreatePublishedProductAsync(salePrice: 200m);
+
+        using var host = WebHost();
+        var client = host.CreateClient();
+
+        var placed = await client.PostAsJsonAsync("/api/web/orders", new CreateWebOrderRequest(
+            SiteKey: SiteKey,
+            CustomerName: "Sweep Test",
+            Phone: ApiTestFixture.Unique("91"),
+            Fulfilment: "pickup",
+            Address: null,
+            CustomerNote: null,
+            Items: new[] { new WebOrderLineRequest(product, 1, null) }));
+        Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
+        var order = await placed.ReadAsAsync<CreateWebOrderResponse>();
+
+        // A pending attempt, BACKDATED so the sweep's 15-second age window
+        // picks it up on the very next read.
+        Guid attemptId;
+        await using (var db = NewDb())
+        {
+            var web = await db.WebOrders.SingleAsync(
+                w => w.TrackingCode == order.TrackingCode && w.CompanyId == _fixture.CompanyId);
+            var pending = new PaymentAttempt
+            {
+                CompanyId = _fixture.CompanyId,
+                WebOrderId = web.Id,
+                Method = WebPaymentMethod.Fonepay,
+                Reference = "TEST" + Guid.NewGuid().ToString("N").Substring(0, 16),
+                Amount = order.GrandTotal,
+                Status = WebPaymentAttemptStatus.Initiated,
+                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+            };
+            db.PaymentAttempts.Add(pending);
+            await db.SaveChangesAsync();
+            attemptId = pending.Id;
+        }
+
+        // The tracker still answers, and still says Pending…
+        var tracked = await client.GetFromJsonAsync<OrderTrackingDto>($"/api/web/orders/{order.TrackingCode}");
+        Assert.Equal("Pending", tracked!.PaymentStatus);
+
+        // …and so does the staff panel.
+        var listed = await _fixture.AdminClient.GetFromJsonAsync<List<WebOrderAdminDto>>("/api/website/orders");
+        Assert.Contains(listed!, r => r.OrderNumber == order.OrderNumber);
+
+        // Nothing was wrongly settled by the failed check.
+        await using var db2 = NewDb();
+        var attempt = await db2.PaymentAttempts.AsNoTracking().SingleAsync(a => a.Id == attemptId);
+        Assert.Equal(WebPaymentAttemptStatus.Initiated, attempt.Status);
+        Assert.Equal(0, await db2.OrderPayments.AsNoTracking()
+            .CountAsync(p => !p.IsDeleted && p.PaidByLabel != null && p.PaidByLabel.StartsWith("Website")));
     }
 
     // ------------------------------------------------------------------

@@ -368,6 +368,11 @@ public sealed class WebOrderIngestService
     /// case-sensitive.</summary>
     public async Task<OrderTrackingDto> GetTrackingAsync(string trackingCode, CancellationToken ct = default)
     {
+        // Settle anything that arrived while nobody was watching (the customer
+        // paid and closed the tab) BEFORE reading — this page is often the
+        // first place anyone looks. Best-effort: never breaks the lookup.
+        await RefreshPendingPaymentsAsync(3, ct);
+
         var web = await FindByTrackingCodeAsync(trackingCode, ct);
         var order = web.Order;
 
@@ -481,6 +486,73 @@ public sealed class WebOrderIngestService
         if (attempt.Status == WebPaymentAttemptStatus.Failed)
             return new CheckPaymentResponse(false, true, "FAILED", attempt.LastDetail, nameof(WebPaymentStatus.Pending));
 
+        return await PollAttemptAsync(web, attempt, ct);
+    }
+
+    /// <summary>Settles online payments that arrived while nobody was watching:
+    /// the customer pays, closes the tab, and the 5-second poll dies with it —
+    /// leaving the money taken but the order Pending. Runs on the two reads
+    /// that care (the staff panel and the customer's tracker), which gives the
+    /// value a provider webhook would without needing a public callback
+    /// endpoint or any provider configuration.
+    ///
+    /// Capped and self-throttling: at most <paramref name="maxChecks"/>
+    /// attempts per call, and only ones older than 15s that have not been
+    /// checked in the last 60s (an attempt's ModifiedAtUtc doubles as
+    /// "checked at"). Every check is best-effort — a provider outage must
+    /// never take down the page that asked for it.</summary>
+    public async Task<int> RefreshPendingPaymentsAsync(int maxChecks, CancellationToken ct = default)
+    {
+        if (maxChecks <= 0) return 0;
+
+        var now = DateTime.UtcNow;
+        var candidates = await _db.PaymentAttempts.AsNoTracking()
+            .Where(a => a.Status == WebPaymentAttemptStatus.Initiated
+                        && a.CreatedAtUtc <= now.AddSeconds(-15)
+                        && (a.ModifiedAtUtc == null || a.ModifiedAtUtc <= now.AddSeconds(-60)))
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .Take(maxChecks)
+            .ToListAsync(ct);
+
+        var settled = 0;
+        foreach (var candidate in candidates)
+        {
+            try
+            {
+                var web = await _db.WebOrders.AsNoTracking()
+                    .Include(w => w.Order).ThenInclude(o => o.Payments)
+                    .FirstOrDefaultAsync(w => w.Id == candidate.WebOrderId && !w.IsDeleted, ct);
+                if (web == null) continue;
+
+                var result = await PollAttemptAsync(web, candidate, ct);
+                if (result.Paid) settled++;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // Best-effort by design: a provider being unreachable, badly
+                // configured or simply slow must not break the tracker or the
+                // panel that triggered the sweep. The attempt stays Initiated
+                // and the next read tries again (the throttle keeps that to
+                // once a minute per attempt).
+            }
+        }
+
+        return settled;
+    }
+
+    /// <summary>Asks the provider about ONE attempt and settles it if the money
+    /// has arrived — the single place payment confirmation happens, shared by
+    /// the customer's poll and by the reconciliation sweep above.
+    ///
+    /// Idempotent (the attempt is re-read INSIDE the transaction, so two
+    /// callers cannot both record the money) and self-throttling: it stamps
+    /// ModifiedAtUtc as "checked at", which is what the sweep's window reads.</summary>
+    private async Task<CheckPaymentResponse> PollAttemptAsync(WebOrder web, PaymentAttempt attempt, CancellationToken ct)
+    {
         await ImpersonateForAsync(web, ct);
 
         bool paid;
@@ -508,6 +580,7 @@ public sealed class WebOrderIngestService
         }
 
         live.LastDetail = Truncate(detail, MaxDetailLength);
+        live.ModifiedAtUtc = DateTime.UtcNow;      // "checked at" for the sweep
         var failed = !paid && IsProviderFailure(detail);
 
         if (paid)
@@ -528,10 +601,16 @@ public sealed class WebOrderIngestService
                     ChequeDate: null),
                 ct);
 
-            web.PaymentStatus = WebPaymentStatus.Paid;
-            web.PaidAtUtc = DateTime.UtcNow;
+            // Re-read the web row TRACKED: FindByTrackingCodeAsync loads it
+            // AsNoTracking, and assigning to an untracked entity persists
+            // nothing — the payment would land while PaymentStatus stayed
+            // Pending (found by reading the code; the derived status had been
+            // quietly masking it).
+            var liveWeb = await _db.WebOrders.FirstAsync(w => w.Id == web.Id, ct);
+            liveWeb.PaymentStatus = WebPaymentStatus.Paid;
+            liveWeb.PaidAtUtc = DateTime.UtcNow;
             if (live.Method == WebPaymentMethod.Fonepay)
-                web.FonepayPrn = live.Reference;
+                liveWeb.FonepayPrn = live.Reference;
         }
         else if (failed)
         {
