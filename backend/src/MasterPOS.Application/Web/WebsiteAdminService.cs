@@ -20,6 +20,11 @@ public interface IWebsiteAdminService
 
     Task<IReadOnlyList<WebOrderAdminDto>> ListOrdersAsync(CancellationToken ct = default);
     Task UpdateFulfilmentAsync(Guid webOrderId, UpdateFulfilmentRequest request, CancellationToken ct = default);
+
+    /// <summary>Takes the money back off a paid web order: every payment on the
+    /// bill is removed through the ordinary service (so Day End, the journal
+    /// and the reports see the reversal) and the web row becomes Refunded.</summary>
+    Task RefundPaymentAsync(Guid webOrderId, CancellationToken ct = default);
 }
 
 public sealed class WebsiteAdminService : IWebsiteAdminService
@@ -137,6 +142,7 @@ public sealed class WebsiteAdminService : IWebsiteAdminService
 
         var webOrders = await _db.WebOrders.AsNoTracking()
             .Include(w => w.Order).ThenInclude(o => o.Customer)
+            .Include(w => w.Order).ThenInclude(o => o.Payments)
             .Where(w => w.CompanyId == companyId && !w.IsDeleted)
             .OrderByDescending(w => w.PlacedAtUtc)
             .Take(OrderListLimit)
@@ -161,7 +167,7 @@ public sealed class WebsiteAdminService : IWebsiteAdminService
                 w.TrackingCode,
                 w.PlacedAtUtc,
                 w.FulfilmentStatus.ToString(),
-                w.PaymentStatus.ToString(),
+                WebOrderStatus.EffectivePayment(w).ToString(),
                 w.PaymentMethod?.ToString().ToLowerInvariant() ?? "cash",
                 w.Order.GrandTotalAmount,
                 w.DeliveryFee ?? 0m,
@@ -205,6 +211,35 @@ public sealed class WebsiteAdminService : IWebsiteAdminService
         if (note != null)
             web.FulfilmentNote = note;
 
+        await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Takes the money back off a paid web order. Every payment on the
+    /// bill goes through <see cref="IOrderService.RemovePaymentAsync"/> (the
+    /// ordinary reversal — same guards, same audit, same effect on Day End as
+    /// the counter's own "remove payment"), so a refund can never disagree with
+    /// the books. A closed bill refuses, with the service's own message: settle
+    /// or void at the counter first.</summary>
+    public async Task RefundPaymentAsync(Guid webOrderId, CancellationToken ct = default)
+    {
+        var web = await _db.WebOrders
+                .Include(w => w.Order)
+                .FirstOrDefaultAsync(w => w.Id == webOrderId
+                    && w.CompanyId == _currentUser.CompanyId && !w.IsDeleted, ct)
+            ?? throw new AppException("That website order no longer exists.");
+
+        var payments = await _db.OrderPayments.AsNoTracking()
+            .Where(p => p.OrderId == web.OrderId && !p.IsDeleted)
+            .ToListAsync(ct);
+
+        if (payments.Count == 0)
+            throw new AppException("Nothing has been recorded against this order — there is nothing to refund.");
+
+        foreach (var payment in payments)
+            await _orders.RemovePaymentAsync(web.OrderId, payment.Id, ct);
+
+        web.PaymentStatus = WebPaymentStatus.Refunded;
+        web.PaidAtUtc = null;
         await _db.SaveChangesAsync(ct);
     }
 

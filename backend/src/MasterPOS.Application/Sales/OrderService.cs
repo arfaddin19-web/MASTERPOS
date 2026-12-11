@@ -1713,6 +1713,119 @@ public class OrderService : IOrderService
 		}
 	}
 
+	/// <summary>How many more units of each product can be sold right now, under
+	/// exactly the rules <see cref="AssertStockAvailableAsync"/> enforces at settle
+	/// time: the same ledger sums, the same AllowNegativeStock switch, and the same
+	/// split (plain Service = nothing behind it, Recipe = its BOM ingredients,
+	/// everything else = the product itself). A menu that shows an item as
+	/// available can therefore never be contradicted when the cashier closes the
+	/// bill.</summary>
+	public async Task<IReadOnlyDictionary<Guid, StockAvailability>> GetStockAsync(
+		Guid companyId, IReadOnlyCollection<Guid> productIds, CancellationToken ct)
+	{
+		var result = new Dictionary<Guid, StockAvailability>();
+		if (productIds == null || productIds.Count == 0)
+			return result;
+
+		var ids = productIds.Distinct().ToList();
+
+		// A shop that allows negative stock sells whatever it likes — close-bill
+		// skips its check too, so the menu must not second-guess that choice.
+		var allowNegative = await _db.Companies.AsNoTracking()
+			.Where(c => c.Id == companyId)
+			.Select(c => c.AllowNegativeStock)
+			.SingleAsync(ct);
+		if (allowNegative)
+		{
+			foreach (var id in ids)
+				result[id] = new StockAvailability(true, null);
+			return result;
+		}
+
+		var products = await _db.Products.AsNoTracking()
+			.Where(p => ids.Contains(p.Id))
+			.Select(p => new { p.Id, p.ProductType, p.IsRecipe })
+			.ToListAsync(ct);
+		var found = products.ToDictionary(p => p.Id);
+
+		var stocked = new List<Guid>();
+		var recipes = new List<Guid>();
+		foreach (var id in ids)
+		{
+			if (!found.TryGetValue(id, out var p))
+			{
+				result[id] = new StockAvailability(false, 0m);   // vanished mid-request
+				continue;
+			}
+			if (p.ProductType == ProductType.Service && !p.IsRecipe)
+			{
+				result[id] = new StockAvailability(true, null);   // nothing behind it
+				continue;
+			}
+			if (p.ProductType == ProductType.Service)
+				recipes.Add(id);
+			else
+				stocked.Add(id);
+		}
+
+		// Recipes are made of components; everything else is checked itself.
+		List<(Guid FinishedProductId, Guid ComponentProductId, decimal Quantity)> bom;
+		if (recipes.Count == 0)
+		{
+			bom = new List<(Guid FinishedProductId, Guid ComponentProductId, decimal Quantity)>();
+		}
+		else
+		{
+			var rows = await (from b in _db.ProductBoms.AsNoTracking()
+							 where recipes.Contains(b.FinishedProductId) && !b.IsDeleted
+							 select new { b.FinishedProductId, b.ComponentProductId, b.Quantity })
+				.ToListAsync(ct);
+			bom = rows.Select(x => (x.FinishedProductId, x.ComponentProductId, x.Quantity)).ToList();
+		}
+
+		var ledgerIds = stocked.Union(bom.Select(b => b.ComponentProductId)).ToList();
+		var balances = ledgerIds.Count == 0
+			? new Dictionary<Guid, decimal>()
+			: await _db.StockLedgerEntries.AsNoTracking()
+				.Where(e => e.CompanyId == companyId && ledgerIds.Contains(e.ProductId))
+				.GroupBy(e => e.ProductId)
+				.Select(g => new
+				{
+					g.Key,
+					Balance = g.Sum(e => e.QuantityIn) - g.Sum(e => e.QuantityOut)
+				})
+				.ToDictionaryAsync(x => x.Key, x => x.Balance, ct);
+
+		foreach (var id in stocked)
+		{
+			var onHand = balances.GetValueOrDefault(id);
+			result[id] = new StockAvailability(onHand >= 1m, onHand);
+		}
+
+		foreach (var id in recipes)
+		{
+			var components = bom.Where(b => b.FinishedProductId == id).ToList();
+			// A Recipe with no BOM behind it checks nothing — close-bill does
+			// the same (no ingredients means nothing to deduct).
+			if (components.Count == 0)
+			{
+				result[id] = new StockAvailability(true, null);
+				continue;
+			}
+			// How many complete servings the ingredients allow.
+			var units = decimal.MaxValue;
+			foreach (var component in components)
+			{
+				if (component.Quantity <= 0) continue;
+				var balance = balances.GetValueOrDefault(component.ComponentProductId);
+				units = Math.Min(units, Math.Floor(balance / component.Quantity));
+			}
+			result[id] = new StockAvailability(units >= 1m, units == decimal.MaxValue ? (decimal?)null : units);
+		}
+
+		return result;
+	}
+
 	/// <summary>When Company.AllowNegativeStock is off, closing a bill must not leave
 	/// any stocked product â€” or, for a Recipe line, any BOM ingredient â€” with less
 	/// than the bill needs on hand. Mirrors DeductStockAsync's per-line semantics

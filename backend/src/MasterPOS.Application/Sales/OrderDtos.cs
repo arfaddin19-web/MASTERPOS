@@ -36,6 +36,12 @@ public record OrderDto(
 /// from the zone the customer picked — never from the request body).</param>
 public record AddOrderLineRequest(Guid ProductId, decimal Quantity, string? Note, decimal? UnitPrice = null);
 
+/// <summary>Stock answer for one product: how many MORE units can be sold.
+/// <paramref name="UnitsAvailable"/> is null when nothing is tracked behind
+/// the item (a plain Service, or a company that allows negative stock) — such
+/// items are always available.</summary>
+public record StockAvailability(bool Available, decimal? UnitsAvailable);
+
 /// <param name="Reason">Optional cancel reason — set when this update reduces a
 /// line's quantity (a partial-item cancellation), mirroring RemoveLineRequest so
 /// the audit trail on OrderLine.CancelReason is complete.</param>

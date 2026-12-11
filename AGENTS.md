@@ -263,11 +263,27 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
   see a QR whose reference we are not polling;
   (5) this machine's **licence expired mid-slice** (402 on every `/api` call incl. `/api/web`) —
   renewed with `C:\MASTERPOS-keys\extend-license.ps1 -Preset 1m -Apply` (no restart needed).
-- **Tests now: `WebOrderTests` (13) + `WebCheckoutTests` (8)** — plus the picture routes,
+- **Tests now: `WebOrderTests` (13) + `WebCheckoutTests` (10)** — plus the picture routes,
   checkout options hiding unconfigured providers, the fee landing as a `Delivery Charge` line,
   min-order refusal before any write, payment-method gating, tracking-code-as-credential,
-  area CRUD, and staff cancel cancelling the POS bill. Full suite 11/12: **13 failed /
+  area CRUD, staff cancel cancelling the POS bill, out-of-stock reported+refused, and a
+  counter-paid bill reading Paid then Refunded. Full suite 11/12: **13 failed /
   296 passed / 309**, classifier exit 0.
+- **Stock-aware menu + refunds + panel filter (11/12/2026):** `GET /api/web/menu` carries
+  `available`/`stock` computed by the NEW `IOrderService.GetStockAsync` — the same ledger,
+  the same `AllowNegativeStock` switch and the same Recipe/BOM split as `CloseBillAsync`, so
+  the menu can never promise what settle refuses; the order route re-checks against the
+  QUANTITY REQUESTED (grouped). The panel gained a Refund action (`RemovePaymentAsync` —
+  the counter's own reversal) and an open/paid/cancelled filter.
+  **TRAPS:** (1) `GetStockAsync(companyId, …)` takes the company as a PARAMETER — the menu
+  request is anonymous and `ICurrentUserContext` throws there (the menu500'd until fixed);
+  (2) EF expression trees forbid BOTH optional args and NAMED args in a projection — the new
+  `WebMenuItemDto` fields must be passed positionally as `true, null`; (3) a test product with
+  no ledger row reads as SOLD OUT in a company that forbids negative stock — tests must create
+  an opening voucher (`MastersTestHelpers.CreateStockedProductAsync`), otherwise every ordering
+  test fails with "out of stock"; (4) payment status is now DERIVED
+  (`WebOrderStatus.EffectivePayment`) because a cash bill settled at the counter never tells
+  the website anything — without it the tracker said "Pending" forever.
 - PS 5.1 traps hit on the way: `Set-Content -Encoding UTF8` writes a **BOM** (write
   `config.js` as ASCII), and a JSON insert must keep its **leading comma** — a missing one
   silently produces an invalid live `appsettings.json` (backup + `ConvertFrom-Json` verify

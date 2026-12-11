@@ -125,10 +125,25 @@ public sealed class WebOrderIngestService
                 p.SalePrice,
                 p.Category != null ? p.Category.Name : null,
                 p.ImagePath,
-                p.SortOrder ?? 0)
+                p.SortOrder ?? 0,
+                // Expression trees allow neither optional nor NAMED arguments —
+                // availability is filled in from the stock lookup just below.
+                true,
+                null)
         ).ToListAsync(ct);
 
-        return items;
+        if (items.Count == 0) return items;
+
+        // Availability uses the POS's OWN stock rules (same ledger, same
+        // AllowNegativeStock switch, same Recipe/BOM semantics as close-bill),
+        // so "Add" can never be offered for something the cashier would then
+        // be unable to settle.
+        var stock = await _orders.GetStockAsync(companyId, items.Select(i => i.Id).ToList(), ct);
+        return items
+            .Select(i => stock.TryGetValue(i.Id, out var s)
+                ? i with { Available = s.Available, Stock = s.UnitsAvailable }
+                : i)
+            .ToList();
     }
 
     /// <summary>On-disk picture of a PUBLISHED item, for the website's menu
@@ -367,7 +382,7 @@ public sealed class WebOrderIngestService
         return new OrderTrackingDto(
             order.OrderNumber,
             web.FulfilmentStatus.ToString(),
-            web.PaymentStatus.ToString(),
+            WebOrderStatus.EffectivePayment(web).ToString(),
             web.PaymentMethod?.ToString().ToLowerInvariant() ?? "cash",
             order.SubTotalAmount - fee,     // goods only: the fee is its own line
             fee,
@@ -759,6 +774,24 @@ public sealed class WebOrderIngestService
                 || p.ProductType is ProductType.Consumable or ProductType.Raw)
                 throw new AppException($"'{p.Name}' is no longer available.");
             prices[id] = p.SalePrice;
+        }
+
+        // Stock: the same rules close-bill enforces, checked against the
+        // QUANTITY REQUESTED (grouped, so two lines of the same dish count
+        // together). Without this, "1 left" would happily accept an order for
+        // three and fail when the cashier settles it.
+        var stock = await _orders.GetStockAsync(companyId, ids, ct);
+        var needed = lines.GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+        foreach (var pair in needed)
+        {
+            if (!byId.TryGetValue(pair.Key, out var p)) continue;   // already reported above
+            if (!stock.TryGetValue(pair.Key, out var s) || !s.Available)
+                throw new AppException($"'{p.Name}' is out of stock right now.");
+            if (s.UnitsAvailable is decimal units && units < pair.Value)
+                throw new AppException(
+                    units <= 0
+                        ? $"'{p.Name}' is out of stock right now."
+                        : $"Only {units:0.###} of '{p.Name}' left — order {units:0.###} or fewer.");
         }
 
         return prices;

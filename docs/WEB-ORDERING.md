@@ -40,6 +40,7 @@ browser ──GET  /api/web/menu ──────────────▶ p
 | `GET/POST/PUT/DELETE /api/website/delivery-zones` | The delivery AREAS the checkout offers — name, areas covered, charge, minimum order, sort. This is where the client sets pricing by distance. |
 | `GET /api/website/orders` | Web orders newest first (both status ladders + whatever the provider last said). |
 | `PATCH /api/website/orders/{id}/fulfilment` | Received → Preparing → OutForDelivery → Delivered, or **Cancelled — which also cancels the POS bill** through `OrderService.CancelAsync` (its guards apply: payments, kitchen-released lines). |
+| `POST /api/website/orders/{id}/refund` | Takes the money back: every payment on the bill is removed through `RemovePaymentAsync` (same reversal the counter uses) and the web row becomes `Refunded`. Refuses when nothing was recorded, and a closed bill refuses with the service's own message. |
 
 Two rate-limit policies, deliberately separate: `weborders`
 (`WebOrders:MaxOrdersPerWindow`, default 20/5 min per IP) for orders and
@@ -177,6 +178,34 @@ permissions (there is no `[Authorize]` to satisfy) and dies with the request.
 Masters → item → **Show on website** (+ optional website description), i.e.
 `Product.IsOnlineVisible`. Nothing else reaches the public menu.
 
+## Stock — the menu never offers what close-bill would refuse
+
+`GET /api/web/menu` carries `available` + `stock` per dish, computed by
+`IOrderService.GetStockAsync` with **exactly** the rules `CloseBillAsync`
+enforces (same `StockLedgerEntries` sums, same `Company.AllowNegativeStock`
+switch, same split: plain Service = nothing behind it, Recipe = its BOM
+ingredients, everything else = the product itself). The order route repeats
+the check against the QUANTITY REQUESTED (grouped, so two lines of the same
+dish count together), so:
+
+- an out-of-stock dish loses its **Add** button and reads *Sold out*;
+- ordering it anyway → `400 "'X' is out of stock right now."` with nothing written;
+- a shop with `AllowNegativeStock = true` (the local install) sees everything
+  available, exactly as its own close-bill behaves.
+
+The company id is a **parameter** of `GetStockAsync`, not read from
+`ICurrentUserContext`: the menu request is anonymous, and that context throws
+without a principal (found the hard way — the menu500'd).
+
+## Payment status is DERIVED, not just stored
+
+`Web.Orders.PaymentStatus` only moves when the WEBSITE learns something (a
+provider confirming a QR). A cash order settled at the counter teaches the
+website nothing, so `WebOrderStatus.EffectivePayment` derives the displayed
+value: a stored `Refunded`/`Failed` wins, otherwise **fully paid on the bill**
+reads as `Paid` whoever collected it. The tracker and the panel both use it —
+otherwise a customer who paid cash would be told "Pending" forever.
+
 ## The website
 
 | File | Role |
@@ -228,26 +257,24 @@ Invoke-WebRequest http://127.0.0.1:5285/api/web/orders/AAAAAAAAAAAAAAAAAAAAAA   
 Invoke-WebRequest http://127.0.0.1:5285/api/website/delivery-zones -Headers @{Authorization="Bearer $token"}
 ```
 
-Tests: `WebOrderTests.cs` (13) and `WebCheckoutTests.cs` (8) — disabled=404,
+Tests: `WebOrderTests.cs` (13) and `WebCheckoutTests.cs` (10) — disabled=404,
 wrong key=401, menu only published items, order → open bill with tracking
 code attributed to the `website` user, repeat customer matched by phone,
 branded-host tenant resolution, never-500 on an unresolvable host, the three
 picture routes, checkout options hiding unconfigured providers, the delivery
 charge landing as a `Delivery Charge` line, delivery-without-area and
 under-minimum refused before any write, payment-method gating, the tracking
-code as the only key, area CRUD (incl. duplicate-name refusal), and staff
-status moves where **cancelling also cancels the POS bill**.
+code as the only key, area CRUD (incl. duplicate-name refusal), staff status
+moves where **cancelling also cancels the POS bill**, an out-of-stock item
+reported and refused, and a counter-paid bill reading as Paid then Refunded
+(payments actually come off the bill).
 
 ## Deliberately not built yet (next slices)
 
-- **Full ops board** — the panel lists orders with status buttons; a
-  card-per-order screen with times, filters and sounds is not built.
+- **Full ops board** — the panel lists orders with a status filter and
+  action buttons; a card-per-column board with times and sounds is not built.
 - **Payment webhooks / Khalti** — confirmation is poll-only; Khalti has no
-  service at all (enum exists).
-- **Refunds** — `WebPaymentStatus.Refunded` exists but nothing sets it; a
-  cancelled paid order keeps its recorded payment (refund at the provider,
-  then settle in the POS).
-- **Stock-aware menu** — stock is only asserted at close-bill, so an oversold
-  dish opens fine and fails when the cashier settles it.
-- **Delivery zones with live distances** — areas are manual (by design, see
-  above); a Google Distance Matrix integration would need an API key.
+  service at all (enum exists) and needs merchant credentials.
+- **Delivery zones with live distances** — areas are manual by the client's
+  choice; a Google Distance Matrix integration would need an API key and the
+  shop's coordinates.

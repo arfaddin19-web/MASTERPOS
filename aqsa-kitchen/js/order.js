@@ -162,15 +162,22 @@
                    'alt="" loading="lazy" onerror="this.remove()">' +
             '</div>'
           : '';
-        return '<div class="menu-row' + (thumb ? ' menu-row--pic' : '') + '">' +
+        // The server decides availability with the POS's own stock rules, so
+        // an out-of-stock dish loses its Add button instead of failing later.
+        var available = item.available !== false;
+        var action = available
+          ? '<button type="button" class="btn-add" data-add="' + esc(item.id) + '" ' +
+              'data-name="' + esc(item.name) + '" data-price="' + esc(item.price) + '">Add</button>'
+          : '<span class="soldout">Sold out</span>';
+        return '<div class="menu-row' + (thumb ? ' menu-row--pic' : '') +
+               (available ? '' : ' is-soldout') + '">' +
           thumb +
           '<div class="menu-row__body">' +
             '<h3>' + esc(item.name) + '</h3>' +
             (item.description ? '<p>' + esc(item.description) + '</p>' : '') +
           '</div>' +
           '<span class="price">' + money(item.price) + '</span>' +
-          '<button type="button" class="btn-add" data-add="' + esc(item.id) + '" ' +
-            'data-name="' + esc(item.name) + '" data-price="' + esc(item.price) + '">Add</button>' +
+          action +
         '</div>';
       }).join('');
       return '<div class="menu-group" data-category="' + esc(slug(cat)) + '">' +
@@ -286,12 +293,16 @@
   }
 
   // Dishes WITH a photo first (they are what makes the section look like a
-  // restaurant), then whatever fills the row up to three.
+  // restaurant), then whatever fills the row up to three — available items
+  // only, so the home page never advertises something that cannot be ordered.
   function renderSignature(items) {
     if (!els.signatureGrid) return;
-    var withPhoto = items.filter(function (i) { return !!i.imagePath; });
-    var withoutPhoto = items.filter(function (i) { return !i.imagePath; });
+    var live = items.filter(function (i) { return i.available !== false; });
+    var soldOut = items.filter(function (i) { return i.available === false; });
+    var withPhoto = live.filter(function (i) { return !!i.imagePath; });
+    var withoutPhoto = live.filter(function (i) { return !i.imagePath; });
     var picks = withPhoto.concat(withoutPhoto).slice(0, 3);
+    if (picks.length < 3) picks = picks.concat(soldOut.slice(0, 3 - picks.length));
 
     els.signatureGrid.innerHTML = picks.map(function (item) {
       return '<article class="card card--dish">' +
@@ -307,10 +318,13 @@
     }).join('');
   }
 
-  // Four dishes in the POS's own display order (SortOrder), photos included.
+  // Four dishes in the POS's own display order (SortOrder), photos included —
+  // available ones first, so the preview never advertises a sold-out dish.
   function renderPreview(items) {
     if (!els.previewList) return;
-    els.previewList.innerHTML = items.slice(0, 4).map(function (item) {
+    var live = items.filter(function (i) { return i.available !== false; });
+    var picks = live.concat(items.filter(function (i) { return i.available === false; })).slice(0, 4);
+    els.previewList.innerHTML = picks.map(function (item) {
       var thumb = item.imagePath
         ? '<div class="menu-row__thumb" data-initial="' + esc(initial(item.name)) + '">' +
             '<img src="' + esc(api('/api/web/products/' + item.id + '/image')) + '" alt="" loading="lazy" onerror="this.remove()">' +
@@ -380,6 +394,16 @@
     ['customerName', 'phone', 'address', 'area'].forEach(function (f) { showFieldError(f, problems.indexOf(f) >= 0); });
     if (problems.length) {
       els.form.querySelector('[data-error-for="' + problems[0] + '"]').scrollIntoView({ block: 'center' });
+      return;
+    }
+
+    // The area's minimum: say it here as well as in the summary, so the
+    // customer never submits a basket the server will only refuse.
+    if (underMinimum()) {
+      if (els.minOrderNote) {
+        els.minOrderNote.hidden = false;
+        els.minOrderNote.scrollIntoView({ block: 'center' });
+      }
       return;
     }
 
@@ -564,6 +588,28 @@
     els.sumFee.textContent = money(fee);
     els.sumTotal.textContent = money(subtotal + fee);
     els.summary.hidden = false;
+
+    // Say it BEFORE the server rejects it: each area can carry a minimum,
+    // and a customer who only learns at submit time has wasted a form.
+    if (els.minOrderNote) {
+      if (zone && zone.minOrder && subtotal < zone.minOrder) {
+        els.minOrderNote.hidden = false;
+        els.minOrderNote.textContent =
+          'The ' + zone.name + ' area needs a minimum order of ' + money(zone.minOrder) +
+          ' — add ' + money(zone.minOrder - subtotal) + ' more to check out.';
+      } else {
+        els.minOrderNote.hidden = true;
+      }
+    }
+  }
+
+  /** Under-minimum baskets are refused server-side too; this just says it first. */
+  function underMinimum() {
+    if (els.form.fulfilment.value !== 'delivery') return false;
+    var zone = selectedZone();
+    if (!zone || !zone.minOrder) return false;
+    var subtotal = cart.reduce(function (sum, line) { return sum + line.price * line.quantity; }, 0);
+    return subtotal < zone.minOrder;
   }
 
   // ---------------------------------------------------------- online payment ---
@@ -727,6 +773,7 @@
       sumFeeRow: $('#sum-fee-row'),
       sumFee: $('#sum-fee'),
       sumTotal: $('#sum-total'),
+      minOrderNote: $('#min-order-note'),
       viewPay: $('#cart-view-pay'),
       payAmount: $('#pay-amount'),
       payQrBox: $('#pay-qr-box'),

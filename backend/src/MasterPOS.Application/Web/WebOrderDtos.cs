@@ -12,6 +12,12 @@ namespace MasterPOS.Application.Web;
 
 /// <summary>One dish that is published to the website
 /// (<c>Product.IsOnlineVisible</c> + active + sellable at the POS).</summary>
+/// <param name="Available">False when the shop has run out — the site greys
+/// the item out instead of letting a customer order something that would fail
+/// at close-bill. Computed with the POS's own stock rules.</param>
+/// <param name="Stock">How many more are on hand, or null when nothing is
+/// tracked behind the item (a plain Service) or the shop allows negative
+/// stock.</param>
 public record WebMenuItemDto(
     Guid Id,
     string Name,
@@ -19,7 +25,9 @@ public record WebMenuItemDto(
     decimal Price,
     string? Category,
     string? ImagePath,
-    int SortOrder);
+    int SortOrder,
+    bool Available = true,
+    decimal? Stock = null);
 
 /// <param name="ProductId">Must come from <c>GET /api/web/menu</c> — anything
 /// else is rejected (400) so a crafted request cannot order an item the shop

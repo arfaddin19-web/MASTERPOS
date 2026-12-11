@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using MasterPOS.Application.Sales;
 using MasterPOS.Application.Web;
 using MasterPOS.Domain.Common;
 using MasterPOS.Infrastructure.Persistence;
@@ -49,10 +50,11 @@ public class WebCheckoutTests
 
     private async Task<Guid> CreatePublishedProductAsync(decimal salePrice)
     {
-        var unit = await MastersTestHelpers.CreateUnitAsync(_fixture.AdminClient);
-        var product = await MastersTestHelpers.CreateProductAsync(
-            _fixture.AdminClient, unit.Id, "Web Checkout Item", salePrice: salePrice,
-            isOnlineVisible: true);
+        // Stocked as well as published: the test company forbids negative
+        // stock, so a product with no ledger row is legitimately "sold out".
+        var product = await MastersTestHelpers.CreateStockedProductAsync(
+            _fixture.AdminClient, _fixture.BranchId, salePrice: salePrice,
+            name: "Web Checkout Item", isOnlineVisible: true);
         return product.Id;
     }
 
@@ -246,6 +248,108 @@ public class WebCheckoutTests
         var wrong = await client.GetAsync("/api/web/orders/AAAAAAAAAAAAAAAAAAAAAA");
         Assert.Equal(HttpStatusCode.NotFound, wrong.StatusCode);
         Assert.Contains("tracking code", await wrong.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ------------------------------------------------------------------
+    // Stock: the menu must never offer what close-bill would refuse
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task An_out_of_stock_item_is_reported_and_refused()
+    {
+        // Published but never stocked. This company forbids negative stock
+        // (checked), so zero ledger rows legitimately means zero on hand.
+        var unit = await MastersTestHelpers.CreateUnitAsync(_fixture.AdminClient);
+        var empty = (await MastersTestHelpers.CreateProductAsync(
+            _fixture.AdminClient, unit.Id, "Never Stocked", salePrice: 300m, isOnlineVisible: true)).Id;
+        var stocked = await CreatePublishedProductAsync(salePrice: 250m);
+
+        using var host = WebHost();
+        var client = host.CreateClient();
+
+        var menu = await client.GetFromJsonAsync<List<WebMenuItemDto>>("/api/web/menu");
+        Assert.NotNull(menu);
+        Assert.True(menu!.Single(m => m.Id == stocked).Available, "a stocked item must be sellable");
+        Assert.False(menu.Single(m => m.Id == empty).Available, "an item with no stock must read as sold out");
+
+        var response = await client.PostAsJsonAsync("/api/web/orders", new CreateWebOrderRequest(
+            SiteKey: SiteKey,
+            CustomerName: "Stock Test",
+            Phone: ApiTestFixture.Unique("93"),
+            Fulfilment: "pickup",
+            Address: null,
+            CustomerNote: null,
+            Items: new[] { new WebOrderLineRequest(empty, 1, null) }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("out of stock", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        // ...and nothing was written for it.
+        await using var db = NewDb();
+        Assert.False(await db.WebOrders.AsNoTracking()
+            .AnyAsync(w => w.CompanyId == _fixture.CompanyId && w.Phone == null));
+    }
+
+    // ------------------------------------------------------------------
+    // Money: a bill settled at the counter must read as paid, and a refund
+    // must take the money back off the bill.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_bill_paid_at_the_counter_reads_as_paid_and_can_be_refunded()
+    {
+        var product = await CreatePublishedProductAsync(salePrice: 200m);
+
+        using var host = WebHost();
+        var client = host.CreateClient();
+
+        var placed = await client.PostAsJsonAsync("/api/web/orders", new CreateWebOrderRequest(
+            SiteKey: SiteKey,
+            CustomerName: "Refund Test",
+            Phone: ApiTestFixture.Unique("92"),
+            Fulfilment: "pickup",
+            Address: null,
+            CustomerNote: null,
+            Items: new[] { new WebOrderLineRequest(product, 1, null) }));
+        Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
+        var order = await placed.ReadAsAsync<CreateWebOrderResponse>();
+
+        await using var db = NewDb();
+        var bill = await db.Orders.AsNoTracking().SingleAsync(
+            o => o.OrderNumber == order.OrderNumber && o.CompanyId == _fixture.CompanyId);
+        var web = await db.WebOrders.AsNoTracking().SingleAsync(w => w.TrackingCode == order.TrackingCode);
+
+        // Nothing recorded yet: the panel must refuse rather than "refund"
+        // money that was never taken.
+        var tooEarly = await _fixture.AdminClient.PostAsync($"/api/website/orders/{web.Id}/refund", null);
+        Assert.Equal(HttpStatusCode.BadRequest, tooEarly.StatusCode);
+
+        // The rider/counter collects cash and the cashier records it exactly
+        // as they would for any walk-up bill.
+        var paid = await _fixture.AdminClient.PostAsJsonAsync(
+            $"/api/sales/orders/{bill.Id}/payments",
+            new AddPaymentRequest(200m, nameof(PaymentMode.Cash), "Collected on pickup", null, null, null));
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+
+        // The customer's tracker must say Paid now — not the stale "Pending"
+        // the website row was written with (nobody tells the website about a
+        // counter payment, so it is DERIVED from the bill).
+        var tracked = await client.GetFromJsonAsync<OrderTrackingDto>($"/api/web/orders/{order.TrackingCode}");
+        Assert.Equal("Paid", tracked!.PaymentStatus);
+
+        // And the panel's refund takes it back off the bill.
+        var refunded = await _fixture.AdminClient.PostAsync($"/api/website/orders/{web.Id}/refund", null);
+        Assert.Equal(HttpStatusCode.NoContent, refunded.StatusCode);
+
+        await using var db2 = NewDb();
+        Assert.Equal(0, await db2.OrderPayments.AsNoTracking()
+            .CountAsync(p => p.OrderId == bill.Id && !p.IsDeleted));
+        var after = await db2.WebOrders.AsNoTracking().SingleAsync(w => w.Id == web.Id);
+        Assert.Equal(WebPaymentStatus.Refunded, after.PaymentStatus);
+
+        // The tracker follows the refund too.
+        var trackedAfter = await client.GetFromJsonAsync<OrderTrackingDto>($"/api/web/orders/{order.TrackingCode}");
+        Assert.Equal("Refunded", trackedAfter!.PaymentStatus);
     }
 
     // ------------------------------------------------------------------

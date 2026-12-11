@@ -9,6 +9,17 @@ public interface IOrderService
     /// What the POS screen's table grid and order tabs are built from.</summary>
     Task<IReadOnlyList<OrderDto>> ListOpenAsync(CancellationToken ct = default);
 
+    /// <summary>How many more units of each product can be sold right now, under
+    /// EXACTLY the rules <c>CloseBillAsync</c> enforces (same ledger, same
+    /// AllowNegativeStock switch, same Recipe/BOM semantics) — so a menu that
+    /// shows an item as available can never be contradicted at settle time.
+    /// <c>UnitsAvailable</c> is null for things with no stock behind them
+    /// (plain Services) or when the company allows negative stock.
+    /// The company is a PARAMETER because the website's menu request is
+    /// anonymous — <c>ICurrentUserContext</c> would throw there.</summary>
+    Task<IReadOnlyDictionary<Guid, StockAvailability>> GetStockAsync(
+        Guid companyId, IReadOnlyCollection<Guid> productIds, CancellationToken ct = default);
+
     Task<OrderDto> AddLineAsync(Guid orderId, AddOrderLineRequest request, CancellationToken ct = default);
     Task<OrderDto> UpdateLineAsync(Guid orderId, Guid lineId, UpdateOrderLineRequest request, CancellationToken ct = default);
     Task<OrderDto> RemoveLineAsync(Guid orderId, Guid lineId, RemoveLineRequest request, CancellationToken ct = default);

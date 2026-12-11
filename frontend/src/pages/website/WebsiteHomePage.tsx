@@ -5,6 +5,7 @@ import {
   deleteDeliveryZone,
   listDeliveryZones,
   listWebOrders,
+  refundWebOrder,
   updateDeliveryZone,
   updateWebOrderFulfilment,
 } from '../../api/website';
@@ -83,10 +84,20 @@ export function WebsiteHomePage() {
 function OrdersPanel() {
   const queryClient = useQueryClient();
   const orders = useQuery({ queryKey: ['web-orders'], queryFn: listWebOrders, refetchInterval: 15000 });
+  // The board's filter: what still needs the kitchen (open) vs what is done
+  // (paid/delivered) vs what died (cancelled). "Open" is the default because
+  // that is the list a busy kitchen actually works through.
+  const [filter, setFilter] = useState<'open' | 'all' | 'paid' | 'cancelled'>('open');
 
   const move = useMutation({
     mutationFn: ({ id, status, note }: { id: string; status: string; note?: string }) =>
       updateWebOrderFulfilment(id, status, note),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['web-orders'] }),
+    onError: (error: Error) => window.alert(error.message),
+  });
+
+  const refund = useMutation({
+    mutationFn: refundWebOrder,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['web-orders'] }),
     onError: (error: Error) => window.alert(error.message),
   });
@@ -102,7 +113,22 @@ function OrdersPanel() {
   if (orders.isLoading) return <p>Loading website orders…</p>;
   if (orders.isError) return <p>Could not load website orders.</p>;
 
-  const rows = orders.data ?? [];
+  const all = orders.data ?? [];
+  const rows = all.filter((o) =>
+    filter === 'all'
+      ? true
+      : filter === 'cancelled'
+        ? o.fulfilmentStatus === 'Cancelled'
+        : filter === 'paid'
+          ? o.paymentStatus === 'Paid'
+          : o.fulfilmentStatus !== 'Cancelled' && o.paymentStatus !== 'Paid',
+  );
+
+  const counts = {
+    open: all.filter((o) => o.fulfilmentStatus !== 'Cancelled' && o.paymentStatus !== 'Paid').length,
+    paid: all.filter((o) => o.paymentStatus === 'Paid').length,
+    cancelled: all.filter((o) => o.fulfilmentStatus === 'Cancelled').length,
+  };
 
   return (
     <div>
@@ -111,7 +137,24 @@ function OrdersPanel() {
         Cancelling here cancels the bill in the POS too.
       </p>
 
-      {rows.length === 0 && <div className="card">No website orders yet.</div>}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+        {([
+          ['open', `Needs action (${counts.open})`],
+          ['paid', `Paid (${counts.paid})`],
+          ['cancelled', `Cancelled (${counts.cancelled})`],
+          ['all', `All (${all.length})`],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            className={filter === key ? 'btn btn-primary' : 'btn'}
+            onClick={() => setFilter(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {rows.length === 0 && <div className="card">No website orders in this view.</div>}
 
       {rows.map((order) => (
         <div className="card" key={order.id} style={{ marginBottom: 12, padding: 16 }}>
@@ -123,7 +166,10 @@ function OrdersPanel() {
             <span
               style={pill(
                 order.paymentStatus,
-                order.paymentStatus === 'Paid' ? '#2f7d32' : order.paymentStatus === 'Failed' ? '#8a1f1f' : '#7a6a2a',
+                order.paymentStatus === 'Paid' ? '#2f7d32'
+                  : order.paymentStatus === 'Failed' ? '#8a1f1f'
+                  : order.paymentStatus === 'Refunded' ? '#5b6b5f'
+                  : '#7a6a2a',
               )}
             >
               {order.paymentStatus} · {order.paymentMethod}
@@ -167,6 +213,25 @@ function OrdersPanel() {
             >
               Cancel order
             </button>
+            {order.paymentStatus === 'Paid' && (
+              <button
+                className="btn"
+                disabled={refund.isPending}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Refund ${order.orderNumber} (${order.grandTotal})? ` +
+                        'This takes the payment back off the POS bill.',
+                    )
+                  ) {
+                    refund.mutate(order.id);
+                  }
+                }}
+                style={{ color: '#8a1f1f' }}
+              >
+                Refund payment
+              </button>
+            )}
             <a
               className="btn"
               href={`/site/track.html?code=${encodeURIComponent(order.trackingCode)}`}

@@ -60,12 +60,16 @@ public class WebOrderTests
 
     /// <summary>An item the operator has PUBLISHED — created through the same
     /// Masters product API the item form uses (the "show on website" tick), so
-    /// this is the real publish path, not a hand-flipped row.</summary>
+    /// this is the real publish path, not a hand-flipped row. It is also IN
+    /// STOCK (opening voucher), because a company that forbids negative stock
+    /// would otherwise read a fresh product as sold out.</summary>
     private async Task<Guid> CreateOnlineProductAsync(decimal salePrice, bool publish = true)
     {
-        var unit = await MastersTestHelpers.CreateUnitAsync(_fixture.AdminClient);
-        var product = await MastersTestHelpers.CreateProductAsync(
-            _fixture.AdminClient, unit.Id, "Web Item", salePrice: salePrice,
+        var product = await MastersTestHelpers.CreateStockedProductAsync(
+            _fixture.AdminClient,
+            _fixture.BranchId,
+            salePrice: salePrice,
+            name: "Web Item",
             isOnlineVisible: publish,
             onlineDescription: publish ? "Straight from the website" : null);
 

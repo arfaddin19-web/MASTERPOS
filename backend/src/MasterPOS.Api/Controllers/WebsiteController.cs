@@ -82,4 +82,18 @@ public class WebsiteController : ControllerBase
         }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
+
+    /// <summary>Takes the money back off a paid web order: the payments come
+    /// off the POS bill through the ordinary removal path (so the books, Day
+    /// End and the audit all see it), and the web row becomes Refunded.</summary>
+    [HttpPost("orders/{id:guid}/refund")]
+    public async Task<ActionResult> Refund(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            await _admin.RefundPaymentAsync(id, ct);
+            return NoContent();
+        }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 }

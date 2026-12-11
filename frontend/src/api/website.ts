@@ -25,6 +25,12 @@ export async function updateWebOrderFulfilment(id: string, status: string, note?
   await apiClient.patch(`/website/orders/${id}/fulfilment`, { status, note: note || null });
 }
 
+/** Takes the money back off a paid web order — the payments come off the POS
+ *  bill through the ordinary removal path, so the books stay honest. */
+export async function refundWebOrder(id: string) {
+  await apiClient.post(`/website/orders/${id}/refund`);
+}
+
 export async function listDeliveryZones() {
   const { data } = await apiClient.get<DeliveryZoneDto[]>('/website/delivery-zones');
   return data;

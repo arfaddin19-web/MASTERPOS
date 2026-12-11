@@ -1148,3 +1148,16 @@ body.cart-open { overflow: hidden; }
 @media (max-width: 860px) {
   .track-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Out of stock (the server says so, never a surprise at the till) */
+.menu-row.is-soldout { opacity: .55; }
+.menu-row.is-soldout .price { color: var(--ink-soft); }
+.soldout {
+  flex-shrink: 0;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1.5px dashed var(--ink-soft);
+  color: var(--ink-soft);
+  font-size: .9rem;
+  font-weight: 700;
+}

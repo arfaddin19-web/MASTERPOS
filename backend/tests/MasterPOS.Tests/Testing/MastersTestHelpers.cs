@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http;
+using MasterPOS.Application.Inventory;
 using MasterPOS.Application.Masters;
 
 namespace MasterPOS.Tests.Testing;
@@ -85,5 +88,36 @@ public static class MastersTestHelpers
             IsMember: null,
             Grade: null));
         return await response.ReadAsAsync<PartyDto>();
+    }
+
+    /// <summary>A published product that is actually IN STOCK. Without a
+    /// ledger row a company that forbids negative stock reads as sold out —
+    /// which the website now shows (and refuses to sell), exactly as
+    /// close-bill would. Returns the product so callers can assert on it.</summary>
+    public static async Task<ProductDto> CreateStockedProductAsync(
+        HttpClient client,
+        Guid branchId,
+        decimal salePrice = 150m,
+        string name = "Web Item",
+        bool isOnlineVisible = false,
+        string? onlineDescription = null)
+    {
+        var unit = await CreateUnitAsync(client);
+        var warehouse = await CreateWarehouseAsync(client, branchId, "Web Stock Store");
+        var product = await CreateProductAsync(
+            client, unit.Id, name, salePrice: salePrice,
+            defaultWarehouseId: warehouse.Id,
+            isOnlineVisible: isOnlineVisible, onlineDescription: onlineDescription);
+
+        var response = await client.PostJsonAsync("/api/inventory/opening-stock",
+            new CreateOpeningStockRequest(
+                warehouse.Id,
+                DateOnly.FromDateTime(DateTime.UtcNow),
+                null,
+                null,
+                [new CreateOpeningStockLineRequest(product.Id, 100m, 10m)]));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        return product;
     }
 }
