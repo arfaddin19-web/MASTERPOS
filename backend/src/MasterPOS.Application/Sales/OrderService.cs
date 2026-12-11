@@ -213,16 +213,24 @@ public class OrderService : IOrderService
 		{
 			throw new AppException("'" + product.Name + "' is inactive.");
 		}
+		// UnitPrice defaults to the shelf price. The website's delivery-charge
+		// line passes an explicit amount (the zone's fee, computed server-side
+		// from the area the customer picked); every other caller sends null and
+		// prices exactly as before.
+		var unitPrice = request.UnitPrice ?? product.SalePrice;
+		if (unitPrice < 0m)
+			throw new AppException("Price cannot be negative.");
+
 		OrderLine line = new OrderLine
 		{
 			OrderId = order.Id,
 			ProductId = product.Id,
 			Quantity = request.Quantity,
-			UnitPrice = product.SalePrice,
+			UnitPrice = unitPrice,
 			Note = request.Note,
 			KotStation = product.KotStation,
 			KotStatus = KotLineStatus.Pending,
-			LineTotalAmount = request.Quantity * product.SalePrice
+			LineTotalAmount = request.Quantity * unitPrice
 		};
 		_db.OrderLines.Add(line);
 		await _db.SaveChangesAsync(ct);

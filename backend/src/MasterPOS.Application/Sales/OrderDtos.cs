@@ -30,7 +30,11 @@ public record OrderDto(
     IReadOnlyList<OrderLineDto>? Lines = null, IReadOnlyList<OrderPaymentDto>? Payments = null,
     Guid? DiscountOfferId = null, string? DiscountOfferName = null);
 
-public record AddOrderLineRequest(Guid ProductId, decimal Quantity, string? Note);
+/// <param name="UnitPrice">Defaults to the product's shelf price when null.
+/// The ONLY caller that passes a value is the website's delivery-charge line,
+/// whose amount comes from the shop's own delivery areas (computed server-side
+/// from the zone the customer picked — never from the request body).</param>
+public record AddOrderLineRequest(Guid ProductId, decimal Quantity, string? Note, decimal? UnitPrice = null);
 
 /// <param name="Reason">Optional cancel reason — set when this update reduces a
 /// line's quantity (a partial-item cancellation), mirroring RemoveLineRequest so

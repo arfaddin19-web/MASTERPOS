@@ -3,6 +3,8 @@ using MasterPOS.Application.Common;
 using MasterPOS.Application.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using QRCoder;
 
 namespace MasterPOS.Api.Controllers;
 
@@ -93,7 +95,130 @@ public class WebOrdersController : ControllerBase
         return PhysicalFile(image.FullPath, image.ContentType);
     }
 
+    [HttpGet("orders/{code}/payment/qr.png")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> PaymentQr(string code, string? reference, CancellationToken ct)
+    {
+        if (!_options.Enabled)
+            return NotFound();
+
+        var payload = await _ingest.GetQrPayloadAsync(code, reference, ct);
+        if (payload is null)
+            return NotFound();
+
+        // Rendered from the STORED payload: asking the provider again would
+        // mint a second reference that nothing is polling.
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.Q);
+        var png = new PngByteQRCode(data).GetGraphic(12);
+
+        Response.Headers["Cache-Control"] = "no-store";
+        return File(png, "image/png");
+    }
+
+    /// <summary>Where the customer is: everything the confirmation and the
+    /// tracking page show, reachable only by the order's own 22-character
+    /// code (never by OrderId — see WebOrder.TrackingCode).</summary>
+    [HttpGet("orders/{code}")]
+    [ProducesResponseType(typeof(OrderTrackingDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<OrderTrackingDto>> Track(string code, CancellationToken ct)
+    {
+        if (!_options.Enabled)
+            return NotFound(new { message = "Online ordering is not enabled on this server." });
+
+        try
+        {
+            return Ok(await _ingest.GetTrackingAsync(code, ct));
+        }
+        catch (AppException ex)
+        {
+            // A wrong code is a normal customer mistake, not a crash.
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>Starts an online payment (Fonepay QR / eSewa page) for an
+    /// order that chose one of them at checkout. Site-key gated like the order
+    /// route, because this MOVES MONEY for an existing bill.</summary>
+    [HttpPost("orders/{code}/payment")]
+    [EnableRateLimiting("weborders")]
+    [ProducesResponseType(typeof(StartPaymentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<StartPaymentResponse>> StartPayment(string code, StartPaymentRequest request, CancellationToken ct)
+    {
+        if (!_options.Enabled)
+            return NotFound(new { message = "Online ordering is not enabled on this server." });
+        if (request is null || !_options.KeyMatches(request.SiteKey))
+            return Unauthorized(new { message = "This site is not connected to the kitchen." });
+
+        try
+        {
+            return Ok(await _ingest.StartPaymentAsync(code, request, ct));
+        }
+        catch (AppException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>Polls one attempt. Idempotent — once paid, every later poll
+    /// answers from our own row, and the money is recorded exactly once.
+    /// On its own rate-limit budget (see the "webpoll" policy): the checkout
+    /// polls every 5s, far faster than any order window allows.</summary>
+    [HttpPost("orders/{code}/payment/status")]
+    [EnableRateLimiting("webpoll")]
+    [ProducesResponseType(typeof(CheckPaymentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<CheckPaymentResponse>> PaymentStatus(string code, CheckPaymentRequest request, CancellationToken ct)
+    {
+        if (!_options.Enabled)
+            return NotFound(new { message = "Online ordering is not enabled on this server." });
+        if (request is null || !_options.KeyMatches(request.SiteKey))
+            return Unauthorized(new { message = "This site is not connected to the kitchen." });
+
+        try
+        {
+            return Ok(await _ingest.CheckPaymentAsync(code, request, ct));
+        }
+        catch (AppException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>Everything the checkout renders before the customer picks:
+    /// delivery areas (with the shop's charges) and the payment methods it
+    /// actually accepts. Public, like the menu — it is the shop's own
+    /// pricing, and hiding it would just make the checkout lie.</summary>
+    [HttpGet("checkout-options")]
+    [ProducesResponseType(typeof(CheckoutOptionsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CheckoutOptionsDto>> CheckoutOptions(CancellationToken ct)
+    {
+        if (!_options.Enabled)
+            return NotFound(new { message = "Online ordering is not enabled on this server." });
+
+        try
+        {
+            return Ok(await _ingest.GetCheckoutOptionsAsync(ct));
+        }
+        catch (AppException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpPost("orders")]
+    // The doc comment at the top of this class has always promised this
+    // attribute — it was never on the action, so the order route ran
+    // UNLIMITED (found while adding the payment routes). Orders move money
+    // and write to the POS; they get the same per-IP window as everything
+    // else here.
+    [EnableRateLimiting("weborders")]
     [ProducesResponseType(typeof(CreateWebOrderResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

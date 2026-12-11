@@ -77,6 +77,7 @@ import {
   UtilitiesImportExportPage,
   SettingsPage,
 } from './pages/UserSettingsPages';
+import { WebsiteHomePage } from './pages/website/WebsiteHomePage';
 
 /** The very first thing the app checks — no company yet means every route
  * except /setup is meaningless, so gate the whole tree on it once at boot. */
@@ -237,6 +238,9 @@ export default function App() {
 
       {/* Settings */}
       <Route path="/settings" element={<RequireAuth feature="BusinessSetting"><SettingsPage /></RequireAuth>} />
+      {/* The website's own panel (orders + delivery pricing) — kept out of
+          Settings on purpose: it runs the online shop, not the counter. */}
+      <Route path="/website" element={<RequireAuth feature="BusinessSetting"><WebsiteHomePage /></RequireAuth>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

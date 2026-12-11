@@ -111,6 +111,20 @@ public enum WebFulfilmentStatus { Received, Preparing, OutForDelivery, Delivered
 /// the two are told apart by <c>WebOrder.FonepayPrn</c> being null.</summary>
 public enum WebPaymentStatus { Pending, Paid, Failed, Refunded }
 
+/// <summary>The payment method the CUSTOMER chose at checkout. <c>Cash</c> means
+/// cash on delivery/handover — no money moves online, the rider or the counter
+/// collects. <c>Fonepay</c>/<c>ESewa</c> mean an online attempt exists (see
+/// <c>Web.PaymentAttempts</c>); the bill only counts as settled when an attempt
+/// reports Paid.</summary>
+public enum WebPaymentMethod { Cash, Fonepay, ESewa }
+
+/// <summary>Lifecycle of ONE online payment attempt against a web order.
+/// Initiated = the QR/payment page was created and nothing has arrived yet;
+/// Paid = the provider confirmed and the money is recorded on the bill;
+/// Failed = rejected or abandoned. A customer may try again, which starts a
+/// NEW row — attempts are never reused, so the history stays honest.</summary>
+public enum WebPaymentAttemptStatus { Initiated, Paid, Failed }
+
 public enum BalanceType { Dr, Cr }
 
 public enum AccountType { Asset, Liability, Equity, Income, Expense }

@@ -178,6 +178,7 @@ public DbSet<AttendanceFinalization> AttendanceFinalizations => Set<AttendanceFi
     public DbSet<DeliveryZone> DeliveryZones => Set<DeliveryZone>();
     public DbSet<WebCustomer> WebCustomers => Set<WebCustomer>();
     public DbSet<WebOrder> WebOrders => Set<WebOrder>();
+    public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

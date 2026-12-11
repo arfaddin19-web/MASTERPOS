@@ -331,10 +331,13 @@
   function showView(name) {
     els.viewList.hidden = name !== 'list';
     els.viewForm.hidden = name !== 'form';
+    els.viewPay.hidden = name !== 'pay';
     els.viewDone.hidden = name !== 'done';
     els.title.textContent = name === 'list' ? 'Your basket'
       : name === 'form' ? 'Your details'
+      : name === 'pay' ? 'Pay now'
       : 'Order received';
+    if (name !== 'pay') stopPaymentPolling();
   }
 
   function openCart() {
@@ -365,12 +368,16 @@
     var fulfilment = els.form.fulfilment.value;
     var address = els.form.address.value.trim();
     var note = els.form.note.value.trim();
+    var isDelivery = fulfilment === 'delivery';
+    var zoneId = isDelivery ? els.areaSelect.value : '';
+    var method = selectedPaymentMethod();
 
     var problems = [];
     if (!name) problems.push('customerName');
     if (!phone) problems.push('phone');
-    if (fulfilment === 'delivery' && !address) problems.push('address');
-    ['customerName', 'phone', 'address'].forEach(function (f) { showFieldError(f, problems.indexOf(f) >= 0); });
+    if (isDelivery && !address) problems.push('address');
+    if (isDelivery && !zoneId) problems.push('area');
+    ['customerName', 'phone', 'address', 'area'].forEach(function (f) { showFieldError(f, problems.indexOf(f) >= 0); });
     if (problems.length) {
       els.form.querySelector('[data-error-for="' + problems[0] + '"]').scrollIntoView({ block: 'center' });
       return;
@@ -381,8 +388,12 @@
       customerName: name,
       phone: phone,
       fulfilment: fulfilment,
-      address: fulfilment === 'delivery' ? address : null,
+      address: isDelivery ? address : null,
       customerNote: note.slice(0, MAX_NOTE),
+      // The server prices delivery from the AREA (never from us) and rejects
+      // an unconfigured payment method, so this is a choice, not a quote.
+      paymentMethod: method,
+      deliveryZoneId: isDelivery && zoneId ? zoneId : null,
       items: cart.map(function (line) {
         return { productId: line.productId, quantity: line.quantity, note: null };
       })
@@ -401,7 +412,12 @@
         return res.text().then(function (text) {
           var data = {};
           try { data = text ? JSON.parse(text) : {}; } catch (e) { /* non-JSON error body */ }
-          if (res.ok) return onPlaced(data, fulfilment);
+          if (res.ok) {
+            // Cash → straight to the confirmation. Fonepay/eSewa → the order
+            // EXISTS but is not settled, so the customer pays next.
+            if (data.paymentRequired) return onPaymentRequired(data);
+            return onPlaced(data, fulfilment);
+          }
           throw new Error(describeError(res.status, data));
         });
       })
@@ -419,7 +435,7 @@
       });
   }
 
-  function onPlaced(data, fulfilment) {
+  function recordOrder(data) {
     var history = read(ORDERS_KEY, []);
     history.unshift({
       orderNumber: data.orderNumber,
@@ -428,19 +444,249 @@
       placedAt: new Date().toLocaleString()
     });
     write(ORDERS_KEY, history.slice(0, 10));
+  }
 
-    els.doneNumber.textContent = data.orderNumber || '';
-    els.doneTotal.textContent = money(data.grandTotal);
-    els.doneTracking.textContent = data.trackingCode || '';
-    els.doneWhen.textContent = fulfilment === 'delivery'
-      ? 'We will call you before the rider sets off.'
-      : 'We will call you when it is ready for pickup.';
-
+  // The ORDER is placed the moment the server accepts it, so the basket
+  // clears then — not when the money arrives. Keeping it full after an
+  // abandoned payment would invite a duplicate order for the same food.
+  function clearBasket() {
     cart = [];
     saveCart();
     renderCart(false);
+  }
+
+  function showConfirmation(data, fulfilment, paidNote) {
+    els.doneNumber.textContent = data.orderNumber || '';
+    els.doneTotal.textContent = money(data.grandTotal);
+    els.doneTracking.textContent = data.trackingCode || '';
+    els.doneWhen.textContent = paidNote || (fulfilment === 'delivery'
+      ? 'We will call you before the rider sets off.'
+      : 'We will call you when it is ready for pickup.');
+
+    // Deep link straight into the tracker with this order's code.
+    var trackLink = document.getElementById('done-track');
+    if (trackLink && data.trackingCode) {
+      trackLink.href = 'track.html?code=' + encodeURIComponent(data.trackingCode);
+    }
+
     showView('done');
     els.panel.scrollTop = 0;
+  }
+
+  function onPlaced(data, fulfilment) {
+    recordOrder(data);
+    clearBasket();
+    showConfirmation(data, fulfilment);
+  }
+
+  // ------------------------------------------------------- checkout options ---
+  // Payment methods and delivery areas come from the SERVER (the shop's own
+  // panel), so the checkout can never offer something the shop has not set up.
+  var checkout = { zones: [], methods: [] };
+
+  function loadCheckoutOptions() {
+    fetch(api('/api/web/checkout-options'), { headers: { 'Accept': 'application/json' } })
+      .then(function (res) {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then(function (options) {
+        if (!options) return;
+        checkout.zones = options.deliveryZones || [];
+        checkout.methods = (options.paymentMethods || []).filter(function (m) { return m.enabled; });
+        renderAreas();
+        renderPaymentMethods(checkout.methods);
+        syncFulfilment();
+      })
+      .catch(function () { /* no options: cash + pickup still work */ });
+  }
+
+  function renderAreas() {
+    if (!els.areaSelect) return;
+    els.areaSelect.innerHTML = checkout.zones.map(function (z) {
+      var label = z.name + ' — ' + money(z.fee) + (z.minOrder ? ' (min ' + money(z.minOrder) + ')' : '');
+      return '<option value="' + esc(z.id) + '">' + esc(label) + '</option>';
+    }).join('');
+
+    // No areas configured → delivery simply is not offered.
+    var deliveryRadio = els.form.querySelector('input[name="fulfilment"][value="delivery"]');
+    if (deliveryRadio) {
+      deliveryRadio.disabled = checkout.zones.length === 0;
+      if (checkout.zones.length === 0 && deliveryRadio.checked) {
+        var pickup = els.form.querySelector('input[name="fulfilment"][value="pickup"]');
+        if (pickup) pickup.checked = true;
+      }
+    }
+  }
+
+  function renderPaymentMethods(methods) {
+    if (!els.paymentMethods) return;
+    var list = methods.length ? methods : [{ code: 'cash', label: 'Cash on delivery', hint: 'Pay when your order arrives.' }];
+    els.paymentMethods.innerHTML = list.map(function (m, i) {
+      return '<label class="choice choice--stack">' +
+        '<input type="radio" name="payment" value="' + esc(m.code) + '"' + (i === 0 ? ' checked' : '') + '>' +
+        '<span class="choice__text"><strong>' + esc(m.label) + '</strong>' +
+        '<small>' + esc(m.hint || '') + '</small></span>' +
+      '</label>';
+    }).join('');
+    $all('input[name="payment"]', els.form).forEach(function (radio) {
+      radio.addEventListener('change', updateSummary);
+    });
+  }
+
+  function selectedPaymentMethod() {
+    var checked = els.form.querySelector('input[name="payment"]:checked');
+    return checked ? checked.value : 'cash';
+  }
+
+  function selectedZone() {
+    if (!els.areaSelect || !els.areaSelect.value) return null;
+    return checkout.zones.filter(function (z) { return z.id === els.areaSelect.value; })[0] || null;
+  }
+
+  function syncFulfilment() {
+    var delivery = els.form.fulfilment.value === 'delivery';
+    if (els.addressRow) els.addressRow.hidden = !delivery;
+    if (els.areaRow) els.areaRow.hidden = !delivery;
+    if (delivery && els.areaSelect && !els.areaSelect.value && checkout.zones.length) {
+      els.areaSelect.value = checkout.zones[0].id;
+    }
+    updateSummary();
+  }
+
+  function updateSummary() {
+    if (!els.summary) return;
+    var subtotal = cart.reduce(function (sum, line) { return sum + line.price * line.quantity; }, 0);
+    var zone = els.form.fulfilment.value === 'delivery' ? selectedZone() : null;
+    var fee = zone ? zone.fee : 0;
+    els.sumItems.textContent = money(subtotal);
+    els.sumFeeRow.hidden = !zone;
+    els.sumFee.textContent = money(fee);
+    els.sumTotal.textContent = money(subtotal + fee);
+    els.summary.hidden = false;
+  }
+
+  // ---------------------------------------------------------- online payment ---
+  var payment = { code: null, order: null, method: null, reference: null, correlationId: null, timer: null, polls: 0 };
+
+  function onPaymentRequired(data) {
+    recordOrder(data);
+    clearBasket();
+    payment.code = data.trackingCode;
+    payment.order = data;
+    payment.method = data.paymentMethod;
+
+    els.payCode.textContent = data.trackingCode;
+    els.payAmount.textContent = money(data.grandTotal) + ' · ' + (data.orderNumber || '');
+    els.payStatus.textContent = 'Getting a payment code…';
+    els.payRetry.hidden = true;
+    els.payLink.hidden = true;
+    els.payCheck.disabled = false;
+    showView('pay');
+    startPayment();
+  }
+
+  function startPayment() {
+    els.payStatus.textContent = 'Getting a payment code…';
+    els.payRetry.hidden = true;
+
+    fetch(api('/api/web/orders/' + payment.code + '/payment'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ siteKey: cfg.siteKey || '', method: payment.method })
+    })
+      .then(function (res) {
+        return res.text().then(function (text) {
+          var data = {};
+          try { data = text ? JSON.parse(text) : {}; } catch (e) { /* non-JSON */ }
+          if (!res.ok) throw new Error(describeError(res.status, data));
+
+          payment.reference = data.reference;
+          payment.correlationId = data.correlationId;
+          els.payQr.src = api(data.qrImageUrl);
+          els.payQrBox.hidden = false;
+
+          if (data.paymentUrl) {
+            els.payLink.href = data.paymentUrl;
+            els.payLink.hidden = false;
+            els.payLink.textContent = 'Open ' + (payment.method === 'esewa' ? 'eSewa' : 'Fonepay') + ' to pay';
+          }
+          els.payStatus.textContent = payment.method === 'esewa'
+            ? 'Scan the code, or open eSewa on this device.'
+            : 'Scan with the Fonepay app and approve the payment.';
+          payment.polls = 0;
+          schedulePoll();
+        });
+      })
+      .catch(function (err) {
+        els.payStatus.textContent = (err && err.message) || 'Could not start the payment — please try again.';
+        els.payRetry.hidden = false;
+      });
+  }
+
+  function schedulePoll() {
+    stopPaymentPolling();
+    payment.timer = setInterval(checkPayment, 5000);
+    checkPayment();
+  }
+
+  function stopPaymentPolling() {
+    if (payment.timer) {
+      clearInterval(payment.timer);
+      payment.timer = null;
+    }
+  }
+
+  function checkPayment() {
+    if (!payment.code || !payment.reference) return;
+
+    payment.polls += 1;
+    if (payment.polls > 60) {                 // ~5 minutes of waiting
+      stopPaymentPolling();
+      els.payStatus.textContent =
+        'Still waiting for the payment. Your order is reserved — keep the tracking code to check later.';
+      els.payRetry.hidden = false;
+      return;
+    }
+
+    fetch(api('/api/web/orders/' + payment.code + '/payment/status'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        siteKey: cfg.siteKey || '',
+        reference: payment.reference,
+        correlationId: payment.correlationId
+      })
+    })
+      .then(function (res) {
+        return res.text().then(function (text) {
+          var data = {};
+          try { data = text ? JSON.parse(text) : {}; } catch (e) { /* non-JSON */ }
+          return { ok: res.ok, status: res.status, data: data };
+        });
+      })
+      .then(function (r) {
+        if (!r.ok) {
+          els.payStatus.textContent = describeError(r.status, r.data);
+          return;
+        }
+        if (r.data.paid) {
+          stopPaymentPolling();
+          showConfirmation(payment.order, payment.order && payment.order.orderType === 'Delivery' ? 'delivery' : 'pickup',
+            'Paid online — ' + (payment.method === 'esewa' ? 'eSewa' : 'Fonepay') + '. We are starting on it now.');
+          return;
+        }
+        if (r.data.failed) {
+          stopPaymentPolling();
+          els.payStatus.textContent = 'That payment did not go through' +
+            (r.data.detail ? ' (' + r.data.detail + ')' : '') + '. You can try again.';
+          els.payRetry.hidden = false;
+          els.payCheck.disabled = false;
+          return;
+        }
+        els.payStatus.textContent = 'Waiting for payment… (' + (r.data.state || 'pending') + ')';
+      })
+      .catch(function () { /* transient network error — keep polling */ });
   }
 
   // ---------------------------------------------------------------- init ---
@@ -471,6 +717,25 @@
       doneTotal: $('#done-total'),
       doneTracking: $('#done-tracking'),
       doneWhen: $('#done-when'),
+      // checkout: delivery areas, payment choice, order summary, pay step
+      addressRow: $('#address-row'),
+      areaRow: $('#area-row'),
+      areaSelect: $('#order-area'),
+      paymentMethods: $('#payment-methods'),
+      summary: $('#order-summary'),
+      sumItems: $('#sum-items'),
+      sumFeeRow: $('#sum-fee-row'),
+      sumFee: $('#sum-fee'),
+      sumTotal: $('#sum-total'),
+      viewPay: $('#cart-view-pay'),
+      payAmount: $('#pay-amount'),
+      payQrBox: $('#pay-qr-box'),
+      payQr: $('#pay-qr'),
+      payLink: $('#pay-link'),
+      payStatus: $('#pay-status'),
+      payCheck: $('#pay-check'),
+      payRetry: $('#pay-retry'),
+      payCode: $('#pay-code'),
       // Home page (no basket): same live feed, minus the ordering flow.
       signatureGrid: $('#signature-grid'),
       previewList: $('#preview-list'),
@@ -522,18 +787,21 @@
       btn.addEventListener('click', function () { showView('list'); });
     });
 
-    // Delivery shows the address box only when it is needed.
+    // Delivery shows the address AND the shop's delivery areas (with their
+    // charges); pickup shows neither. Everything here reads the options the
+    // server returned — see loadCheckoutOptions().
     $all('input[name="fulfilment"]').forEach(function (radio) {
-      radio.addEventListener('change', function () {
-        var delivery = els.form.fulfilment.value === 'delivery';
-        var addressRow = $('#address-row', els.form);
-        addressRow.hidden = !delivery;
-        if (delivery) els.form.address.focus();
-      });
+      radio.addEventListener('change', syncFulfilment);
     });
+    if (els.areaSelect) els.areaSelect.addEventListener('change', updateSummary);
+
+    // Online payment step.
+    if (els.payCheck) els.payCheck.addEventListener('click', checkPayment);
+    if (els.payRetry) els.payRetry.addEventListener('click', startPayment);
 
     showView('list');
     renderCart(false);
+    loadCheckoutOptions();
     loadMenu();
   }
 

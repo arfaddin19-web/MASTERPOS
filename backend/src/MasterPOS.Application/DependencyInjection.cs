@@ -12,6 +12,7 @@ using MasterPOS.Application.Sales;
 using MasterPOS.Application.Setup;
 using MasterPOS.Application.Settings;
 using MasterPOS.Application.Utility;
+using MasterPOS.Application.Web;
 using MasterPOS.Application.Workforce;
 using MasterPOS.Domain.Auth;
 using Microsoft.AspNetCore.Identity;
@@ -102,6 +103,10 @@ public static class DependencyInjection
 
         // Appointments (barber/salon booking)
         services.AddScoped<IAppointmentService, AppointmentService>();
+
+    // Website admin panel (delivery areas + web orders) — authenticated, the
+    // counterpart to the anonymous /api/web endpoints.
+    services.AddScoped<IWebsiteAdminService, WebsiteAdminService>();
 
         services.AddScoped<IHotelCurrencyService, HotelCurrencyService>();
         services.AddScoped<IHotelExchangeRateService, HotelExchangeRateService>();

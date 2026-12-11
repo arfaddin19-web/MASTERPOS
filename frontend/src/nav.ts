@@ -269,6 +269,11 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    name: 'Website',
+    path: '/website',
+    items: [{ label: 'Website', to: '/website', feature: 'BusinessSetting' }],
+  },
+  {
     name: 'Settings',
     path: '/settings',
     items: [{ label: 'Settings', to: '/settings', feature: 'BusinessSetting' }],

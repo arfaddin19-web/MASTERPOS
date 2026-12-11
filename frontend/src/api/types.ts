@@ -296,6 +296,37 @@ export interface ProductDto {
   onlineDescription: string | null;
 }
 
+/** A delivery area the checkout offers — name + what it costs. Set by the
+ *  client in Website → Delivery areas; never sent by the customer. */
+export interface DeliveryZoneDto {
+  id: string;
+  name: string;
+  area: string | null;
+  fee: number;
+  minOrder: number | null;
+  sortOrder: number;
+}
+
+/** One web order in the staff panel. Both status ladders are included on
+ *  purpose: PaymentStatus is money, FulfilmentStatus is food. */
+export interface WebOrderAdminDto {
+  id: string;
+  orderNumber: string;
+  trackingCode: string;
+  placedAtUtc: string;
+  fulfilmentStatus: 'Received' | 'Preparing' | 'OutForDelivery' | 'Delivered' | 'Cancelled';
+  paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+  paymentMethod: 'cash' | 'fonepay' | 'esewa';
+  grandTotal: number;
+  deliveryFee: number;
+  customerName: string;
+  phone: string;
+  deliveryAddress: string | null;
+  customerNote: string | null;
+  fulfilmentNote: string | null;
+  lastPaymentDetail: string | null;
+}
+
 export interface DiningTableDto {
   id: string;
   branchId: string;

@@ -238,6 +238,36 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
   the SPA's stale-while-revalidate served the previous `js/order.js` and the live menu
   rendered with **zero pictures** while the API already returned `imagePath`. Symptom:
   menu JSON has `imagePath` but the page has no `.menu-row__thumb`.
+- **Checkout v2 (11/12/2026): delivery areas + online payment + tracker + admin panel.**
+  The client sets delivery pricing themselves in a **separate admin panel at `/website`**
+  (nav section "Website", `BusinessSetting` permission — deliberately NOT a Settings tab):
+  Orders (status buttons), Delivery areas (name/charge/min order/sort) and Payment options.
+  `GET /api/web/checkout-options` feeds the site's dropdowns; the fee is read from the chosen
+  area **server-side** and posted as a real `Delivery Charge` Service line (auto-created on
+  first use) plus snapshotted in `Web.Orders.DeliveryFee`. Payments: `paymentMethod`
+  cash|fonepay|esewa → `POST …/{code}/payment` (provider first, attempt row second, payload
+  STORED) → PNG QR → poll `…/payment/status` → `AddPaymentAsync` on Paid. Tracker:
+  `GET /api/web/orders/{code}` + `track.html?code=…` (ordinal code compare — SQL's default
+  collation is case-insensitive). Migrations `20261210180046_AddWebCheckout` applied to BOTH
+  live DBs (cloud via a re-shipped linux-x64 Migrator).
+- **TRAPS from checkout v2 (all hit, all fixed):**
+  (1) the status poll shared the `weborders` order window → a paying customer got **429 after
+  ~100 s**; polling now has its own `webpoll` policy (120/5 min) — never size a poll budget
+  from an order budget;
+  (2) the QR URL was built as `?ref=` while the action parameter was `reference` → **silent
+  404** on the image (query-name mismatches bind null, they do not error);
+  (3) `PaymentAttempt` redeclared `CreatedAtUtc` → CS0108 hiding `AuditableEntity`'s (builds
+  clean only when Domain recompiles — the Api-only build hid it);
+  (4) an entity/service calling the provider must impersonate BEFORE the call (the QR services
+  read `ICurrentUserContext`), and the attempt must be stored AFTER it, so a customer can never
+  see a QR whose reference we are not polling;
+  (5) this machine's **licence expired mid-slice** (402 on every `/api` call incl. `/api/web`) —
+  renewed with `C:\MASTERPOS-keys\extend-license.ps1 -Preset 1m -Apply` (no restart needed).
+- **Tests now: `WebOrderTests` (13) + `WebCheckoutTests` (8)** — plus the picture routes,
+  checkout options hiding unconfigured providers, the fee landing as a `Delivery Charge` line,
+  min-order refusal before any write, payment-method gating, tracking-code-as-credential,
+  area CRUD, and staff cancel cancelling the POS bill. Full suite 11/12: **13 failed /
+  296 passed / 309**, classifier exit 0.
 - PS 5.1 traps hit on the way: `Set-Content -Encoding UTF8` writes a **BOM** (write
   `config.js` as ASCII), and a JSON insert must keep its **leading comma** — a missing one
   silently produces an invalid live `appsettings.json` (backup + `ConvertFrom-Json` verify

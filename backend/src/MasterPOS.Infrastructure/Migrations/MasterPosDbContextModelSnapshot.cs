@@ -6462,6 +6462,92 @@ namespace MasterPOS.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MasterPOS.Domain.Web.PaymentAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("LastDetail")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("ModifiedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Initiated");
+
+                    b.Property<Guid>("WebOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WebOrderId");
+
+                    b.HasIndex("CompanyId", "WebOrderId");
+
+                    b.HasIndex("CompanyId", "Method", "Reference")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "Status", "CreatedAtUtc")
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("PaymentAttempts", "Web", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentAttempts_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_PaymentAttempts_Method", "[Method] IN (N'Cash', N'Fonepay', N'ESewa')");
+
+                            t.HasCheckConstraint("CK_PaymentAttempts_Status", "[Status] IN (N'Initiated', N'Paid', N'Failed')");
+                        });
+                });
+
             modelBuilder.Entity("MasterPOS.Domain.Web.WebCustomer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6597,6 +6683,12 @@ namespace MasterPOS.Infrastructure.Migrations
 
                     b.Property<DateTime?>("PaidAtUtc")
                         .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("PaymentMethod")
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Cash");
 
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
@@ -9517,6 +9609,23 @@ namespace MasterPOS.Infrastructure.Migrations
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("MasterPOS.Domain.Web.PaymentAttempt", b =>
+                {
+                    b.HasOne("MasterPOS.Domain.Core.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MasterPOS.Domain.Web.WebOrder", "Order")
+                        .WithMany()
+                        .HasForeignKey("WebOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
                 });
 
             modelBuilder.Entity("MasterPOS.Domain.Web.WebCustomer", b =>

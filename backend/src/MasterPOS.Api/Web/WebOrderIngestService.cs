@@ -5,9 +5,11 @@ using MasterPOS.Application.Auth;
 using MasterPOS.Application.Common;
 using MasterPOS.Application.Masters;
 using MasterPOS.Application.Sales;
+using MasterPOS.Application.Utility;
 using MasterPOS.Application.Web;
 using MasterPOS.Domain.Auth;
 using MasterPOS.Domain.Common;
+using MasterPOS.Domain.Masters;
 using MasterPOS.Domain.Web;
 using MasterPOS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
@@ -60,6 +62,8 @@ public sealed class WebOrderIngestService
     private const int MaxCustomerNoteLength = 500;
     private const int MaxPhoneLength = 30;
     private const int MaxNameLength = 120;
+    private const int MaxDetailLength = 300;   // PaymentAttempt.LastDetail
+    private const string DeliveryChargeProductName = "Delivery Charge";
     private const int TrackingCodeLength = 22;
     private const string TrackingAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -68,6 +72,8 @@ public sealed class WebOrderIngestService
     private readonly IPartyService _parties;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly ITenantResolver _tenantResolver;
+    private readonly IFonepayQrService _fonepay;
+    private readonly IEsewaQrService _esewa;
     private readonly WebOrderOptions _options;
     private readonly IHttpContextAccessor _http;
 
@@ -77,6 +83,8 @@ public sealed class WebOrderIngestService
         IPartyService parties,
         IPasswordHasher<User> passwordHasher,
         ITenantResolver tenantResolver,
+        IFonepayQrService fonepay,
+        IEsewaQrService esewa,
         WebOrderOptions options,
         IHttpContextAccessor http)
     {
@@ -85,6 +93,8 @@ public sealed class WebOrderIngestService
         _parties = parties;
         _passwordHasher = passwordHasher;
         _tenantResolver = tenantResolver;
+        _fonepay = fonepay;
+        _esewa = esewa;
         _options = options;
         _http = http;
     }
@@ -172,9 +182,19 @@ public sealed class WebOrderIngestService
     public async Task<CreateWebOrderResponse> PlaceAsync(CreateWebOrderRequest request, CancellationToken ct = default)
     {
         ValidateShape(request);
+        var paymentMethod = ParsePaymentMethod(request.PaymentMethod);
 
         // --- Resolve WHOSE data this is, before anything is written ---------
         var companyId = await ResolveCompanyIdAsync(ct);
+
+        // The checkout only OFFERS a provider that is switched on (see
+        // GetCheckoutOptionsAsync) — enforce the same rule here, so a crafted
+        // request cannot pick a method the shop never enabled and then fail
+        // at the provider with a confusing error.
+        if (paymentMethod != WebPaymentMethod.Cash
+            && !await IsProviderAvailableAsync(companyId, paymentMethod, ct))
+            throw new AppException($"Paying with {Label(paymentMethod)} is not available right now — please choose cash.");
+
         var branchId = await ResolveBranchIdAsync(companyId, ct);
         var websiteUserId = await EnsureWebsiteUserAsync(companyId, branchId, ct);
 
@@ -186,10 +206,26 @@ public sealed class WebOrderIngestService
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
         // Validate the cart against the LIVE menu first, while there is still
-        // nothing to roll back.
-        await AssertProductsAreSellableAsync(companyId, request.Items!, ct);
+        // nothing to roll back. Returns the shelf prices so the delivery
+        // minimum can be checked against server-side numbers.
+        var prices = await AssertProductsAreSellableAsync(companyId, request.Items!, ct);
+        var itemsSubTotal = request.Items!.Sum(l => prices[l.ProductId] * l.Quantity);
 
         var isDelivery = IsDelivery(request.Fulfilment!);
+
+        // The DELIVERY CHARGE comes from the shop's configured area, computed
+        // here — the request carries only WHICH area, never an amount.
+        DeliveryZone? zone = null;
+        decimal deliveryFee = 0m;
+        if (isDelivery)
+        {
+            zone = await ResolveDeliveryZoneAsync(companyId, request.DeliveryZoneId, ct);
+            deliveryFee = zone.Fee;
+            if (zone.MinOrder is decimal min && min > 0 && itemsSubTotal < min)
+                throw new AppException(
+                    $"The {zone.Name} area needs a minimum order of {min:0} — your basket adds up to {itemsSubTotal:0}.");
+        }
+
         var customerId = await ResolveCustomerAsync(
             companyId, branchId, request.CustomerName!.Trim(), request.Phone!.Trim(),
             isDelivery ? request.Address : null, ct);
@@ -219,6 +255,18 @@ public sealed class WebOrderIngestService
                 ct);
         }
 
+        // Delivery is a real line on the real bill (so the counter, the KOT
+        // and the journal all see it), priced with the zone's fee.
+        if (deliveryFee > 0)
+        {
+            var deliveryProductId = await EnsureDeliveryChargeProductAsync(companyId, ct);
+            await _orders.AddLineAsync(
+                order.Id,
+                new AddOrderLineRequest(
+                    deliveryProductId, 1, $"Delivery charge — {zone!.Name}", deliveryFee),
+                ct);
+        }
+
         var trackingCode = await NewTrackingCodeAsync(companyId, ct);
         var placedAt = DateTime.UtcNow;
 
@@ -227,14 +275,16 @@ public sealed class WebOrderIngestService
             CompanyId = companyId,
             OrderId = order.Id,
             WebCustomerId = null,               // guest checkout: no account needed
-            DeliveryZoneId = null,               // zones are configured per shop, not yet
+            DeliveryZoneId = zone?.Id,
+            DeliveryFee = deliveryFee,
             DeliveryAddress = isDelivery
                 ? Truncate(request.Address!.Trim(), MaxAddressLength)!
                 : "Pickup",
             Phone = request.Phone!.Trim(),
             TrackingCode = trackingCode,
             FulfilmentStatus = WebFulfilmentStatus.Received,
-            PaymentStatus = WebPaymentStatus.Pending,   // cash on delivery/handover
+            PaymentStatus = WebPaymentStatus.Pending,
+            PaymentMethod = paymentMethod,
             CustomerNote = Truncate(request.CustomerNote?.Trim(), MaxCustomerNoteLength),
             PlacedAtUtc = placedAt,
         });
@@ -250,7 +300,395 @@ public sealed class WebOrderIngestService
             final.OrderType,
             final.GrandTotalAmount,
             final.Status,
-            placedAt);
+            placedAt,
+            paymentMethod.ToString().ToLowerInvariant(),
+            deliveryFee,
+            PaymentRequired: paymentMethod != WebPaymentMethod.Cash);
+    }
+
+    // ------------------------------------------------------------------
+    // Checkout options: what the customer may choose
+    // ------------------------------------------------------------------
+
+    /// <summary>Everything the checkout renders before the customer picks:
+    /// the delivery areas the shop has configured (with their fees) and the
+    /// payment methods it actually accepts — an online provider only appears
+    /// when it is switched on in Settings → Payment Modes.</summary>
+    public async Task<CheckoutOptionsDto> GetCheckoutOptionsAsync(CancellationToken ct = default)
+    {
+        var companyId = await ResolveCompanyIdAsync(ct);
+
+        var zones = await (
+            from z in _db.DeliveryZones.AsNoTracking()
+            where z.CompanyId == companyId && !z.IsDeleted && z.IsActive
+            orderby z.SortOrder, z.Name
+            select new DeliveryZoneDto(z.Id, z.Name, z.Area, z.Fee, z.MinOrder, z.SortOrder)
+        ).ToListAsync(ct);
+
+        // One availability rule for the whole feature (this list, order
+        // placement and payment start all ask the same helper).
+        var methods = new List<PaymentMethodDto>
+        {
+            new("cash", "Cash on delivery",
+                "Pay when your order arrives, or when you collect it.", true),
+            new("fonepay", "Fonepay",
+                "Scan the QR with the Fonepay app and approve the payment.",
+                await IsProviderAvailableAsync(companyId, WebPaymentMethod.Fonepay, ct)),
+            new("esewa", "eSewa",
+                "Continue in the eSewa app to pay.",
+                await IsProviderAvailableAsync(companyId, WebPaymentMethod.ESewa, ct)),
+        };
+
+        return new CheckoutOptionsDto(zones.Count > 0, zones, methods);
+    }
+
+    // ------------------------------------------------------------------
+    // Tracking (the customer, with their code)
+    // ------------------------------------------------------------------
+
+    /// <summary>One order's public view, reachable ONLY by its 22-character
+    /// tracking code. The code is the credential: it is unguessable, and the
+    /// lookup is scoped to the tenant and compared ORDINALLY — SQL Server's
+    /// default collation is case-insensitive, and these codes are
+    /// case-sensitive.</summary>
+    public async Task<OrderTrackingDto> GetTrackingAsync(string trackingCode, CancellationToken ct = default)
+    {
+        var web = await FindByTrackingCodeAsync(trackingCode, ct);
+        var order = web.Order;
+
+        var lines = await (
+            from l in _db.OrderLines.AsNoTracking()
+            where l.OrderId == order.Id && !l.IsDeleted
+            orderby l.Id
+            select new TrackingLineDto(l.Product.Name, l.Quantity, l.UnitPrice, l.LineTotalAmount)
+        ).ToListAsync(ct);
+
+        var fee = web.DeliveryFee ?? 0m;
+        return new OrderTrackingDto(
+            order.OrderNumber,
+            web.FulfilmentStatus.ToString(),
+            web.PaymentStatus.ToString(),
+            web.PaymentMethod?.ToString().ToLowerInvariant() ?? "cash",
+            order.SubTotalAmount - fee,     // goods only: the fee is its own line
+            fee,
+            order.GrandTotalAmount,
+            web.PlacedAtUtc,
+            web.DeliveryAddress == "Pickup" ? null : web.DeliveryAddress,
+            lines);
+    }
+
+    // ------------------------------------------------------------------
+    // Online payment (Fonepay QR / eSewa intent)
+    // ------------------------------------------------------------------
+
+    /// <summary>Mints a payment for an existing order. The provider is called
+    /// FIRST and the attempt is stored second, so the customer can never be
+    /// shown a QR whose reference we are not polling — a lost response means
+    /// no QR, not an orphaned payment.</summary>
+    public async Task<StartPaymentResponse> StartPaymentAsync(
+        string trackingCode, StartPaymentRequest request, CancellationToken ct = default)
+    {
+        var method = ParseOnlineMethod(request.Method);
+        var web = await FindByTrackingCodeAsync(trackingCode, ct);
+
+        if (!await IsProviderAvailableAsync(web.CompanyId, method, ct))
+            throw new AppException($"Paying with {Label(method)} is not available right now — please pay cash instead.");
+
+        if (web.PaymentStatus == WebPaymentStatus.Paid)
+            throw new AppException("This order is already paid.");
+        if (web.Order.Status is OrderStatus.Cancelled or OrderStatus.Paid)
+            throw new AppException("This order can no longer be paid.");
+        if (web.PaymentMethod is not null && web.PaymentMethod != method)
+            throw new AppException("This order was placed with a different payment method — start again to change it.");
+
+        var amount = web.Order.GrandTotalAmount - web.Order.AmountPaid;
+        if (amount <= 0)
+            throw new AppException("This order is already paid.");
+
+        // The provider services read the tenant off ICurrentUserContext, so
+        // the request has to look signed-in for the duration of the call.
+        await ImpersonateForAsync(web, ct);
+
+        string reference;
+        string? correlationId = null;
+        string payload;
+        if (method == WebPaymentMethod.Fonepay)
+        {
+            var created = await _fonepay.CreateAsync(amount, null, ct);
+            reference = created.Prn;
+            payload = created.QrPayload;
+        }
+        else
+        {
+            var created = await _esewa.CreateAsync(amount, null, ct);
+            reference = created.BookingId;
+            correlationId = created.CorrelationId;
+            payload = created.QrPayload;
+        }
+
+        _db.PaymentAttempts.Add(new PaymentAttempt
+        {
+            CompanyId = web.CompanyId,
+            WebOrderId = web.Id,
+            Method = method,
+            Reference = reference,
+            CorrelationId = correlationId,
+            QrPayload = payload,
+            Amount = amount,
+            Status = WebPaymentAttemptStatus.Initiated,
+        });
+        await _db.SaveChangesAsync(ct);
+
+        return new StartPaymentResponse(
+            Label(method).ToLowerInvariant(),
+            reference,
+            correlationId,
+            amount,
+            $"/api/web/orders/{trackingCode}/payment/qr.png?reference={Uri.EscapeDataString(reference)}",
+            method == WebPaymentMethod.ESewa ? payload : null,
+            $"/api/web/orders/{trackingCode}/payment/status");
+    }
+
+    /// <summary>Polls one attempt. Idempotent: once an attempt is Paid every
+    /// later poll answers from OUR row instead of asking the provider again,
+    /// and the money is recorded exactly once even if two tabs poll together
+    /// (the second transaction waits on the row lock, then sees Paid).</summary>
+    public async Task<CheckPaymentResponse> CheckPaymentAsync(
+        string trackingCode, CheckPaymentRequest request, CancellationToken ct = default)
+    {
+        var web = await FindByTrackingCodeAsync(trackingCode, ct);
+        var attempt = await FindAttemptAsync(web, request.Reference, ct);
+        if (attempt == null)
+            throw new AppException("That payment does not belong to this order.");
+
+        if (attempt.Status == WebPaymentAttemptStatus.Paid)
+            return new CheckPaymentResponse(true, false, "COMPLETED", attempt.LastDetail, nameof(WebPaymentStatus.Paid));
+        if (attempt.Status == WebPaymentAttemptStatus.Failed)
+            return new CheckPaymentResponse(false, true, "FAILED", attempt.LastDetail, nameof(WebPaymentStatus.Pending));
+
+        await ImpersonateForAsync(web, ct);
+
+        bool paid;
+        string? detail;
+        if (attempt.Method == WebPaymentMethod.Fonepay)
+        {
+            var status = await _fonepay.CheckStatusAsync(attempt.Reference, ct);
+            paid = status.Paid;
+            detail = status.Detail;
+        }
+        else
+        {
+            var status = await _esewa.CheckStatusAsync(attempt.Reference, attempt.CorrelationId ?? string.Empty, ct);
+            paid = status.Paid;
+            detail = status.Detail;
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+        var live = await _db.PaymentAttempts.FirstAsync(a => a.Id == attempt.Id, ct);
+        if (live.Status == WebPaymentAttemptStatus.Paid)
+        {
+            await tx.CommitAsync(ct);
+            return new CheckPaymentResponse(true, false, "COMPLETED", live.LastDetail, nameof(WebPaymentStatus.Paid));
+        }
+
+        live.LastDetail = Truncate(detail, MaxDetailLength);
+        var failed = !paid && IsProviderFailure(detail);
+
+        if (paid)
+        {
+            live.Status = WebPaymentAttemptStatus.Paid;
+            live.PaidAtUtc = DateTime.UtcNow;
+
+            // Money onto the bill through the SAME path the counter uses, so
+            // Day End, the journal and the reports see it identically.
+            await _orders.AddPaymentAsync(
+                web.OrderId,
+                new AddPaymentRequest(
+                    live.Amount,
+                    live.Method == WebPaymentMethod.Fonepay ? nameof(PaymentMode.Fonepay) : nameof(PaymentMode.ESewa),
+                    $"Website — {Label(live.Method)}",
+                    ChequeBankName: null,
+                    ChequeNumber: null,
+                    ChequeDate: null),
+                ct);
+
+            web.PaymentStatus = WebPaymentStatus.Paid;
+            web.PaidAtUtc = DateTime.UtcNow;
+            if (live.Method == WebPaymentMethod.Fonepay)
+                web.FonepayPrn = live.Reference;
+        }
+        else if (failed)
+        {
+            // The provider said no. The ORDER stays Pending — the customer may
+            // simply try again, which mints a fresh attempt.
+            live.Status = WebPaymentAttemptStatus.Failed;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return new CheckPaymentResponse(
+            paid,
+            failed,
+            paid ? "COMPLETED" : failed ? "FAILED" : "PENDING",
+            live.LastDetail,
+            paid ? nameof(WebPaymentStatus.Paid) : nameof(WebPaymentStatus.Pending));
+    }
+
+    /// <summary>The stored QR payload for one attempt (never re-minted — a
+    /// second provider call would create a second reference nobody polls).
+    /// Null when the code/reference pair does not match an attempt.</summary>
+    public async Task<string?> GetQrPayloadAsync(string trackingCode, string? reference, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) return null;
+        var web = await FindByTrackingCodeAsync(trackingCode, ct);
+        var attempt = await FindAttemptAsync(web, reference, ct);
+        return attempt == null || string.IsNullOrWhiteSpace(attempt.QrPayload) ? null : attempt.QrPayload;
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers for the above
+    // ------------------------------------------------------------------
+
+    /// <summary>Loads one web order by its tracking code, WITH its bill and
+    /// payments (Order.AmountPaid is computed from the Payments collection, so
+    /// skipping the include would silently read zero).</summary>
+    private async Task<WebOrder> FindByTrackingCodeAsync(string trackingCode, CancellationToken ct)
+    {
+        var code = trackingCode?.Trim() ?? string.Empty;
+        if (code.Length == 0)
+            throw new AppException("Enter the tracking code from your confirmation.");
+
+        var companyId = await ResolveCompanyIdAsync(ct);
+        var candidates = await _db.WebOrders.AsNoTracking()
+            .Include(w => w.Order).ThenInclude(o => o.Payments)
+            .Where(w => w.CompanyId == companyId && !w.IsDeleted && w.TrackingCode == code)
+            .ToListAsync(ct);
+
+        // Ordinal on purpose: SQL Server's default collation would let
+        // "aBc" find "AbC", and these codes are case-sensitive.
+        var match = candidates.FirstOrDefault(w => string.Equals(w.TrackingCode, code, StringComparison.Ordinal));
+        if (match == null)
+            throw new AppException("No order matches that tracking code — check the code from your confirmation.");
+        return match;
+    }
+
+    private async Task<PaymentAttempt?> FindAttemptAsync(WebOrder web, string? reference, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) return null;
+        var attempts = await _db.PaymentAttempts.AsNoTracking()
+            .Where(a => a.CompanyId == web.CompanyId && a.WebOrderId == web.Id && !a.IsDeleted)
+            .ToListAsync(ct);
+        return attempts.FirstOrDefault(a => string.Equals(a.Reference, reference, StringComparison.Ordinal));
+    }
+
+    /// <summary>Makes the request look signed-in as the website service user of
+    /// THIS order's tenant — the provider services and AddPaymentAsync all read
+    /// company/branch/acting-user from the claims.</summary>
+    private async Task ImpersonateForAsync(WebOrder web, CancellationToken ct)
+    {
+        var websiteUserId = await EnsureWebsiteUserAsync(web.CompanyId, web.Order.BranchId, ct);
+        Impersonate(web.CompanyId, web.Order.BranchId, websiteUserId);
+    }
+
+    private static WebPaymentMethod ParsePaymentMethod(string? raw)
+    {
+        var value = (raw ?? "cash").Trim();
+        if (value.Equals("cash", StringComparison.OrdinalIgnoreCase)) return WebPaymentMethod.Cash;
+        if (value.Equals("fonepay", StringComparison.OrdinalIgnoreCase)) return WebPaymentMethod.Fonepay;
+        if (value.Equals("esewa", StringComparison.OrdinalIgnoreCase)) return WebPaymentMethod.ESewa;
+        throw new AppException("Choose how you would like to pay: cash, Fonepay or eSewa.");
+    }
+
+    /// <summary>Cash can never start an online payment — only the two
+    /// providers can, and only for an order that chose them.</summary>
+    private static WebPaymentMethod ParseOnlineMethod(string? raw)
+    {
+        var value = (raw ?? string.Empty).Trim();
+        if (value.Equals("fonepay", StringComparison.OrdinalIgnoreCase)) return WebPaymentMethod.Fonepay;
+        if (value.Equals("esewa", StringComparison.OrdinalIgnoreCase)) return WebPaymentMethod.ESewa;
+        throw new AppException("Choose Fonepay or eSewa to pay online.");
+    }
+
+    private static string Label(WebPaymentMethod method)
+        => method == WebPaymentMethod.ESewa ? "eSewa" : method.ToString();
+
+    /// <summary>Is this provider usable right now — switched on AND its QR
+    /// credentials configured? One rule, used by the checkout options, by
+    /// order placement and by payment start, so all three agree.</summary>
+    private async Task<bool> IsProviderAvailableAsync(Guid companyId, WebPaymentMethod method, CancellationToken ct)
+    {
+        var code = method == WebPaymentMethod.Fonepay ? "Fonepay" : "ESewa";
+        return await _db.PaymentModeSettings.AsNoTracking().AnyAsync(
+            m => m.CompanyId == companyId && m.Code == code
+                 && m.IsEnabled && m.IsDynamicQrEnabled, ct);
+    }
+
+    /// <summary>A detail string the provider uses to say "this reference is
+    /// dead" (as opposed to "not yet"). PENDING must never become Failed just
+    /// because nothing has arrived yet.</summary>
+    private static bool IsProviderFailure(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail)) return false;
+        var d = detail.ToUpperInvariant();
+        return d.Contains("NOT_FOUND") || d.Contains("CANCEL") || d.Contains("EXPIRE")
+            || d.Contains("FAILED") || d.Contains("INVALID") || d.Contains("REJECT");
+    }
+
+    private async Task<DeliveryZone> ResolveDeliveryZoneAsync(Guid companyId, Guid? zoneId, CancellationToken ct)
+    {
+        if (zoneId is not Guid id || id == Guid.Empty)
+            throw new AppException("Choose the delivery area for your address.");
+
+        var zone = await _db.DeliveryZones.AsNoTracking()
+            .FirstOrDefaultAsync(z => z.Id == id && z.CompanyId == companyId && !z.IsDeleted && z.IsActive, ct);
+        if (zone == null)
+            throw new AppException("That delivery area is no longer available — pick another one.");
+        return zone;
+    }
+
+    /// <summary>The Service product the delivery fee is billed as — created on
+    /// first use so a shop never has to set one up by hand, and an existing
+    /// product already named "Delivery Charge" is reused instead of duplicated.</summary>
+    private async Task<Guid> EnsureDeliveryChargeProductAsync(Guid companyId, CancellationToken ct)
+    {
+        var existing = await _db.Products.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.CompanyId == companyId && !p.IsDeleted
+                && p.ProductType == ProductType.Service
+                && p.Name == DeliveryChargeProductName, ct);
+        if (existing != null) return existing.Id;
+
+        var unit = await _db.Units.AsNoTracking()
+            .Where(u => u.CompanyId == companyId && !u.IsDeleted)
+            .OrderBy(u => u.Name)
+            .FirstOrDefaultAsync(ct);
+        if (unit == null)
+            throw new AppException("This shop has no unit of measure yet — add one in Masters before taking delivery orders.");
+
+        // ItemCode is unique per company: start with the obvious one and add a
+        // suffix only if the shop already spent it on something else.
+        var itemCode = "DELIVERY";
+        if (await _db.Products.AnyAsync(p => p.CompanyId == companyId && p.ItemCode == itemCode, ct))
+            itemCode = "DELIVERY-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+
+        var product = new Product
+        {
+            CompanyId = companyId,
+            Name = DeliveryChargeProductName,
+            ItemCode = itemCode,
+            ProductType = ProductType.Service,
+            UnitId = unit.Id,
+            PurchasePrice = 0m,
+            SalePrice = 0m,          // the fee is passed per line (the zone's amount)
+            IsVatApplicable = true,
+            ReorderLevel = 0m,
+            TrackInPos = true,
+            IsActive = true,
+        };
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync(ct);
+        return product.Id;
     }
 
     // ------------------------------------------------------------------
@@ -295,8 +733,9 @@ public sealed class WebOrderIngestService
 
     /// <summary>Every requested line must exist AND be published to the web.
     /// Checked in ONE query so a bad id can't be discovered half-way through
-    /// creating the bill.</summary>
-    private async Task AssertProductsAreSellableAsync(
+    /// creating the bill. Returns each item's shelf price, which is what the
+    /// delivery minimum is measured against (server-side numbers only).</summary>
+    private async Task<Dictionary<Guid, decimal>> AssertProductsAreSellableAsync(
         Guid companyId, IReadOnlyList<WebOrderLineRequest> lines, CancellationToken ct)
     {
         var ids = lines.Select(l => l.ProductId).Distinct().ToList();
@@ -305,10 +744,11 @@ public sealed class WebOrderIngestService
             where ids.Contains(p.Id) && p.CompanyId == companyId && !p.IsDeleted
             select new
             {
-                p.Id, p.Name, p.IsActive, p.TrackInPos, p.IsOnlineVisible, p.ProductType,
+                p.Id, p.Name, p.SalePrice, p.IsActive, p.TrackInPos, p.IsOnlineVisible, p.ProductType,
             }).ToListAsync(ct);
 
         var byId = found.ToDictionary(p => p.Id);
+        var prices = new Dictionary<Guid, decimal>();
         foreach (var id in ids)
         {
             if (!byId.TryGetValue(id, out var p))
@@ -318,7 +758,10 @@ public sealed class WebOrderIngestService
             if (!p.IsActive || !p.TrackInPos || !p.IsOnlineVisible
                 || p.ProductType is ProductType.Consumable or ProductType.Raw)
                 throw new AppException($"'{p.Name}' is no longer available.");
+            prices[id] = p.SalePrice;
         }
+
+        return prices;
     }
 
     // ------------------------------------------------------------------

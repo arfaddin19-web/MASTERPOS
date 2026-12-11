@@ -272,6 +272,36 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
             });
     });
+
+    // PAYMENT STATUS POLLING (POST /api/web/orders/{code}/payment/status).
+    // Deliberately a SEPARATE, much larger budget than the order window: the
+    // checkout polls every 5 seconds while a customer waits on a QR, which is
+    // 60 requests in the same 5 minutes an ORDER window of 20 would refuse —
+    // sharing it (the first design) turned a paying customer into a 429 after
+    // ~100 seconds. The poll cannot become an oracle either: a reference only
+    // resolves against the tracking code the caller already holds.
+    options.AddPolicy("webpoll", context =>
+    {
+        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
+        string client;
+        if (string.IsNullOrWhiteSpace(forwarded))
+        {
+            client = context.Connection.RemoteIpAddress?.ToString() ?? "local";
+        }
+        else
+        {
+            var entries = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            client = entries[^1];
+        }
+
+        return RateLimitPartition.GetFixedWindowLimiter(client, _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0,
+            });
+    });
 });
 
 var jwtSection = builder.Configuration.GetSection("Jwt");

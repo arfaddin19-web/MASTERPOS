@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Track your order — Aqsa Kitchen</title>
+  <meta name="description" content="Enter your Aqsa Kitchen tracking code to see where your order is: received, preparing, out for delivery or delivered.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="topbar">
+    <div class="container topbar__inner">
+      <span>100% Halal</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
+      <span>Open daily 10:00 AM – 10:00 PM</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
+      <a href="tel:+9779818167004">Call to order: +977 9818167004</a>
+    </div>
+  </div>
+
+  <header class="site-header" id="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="index.html" aria-label="Aqsa Kitchen home">
+        <img class="brand__mark" src="assets/logo.svg" alt="" width="40" height="40">
+        <span class="brand__text">
+          <strong>Aqsa Kitchen</strong>
+          <small>fresh · homestyle · daily</small>
+        </span>
+      </a>
+
+      <button class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">
+        <span class="nav-toggle__bar"></span>
+        <span class="nav-toggle__bar"></span>
+        <span class="nav-toggle__bar"></span>
+        <span class="visually-hidden">Menu</span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="index.html" data-nav="index.html">Home</a></li>
+          <li><a href="menu.html" data-nav="menu.html">Menu</a></li>
+          <li><a href="about.html" data-nav="about.html">About</a></li>
+          <li><a href="contact.html" data-nav="contact.html">Contact</a></li>
+          <li><a href="track.html" data-nav="track.html">Track order</a></li>
+        </ul>
+        <a class="btn btn--primary nav-cta" href="menu.html">Order now</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-head">
+      <div class="container">
+        <p class="eyebrow">Order tracking</p>
+        <h1>Where is my order?</h1>
+        <p class="lead">Enter the tracking code from your confirmation (22 characters).
+          It is the only key to your order — we never ask for anything else.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container track-grid">
+        <div class="panel">
+          <div class="field">
+            <label for="track-code">Tracking code</label>
+            <input id="track-code" type="text" inputmode="text" autocomplete="off"
+                   spellcheck="false" placeholder="e.g. aB3dEf7hJk9mNp2rSt5v">
+            <p class="field__error" id="track-error" hidden></p>
+          </div>
+          <button class="btn btn--primary btn--block" id="track-go">Track my order</button>
+          <p class="note">Codes come from the confirmation screen and from the
+            "your recent orders" list in the basket.</p>
+        </div>
+
+        <div class="panel" id="track-result" hidden>
+          <div class="track-head">
+            <div>
+              <span class="track-label">Order</span>
+              <strong id="t-number"></strong>
+            </div>
+            <div class="track-badge" id="t-fulfilment"></div>
+          </div>
+
+          <ol class="track-steps" id="t-steps">
+            <li data-step="Received"><span></span>Received</li>
+            <li data-step="Preparing"><span></span>Preparing</li>
+            <li data-step="OutForDelivery"><span></span>Out for delivery</li>
+            <li data-step="Delivered"><span></span>Delivered</li>
+          </ol>
+
+          <div class="track-meta">
+            <div><span class="track-label">Payment</span><strong id="t-payment"></strong></div>
+            <div><span class="track-label">Placed</span><strong id="t-placed"></strong></div>
+            <div id="t-address-row" hidden><span class="track-label">Delivering to</span><strong id="t-address"></strong></div>
+          </div>
+
+          <div class="track-lines" id="t-lines"></div>
+
+          <div class="track-totals" id="t-totals"></div>
+
+          <p class="note" id="t-note"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__grid">
+      <div>
+        <div class="brand brand--footer">
+          <img class="brand__mark" src="assets/logo.svg" alt="" width="36" height="36">
+          <strong>Aqsa Kitchen</strong>
+        </div>
+        <p>Fresh, homestyle food served daily.</p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <ul class="footer-links">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="menu.html">Menu</a></li>
+          <li><a href="about.html">About</a></li>
+          <li><a href="contact.html">Contact</a></li>
+          <li><a href="track.html">Track order</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Visit</h4>
+        <p>Pokhara-8, Nepal</p>
+        <p><a href="tel:+9779818167004">+977 9818167004</a><br>
+           <a href="mailto:order@aqsakitchen@gmail.com">order@aqsakitchen@gmail.com</a></p>
+      </div>
+      <div>
+        <h4>Hours</h4>
+        <p>Mon – Sun<br>10:00 AM – 10:00 PM</p>
+      </div>
+    </div>
+    <div class="container site-footer__base">
+      <span>© <span id="year">2026</span> Aqsa Kitchen. All rights reserved.</span>
+      <span>Made with care.</span>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/track.js"></script>
+</body>
+</html>

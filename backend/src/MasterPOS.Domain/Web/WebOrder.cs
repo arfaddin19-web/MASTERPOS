@@ -44,6 +44,17 @@ public class WebOrder : CompanyOwnedEntity
 
     public WebPaymentStatus PaymentStatus { get; set; } = WebPaymentStatus.Pending;
 
+    /// <summary>The method chosen at checkout: Cash (on delivery/handover — no
+    /// money moves online) or an online provider. Null only for rows written
+    /// before this column existed.</summary>
+    public WebPaymentMethod? PaymentMethod { get; set; }
+
+    /// <summary>The delivery charge that went on the bill (0 for pickup).
+    /// Snapshotted so the tracker and the admin panel can show the fee without
+    /// re-deriving it from the line, which may since have been edited at the
+    /// counter.</summary>
+    public decimal? DeliveryFee { get; set; }
+
     /// <summary>Fonepay's payment request number — the handle used to poll
     /// for settlement. Null when the customer chose cash on delivery.</summary>
     public string? FonepayPrn { get; set; }
