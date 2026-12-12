@@ -25,18 +25,22 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'payments', label: 'Payment options' },
 ];
 
-const FULFILMENT_STEPS = [
-  { status: 'Preparing', label: 'Preparing' },
-  { status: 'OutForDelivery', label: 'Out for delivery' },
-  { status: 'Delivered', label: 'Delivered' },
-] as const;
+// The board's columns - the fulfilment ladder, in the order the kitchen
+// works it. Cancelled lives behind its own toggle, not in the flow.
+const BOARD_COLUMNS: { key: WebOrderAdminDto['fulfilmentStatus']; label: string }[] = [
+  { key: 'Received', label: 'Received' },
+  { key: 'Preparing', label: 'Preparing' },
+  { key: 'OutForDelivery', label: 'Out for delivery' },
+  { key: 'Delivered', label: 'Delivered' },
+];
 
 const STATUS_COLOURS: Record<WebOrderAdminDto['fulfilmentStatus'], string> = {
-  Received: '#8a6d1a',
-  Preparing: '#1d5fa8',
-  OutForDelivery: '#6b3fa0',
-  Delivered: '#2f7d32',
-  Cancelled: '#8a1f1f',
+  // Bright enough to read as a column rule on the SPA's dark surface.
+  Received: '#d9a441',
+  Preparing: '#58a6ff',
+  OutForDelivery: '#bc8cff',
+  Delivered: '#3fb950',
+  Cancelled: '#f85149',
 };
 
 function pill(text: string, colour: string): CSSProperties {
@@ -51,6 +55,15 @@ function pill(text: string, colour: string): CSSProperties {
     color: '#fff',
     background: colour,
   };
+}
+
+/** Payment state colours come from the theme, not hexes, so the board keeps
+ *  the SPA's own palette (dark surface, semantic tokens). */
+function paymentColour(status: WebOrderAdminDto['paymentStatus']): string {
+  if (status === 'Paid') return 'var(--success)';
+  if (status === 'Failed') return 'var(--danger)';
+  if (status === 'Refunded') return 'var(--text-faint)';
+  return 'var(--warning)';
 }
 
 const blankZone = { name: '', area: '', fee: '', minOrder: '', isActive: true, sortOrder: 0 };
@@ -81,13 +94,87 @@ export function WebsiteHomePage() {
 
 // ----------------------------------------------------------------- orders
 
+/** One order as a board card: money and who it is for up top, notes under it,
+ *  and the actions that move it - the step back, the step forward (a mis-tap
+ *  must be fixable without leaving the board), cancel, refund, customer view. */
+function OrderCard(props: {
+  order: WebOrderAdminDto;
+  busy: boolean;
+  onMove: (status: string) => void;
+  onCancel: () => void;
+  onRefund: () => void;
+}) {
+  const { order, busy, onMove, onCancel, onRefund } = props;
+  const index = BOARD_COLUMNS.findIndex((c) => c.key === order.fulfilmentStatus);
+  const cancelled = order.fulfilmentStatus === 'Cancelled';
+  const previous = index > 0 ? BOARD_COLUMNS[index - 1] : null;
+  const next = index >= 0 && index < BOARD_COLUMNS.length - 1 ? BOARD_COLUMNS[index + 1] : null;
+
+  return (
+    <article className="card board-card">
+      <div className="board-card__head">
+        <strong>{order.orderNumber}</strong>
+        <span className="board-card__total">{formatRs(order.grandTotal)}</span>
+      </div>
+
+      <div className="board-card__meta">
+        <span>
+          <b>{order.customerName}</b> &middot; {order.phone}
+        </span>
+        <span>{order.deliveryAddress ? `Deliver: ${order.deliveryAddress}` : 'Pickup'}</span>
+        {order.deliveryFee > 0 && <span>Delivery {formatRs(order.deliveryFee)}</span>}
+        <span>{new Date(order.placedAtUtc).toLocaleString()}</span>
+        <span style={pill(order.paymentStatus, paymentColour(order.paymentStatus))}>
+          {order.paymentStatus} &middot; {order.paymentMethod}
+        </span>
+      </div>
+
+      {(order.customerNote || order.fulfilmentNote || order.lastPaymentDetail) && (
+        <div className="board-card__notes">
+          {order.customerNote && <div>Note: {order.customerNote}</div>}
+          {order.fulfilmentNote && <div>Staff: {order.fulfilmentNote}</div>}
+          {order.lastPaymentDetail && <div>Provider: {order.lastPaymentDetail}</div>}
+        </div>
+      )}
+
+      {!cancelled && (
+        <div className="board-card__actions">
+          {previous && (
+            <button className="btn" disabled={busy} onClick={() => onMove(previous.key)}>
+              &larr; {previous.label}
+            </button>
+          )}
+          {next && (
+            <button className="btn btn-primary" disabled={busy} onClick={() => onMove(next.key)}>
+              {next.label} &rarr;
+            </button>
+          )}
+          <button className="btn" disabled={busy} onClick={onCancel} style={{ color: 'var(--danger)' }}>
+            Cancel
+          </button>
+          {order.paymentStatus === 'Paid' && (
+            <button className="btn" disabled={busy} onClick={onRefund} style={{ color: 'var(--danger)' }}>
+              Refund
+            </button>
+          )}
+          <a
+            className="btn"
+            href={`/site/track.html?code=${encodeURIComponent(order.trackingCode)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Customer view
+          </a>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function OrdersPanel() {
   const queryClient = useQueryClient();
   const orders = useQuery({ queryKey: ['web-orders'], queryFn: listWebOrders, refetchInterval: 15000 });
-  // The board's filter: what still needs the kitchen (open) vs what is done
-  // (paid/delivered) vs what died (cancelled). "Open" is the default because
-  // that is the list a busy kitchen actually works through.
-  const [filter, setFilter] = useState<'open' | 'all' | 'paid' | 'cancelled'>('open');
+  const [showCancelled, setShowCancelled] = useState(false);
 
   const move = useMutation({
     mutationFn: ({ id, status, note }: { id: string; status: string; note?: string }) =>
@@ -114,135 +201,81 @@ function OrdersPanel() {
   if (orders.isError) return <p>Could not load website orders.</p>;
 
   const all = orders.data ?? [];
-  const rows = all.filter((o) =>
-    filter === 'all'
-      ? true
-      : filter === 'cancelled'
-        ? o.fulfilmentStatus === 'Cancelled'
-        : filter === 'paid'
-          ? o.paymentStatus === 'Paid'
-          : o.fulfilmentStatus !== 'Cancelled' && o.paymentStatus !== 'Paid',
-  );
-
-  const counts = {
-    open: all.filter((o) => o.fulfilmentStatus !== 'Cancelled' && o.paymentStatus !== 'Paid').length,
-    paid: all.filter((o) => o.paymentStatus === 'Paid').length,
-    cancelled: all.filter((o) => o.fulfilmentStatus === 'Cancelled').length,
-  };
+  const cancelled = all.filter((o) => o.fulfilmentStatus === 'Cancelled');
 
   return (
     <div>
       <p style={{ color: '#5b6b5f', marginTop: 0 }}>
-        Orders placed on the website, newest first. Refreshes every 15 seconds.
+        Orders placed on the website, newest first inside each column. Refreshes every 15 seconds.
         Cancelling here cancels the bill in the POS too.
       </p>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        {([
-          ['open', `Needs action (${counts.open})`],
-          ['paid', `Paid (${counts.paid})`],
-          ['cancelled', `Cancelled (${counts.cancelled})`],
-          ['all', `All (${all.length})`],
-        ] as const).map(([key, label]) => (
-          <button
-            key={key}
-            className={filter === key ? 'btn btn-primary' : 'btn'}
-            onClick={() => setFilter(key)}
-          >
-            {label}
-          </button>
-        ))}
+        <button className="btn btn-primary" onClick={() => setShowCancelled(false)}>
+          Board ({all.length - cancelled.length})
+        </button>
+        <button
+          className={showCancelled ? 'btn btn-primary' : 'btn'}
+          onClick={() => setShowCancelled(!showCancelled)}
+        >
+          Cancelled ({cancelled.length})
+        </button>
       </div>
 
-      {rows.length === 0 && <div className="card">No website orders in this view.</div>}
-
-      {rows.map((order) => (
-        <div className="card" key={order.id} style={{ marginBottom: 12, padding: 16 }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-            <strong style={{ fontSize: 16 }}>{order.orderNumber}</strong>
-            <span style={pill(order.fulfilmentStatus, STATUS_COLOURS[order.fulfilmentStatus])}>
-              {order.fulfilmentStatus}
-            </span>
-            <span
-              style={pill(
-                order.paymentStatus,
-                order.paymentStatus === 'Paid' ? '#2f7d32'
-                  : order.paymentStatus === 'Failed' ? '#8a1f1f'
-                  : order.paymentStatus === 'Refunded' ? '#5b6b5f'
-                  : '#7a6a2a',
-              )}
-            >
-              {order.paymentStatus} · {order.paymentMethod}
-            </span>
-            <span style={{ marginLeft: 'auto', fontWeight: 700 }}>{formatRs(order.grandTotal)}</span>
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 10, fontSize: 13, color: '#44514a' }}>
-            <span>
-              <strong>{order.customerName}</strong> · {order.phone}
-            </span>
-            <span>{order.deliveryAddress ? `Deliver: ${order.deliveryAddress}` : 'Pickup'}</span>
-            {order.deliveryFee > 0 && <span>Delivery {formatRs(order.deliveryFee)}</span>}
-            <span>{new Date(order.placedAtUtc).toLocaleString()}</span>
-          </div>
-
-          {(order.customerNote || order.fulfilmentNote || order.lastPaymentDetail) && (
-            <div style={{ marginTop: 8, fontSize: 13, color: '#5b6b5f' }}>
-              {order.customerNote && <div>Note: {order.customerNote}</div>}
-              {order.fulfilmentNote && <div>Staff: {order.fulfilmentNote}</div>}
-              {order.lastPaymentDetail && <div>Provider: {order.lastPaymentDetail}</div>}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-            {FULFILMENT_STEPS.map((step) => (
-              <button
-                key={step.status}
-                className="btn"
-                disabled={move.isPending || order.fulfilmentStatus === step.status}
-                onClick={() => move.mutate({ id: order.id, status: step.status })}
-              >
-                {step.label}
-              </button>
-            ))}
-            <button
-              className="btn"
-              disabled={move.isPending || order.fulfilmentStatus === 'Cancelled'}
-              onClick={() => cancel(order)}
-              style={{ color: '#8a1f1f' }}
-            >
-              Cancel order
-            </button>
-            {order.paymentStatus === 'Paid' && (
-              <button
-                className="btn"
-                disabled={refund.isPending}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Refund ${order.orderNumber} (${order.grandTotal})? ` +
-                        'This takes the payment back off the POS bill.',
-                    )
-                  ) {
-                    refund.mutate(order.id);
-                  }
-                }}
-                style={{ color: '#8a1f1f' }}
-              >
-                Refund payment
-              </button>
-            )}
-            <a
-              className="btn"
-              href={`/site/track.html?code=${encodeURIComponent(order.trackingCode)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Customer view
-            </a>
-          </div>
+      {!showCancelled && (
+        <div className="board">
+          {BOARD_COLUMNS.map((column) => {
+            const items = all.filter((o) => o.fulfilmentStatus === column.key);
+            return (
+              <section className="board-col" key={column.key}>
+                <header
+                  className="board-col__head"
+                  style={{ borderColor: STATUS_COLOURS[column.key] }}
+                >
+                  <span>{column.label}</span>
+                  <b>{items.length}</b>
+                </header>
+                {items.length === 0 && <p className="board-col__empty">Nothing here.</p>}
+                {items.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    busy={move.isPending || refund.isPending}
+                    onMove={(status) => move.mutate({ id: order.id, status })}
+                    onCancel={() => cancel(order)}
+                    onRefund={() => {
+                      if (
+                        window.confirm(
+                          `Refund ${order.orderNumber} (${order.grandTotal})? ` +
+                            'This takes the payment back off the POS bill.',
+                        )
+                      ) {
+                        refund.mutate(order.id);
+                      }
+                    }}
+                  />
+                ))}
+              </section>
+            );
+          })}
         </div>
-      ))}
+      )}
+
+      {showCancelled && (
+        <div>
+          {cancelled.length === 0 && <div className="card">No cancelled orders.</div>}
+          {cancelled.map((order) => (
+            <OrderCard
+              key={order.id}
+              order={order}
+              busy={move.isPending || refund.isPending}
+              onMove={() => undefined}
+              onCancel={() => undefined}
+              onRefund={() => undefined}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -399,7 +432,7 @@ function AreasPanel() {
           </button>
           <button
             className="btn"
-            style={{ color: '#8a1f1f' }}
+            style={{ color: 'var(--danger)' }}
             disabled={remove.isPending}
             onClick={() => {
               if (window.confirm(`Delete "${zone.name}"? The checkout stops offering it immediately.`))

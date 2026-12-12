@@ -203,7 +203,7 @@ public class OrderService : IOrderService
 		ProductType productType = product.ProductType;
 		if ((uint)(productType - 2) <= 1u)
 		{
-			throw new AppException($"'{product.Name}' is a {product.ProductType} item â€” it can't be sold.");
+			throw new AppException($"'{product.Name}' is a {product.ProductType} item — it can't be sold.");
 		}
 		if (!product.TrackInPos)
 		{
@@ -252,9 +252,9 @@ public class OrderService : IOrderService
 		if (IsKitchenReleased(line) && request.Quantity != line.Quantity)
 		{
 			// Released means the food has left the pass: the POS can no longer
-			// take any off it, and it can't add more either â€” the kitchen already
+			// take any off it, and it can't add more either — the kitchen already
 			// counted this line out. Remarks alone are still fine.
-			throw new AppException("'" + line.Product.Name + "' has already been released by the kitchen â€” its quantity can't be changed. Ask the kitchen to re-open it.");
+			throw new AppException("'" + line.Product.Name + "' has already been released by the kitchen — its quantity can't be changed. Ask the kitchen to re-open it.");
 		}
 		if (line.KotStatus != KotLineStatus.Pending && request.Quantity < line.Quantity && string.IsNullOrWhiteSpace(reason))
 		{
@@ -290,9 +290,9 @@ public class OrderService : IOrderService
 		string reason = request.Reason?.Trim();
 		if (IsKitchenReleased(line))
 		{
-			// Released by the kitchen â€” the item has physically left the pass, so
+			// Released by the kitchen — the item has physically left the pass, so
 			// it can no longer be taken off the bill at the POS.
-			throw new AppException("'" + line.Product.Name + "' has already been released by the kitchen â€” it can't be cancelled. Ask the kitchen to re-open it.");
+			throw new AppException("'" + line.Product.Name + "' has already been released by the kitchen — it can't be cancelled. Ask the kitchen to re-open it.");
 		}
 		if (line.KotStatus != KotLineStatus.Pending && string.IsNullOrWhiteSpace(reason))
 		{
@@ -611,7 +611,7 @@ public class OrderService : IOrderService
 		List<OrderLine> printableLines = order.Lines.Where((OrderLine l) => l.KotStation.HasValue).ToList();
 		if (printableLines.Count == 0)
 		{
-			throw new AppException("Nothing to reprint â€” this order has no kitchen/bar lines.");
+			throw new AppException("Nothing to reprint — this order has no kitchen/bar lines.");
 		}
 		List<KotPrintResultDto> results = new List<KotPrintResultDto>();
 		Dictionary<KotTicketKind, int> sequences = new Dictionary<KotTicketKind, int>();
@@ -700,14 +700,14 @@ public class OrderService : IOrderService
 		{
 			if (!Enum.TryParse<KotStation>(station, true, out KotStation parsed))
 			{
-				throw new AppException("Unknown kitchen station â€” use 'Kitchen' or 'Bar'.");
+				throw new AppException("Unknown kitchen station — use 'Kitchen' or 'Bar'.");
 			}
 			target = parsed;
 		}
 
 		// The display screen shows everything that reached the kitchen and hasn't
 		// been served yet: punched (Sent), in progress (Preparing) and just
-		// released (Ready). Pending lines are deliberately absent â€” they haven't
+		// released (Ready). Pending lines are deliberately absent — they haven't
 		// been sent to the kitchen yet, and Paid/Cancelled orders are gone.
 		var live = new[] { KotLineStatus.Sent, KotLineStatus.Preparing, KotLineStatus.Ready };
 		List<Order> orders = await _db.Orders.AsNoTracking()
@@ -725,7 +725,7 @@ public class OrderService : IOrderService
 			.Include((Order o) => o.Table)
 			.ToListAsync(ct);
 
-		// Oldest in-flight line first â€” a long-waiting ticket bubbles to the top.
+		// Oldest in-flight line first — a long-waiting ticket bubbles to the top.
 		return orders.Where((Order o) => o.Lines.Count > 0)
 			.OrderBy((Order o) => o.Lines.Min((OrderLine l) => l.CreatedAtUtc))
 			.Select((Order o) => ToKitchenTicket(o, target))
@@ -739,19 +739,19 @@ public class OrderService : IOrderService
 		OrderLine line = order.Lines.SingleOrDefault((OrderLine l) => l.Id == lineId) ?? throw new AppException("Order line not found.");
 		if (!line.KotStation.HasValue)
 		{
-			throw new AppException("This item has no kitchen station â€” it isn't sent to the kitchen.");
+			throw new AppException("This item has no kitchen station — it isn't sent to the kitchen.");
 		}
 		if (line.KotStatus == KotLineStatus.Pending)
 		{
-			throw new AppException("This item hasn't been sent to the kitchen yet â€” punch the KOT first.");
+			throw new AppException("This item hasn't been sent to the kitchen yet — punch the KOT first.");
 		}
 		if (line.KotStatus == KotLineStatus.Ready || line.KotStatus == KotLineStatus.Served)
 		{
-			return ToKitchenTicket(order, line.KotStation); // already released â€” idempotent
+			return ToKitchenTicket(order, line.KotStation); // already released — idempotent
 		}
 		line.KotStatus = KotLineStatus.Ready;
 		await _db.SaveChangesAsync(ct);
-		await _auditLogger.LogAsync("Released", "Sales.Orders", order.Id, $"kitchen released " + line.Product?.Name + " on " + order.OrderNumber + " â€” can no longer be cancelled", ct);
+		await _auditLogger.LogAsync("Released", "Sales.Orders", order.Id, $"kitchen released " + line.Product?.Name + " on " + order.OrderNumber + " — can no longer be cancelled", ct);
 		return ToKitchenTicket(order, line.KotStation);
 	}
 
@@ -766,13 +766,13 @@ public class OrderService : IOrderService
 		}
 		line.KotStatus = KotLineStatus.Sent;
 		await _db.SaveChangesAsync(ct);
-		await _auditLogger.LogAsync("Reopened", "Sales.Orders", order.Id, $"kitchen re-opened " + line.Product?.Name + " on " + order.OrderNumber + " â€” back to the prep queue", ct);
+		await _auditLogger.LogAsync("Reopened", "Sales.Orders", order.Id, $"kitchen re-opened " + line.Product?.Name + " on " + order.OrderNumber + " — back to the prep queue", ct);
 		return ToKitchenTicket(order, line.KotStation);
 	}
 
 	/// <summary>Projects an order into a kitchen-display ticket. Ready (released)
-	/// lines are kept â€” the screen shows them greyed in a "released" tray so the
-	/// pass knows what has already gone out â€” but every Served line drops off.</summary>
+	/// lines are kept — the screen shows them greyed in a "released" tray so the
+	/// pass knows what has already gone out — but every Served line drops off.</summary>
 	private static KitchenTicketDto ToKitchenTicket(Order o, KotStation? onlyStation)
 	{
 		List<KitchenLineDto> lines = o.Lines
@@ -814,7 +814,7 @@ public class OrderService : IOrderService
 		}
 		if (mode == PaymentMode.Cheque && chequeDate.HasValue && chequeDate > DateOnly.FromDateTime(DateTime.UtcNow))
 		{
-			throw new AppException("A presented cheque cannot carry a future cheque date â€” use the Pdc mode instead.");
+			throw new AppException("A presented cheque cannot carry a future cheque date — use the Pdc mode instead.");
 		}
 		Guid? chargedEmployeeId = request.EmployeeId;
 		if (mode == PaymentMode.StaffCredit)
@@ -1052,7 +1052,7 @@ public class OrderService : IOrderService
 				OrderId = order.Id,
 				Amount = payment.Amount,
 				AdvanceDate = DateOnly.FromDateTime(DateTime.UtcNow),
-				Reason = "Staff credit â€” " + (order.BillNo ?? order.OrderNumber),
+				Reason = "Staff credit — " + (order.BillNo ?? order.OrderNumber),
 				Status = AdvanceStatus.Open
 			});
 		}
@@ -1235,7 +1235,7 @@ public class OrderService : IOrderService
 		if (valid.Count != 0)
 		{
 			string journalNumber = await AutopostJournalWriter.GenerateJournalNumberAsync(_db, _currentUser.CompanyId, ct);
-			JournalEntry entry = AutopostJournalWriter.BuildEntry(_currentUser.CompanyId, order.BranchId, journalNumber, $"Sale {order.OrderNumber} â€” {order.Lines.Sum((OrderLine l) => l.Quantity)} item(s)", valid, VoucherTypes.Sales, order.BillNo ?? order.OrderNumber);
+			JournalEntry entry = AutopostJournalWriter.BuildEntry(_currentUser.CompanyId, order.BranchId, journalNumber, $"Sale {order.OrderNumber} — {order.Lines.Sum((OrderLine l) => l.Quantity)} item(s)", valid, VoucherTypes.Sales, order.BillNo ?? order.OrderNumber);
 			order.JournalEntryId = entry.Id;
 			_db.JournalEntries.Add(entry);
 			await _db.SaveChangesAsync(ct);
@@ -1308,7 +1308,7 @@ public class OrderService : IOrderService
 			order.Table.Status = DiningTableStatus.Vacant;
 		}
 		await _db.SaveChangesAsync(ct);
-		await _auditLogger.LogAsync("Held", "Sales.Orders", order.Id, "held order " + order.OrderNumber + " â€” table freed", ct);
+		await _auditLogger.LogAsync("Held", "Sales.Orders", order.Id, "held order " + order.OrderNumber + " — table freed", ct);
 		return ToDto(order);
 	}
 
@@ -1343,11 +1343,11 @@ public class OrderService : IOrderService
 		OrderStatus status = order.Status;
 		if ((status != OrderStatus.Open && status != OrderStatus.OnHold) || 1 == 0)
 		{
-			throw new AppException("Bill " + order.OrderNumber + " has already been billed and can't be cancelled â€” issue a credit note (sales return) to correct it.");
+			throw new AppException("Bill " + order.OrderNumber + " has already been billed and can't be cancelled — issue a credit note (sales return) to correct it.");
 		}
 		if (order.Payments.Count > 0)
 		{
-			throw new AppException("Bill " + order.OrderNumber + " has payments recorded â€” it can't be cancelled; issue a credit note (sales return) instead.");
+			throw new AppException("Bill " + order.OrderNumber + " has payments recorded — it can't be cancelled; issue a credit note (sales return) instead.");
 		}
 		string reason = request.Reason?.Trim();
 		if (string.IsNullOrWhiteSpace(reason))
@@ -1360,7 +1360,7 @@ public class OrderService : IOrderService
 			// Whole-order cancel is the back door around the per-line block: it
 			// would wipe released items off the bill. Ask the kitchen to re-open
 			// what it already sent, then cancel.
-			throw new AppException("Bill " + order.OrderNumber + " has items the kitchen has already sent â€” it can't be cancelled. Ask the kitchen to re-open the released items first.");
+			throw new AppException("Bill " + order.OrderNumber + " has items the kitchen has already sent — it can't be cancelled. Ask the kitchen to re-open the released items first.");
 		}
 		order.CancelReason = reason;
 		order.Status = OrderStatus.Cancelled;
@@ -1370,7 +1370,7 @@ public class OrderService : IOrderService
 			order.Table.Status = DiningTableStatus.Vacant;
 		}
 		await _db.SaveChangesAsync(ct);
-		await _auditLogger.LogAsync("Cancelled", "Sales.Orders", order.Id, "cancelled order " + order.OrderNumber + " â€” " + reason, ct);
+		await _auditLogger.LogAsync("Cancelled", "Sales.Orders", order.Id, "cancelled order " + order.OrderNumber + " — " + reason, ct);
 		return ToDto(order);
 	}
 
@@ -1559,15 +1559,15 @@ public class OrderService : IOrderService
 			if (IsKitchenReleased(line))
 			{
 				// Moving a released line off this bill would shrink the bill for
-				// food that has already left the kitchen â€” same block as a cancel.
-				throw new AppException($"'{line.Product.Name}' has already been released by the kitchen â€” it can't be moved to another table.");
+				// food that has already left the kitchen — same block as a cancel.
+				throw new AppException($"'{line.Product.Name}' has already been released by the kitchen — it can't be moved to another table.");
 			}
 			moves.Add((line, move.Quantity));
 			line = null;
 		}
 		if (order.Lines.Where((OrderLine l) => !l.IsDeleted).All((OrderLine l) => moves.Any(((OrderLine Line, decimal Quantity) m) => m.Line == l && m.Quantity >= l.Quantity)))
 		{
-			throw new AppException("Every line is fully selected â€” there would be nothing left on the original order.");
+			throw new AppException("Every line is fully selected — there would be nothing left on the original order.");
 		}
 		DiningTable toTable = null;
 		if (request.ToTableId.HasValue && request.ToTableId != order.TableId)
@@ -1681,7 +1681,7 @@ public class OrderService : IOrderService
 					where b.FinishedProductId == product.Id && !b.IsDeleted
 					select b).ToListAsync(ct))
 				{
-					Guid warehouseId = bomLine.ComponentProduct.DefaultWarehouseId ?? throw new AppException($"'{bomLine.ComponentProduct.Name}' has no default warehouse â€” set one before selling '{product.Name}'.");
+					Guid warehouseId = bomLine.ComponentProduct.DefaultWarehouseId ?? throw new AppException($"'{bomLine.ComponentProduct.Name}' has no default warehouse — set one before selling '{product.Name}'.");
 					_db.StockLedgerEntries.Add(new StockLedgerEntry
 					{
 						CompanyId = _currentUser.CompanyId,
@@ -1697,7 +1697,7 @@ public class OrderService : IOrderService
 			}
 			else
 			{
-				Guid warehouseId2 = product.DefaultWarehouseId ?? throw new AppException("'" + product.Name + "' has no default warehouse â€” set one before selling it.");
+				Guid warehouseId2 = product.DefaultWarehouseId ?? throw new AppException("'" + product.Name + "' has no default warehouse — set one before selling it.");
 				_db.StockLedgerEntries.Add(new StockLedgerEntry
 				{
 					CompanyId = _currentUser.CompanyId,
@@ -1827,7 +1827,7 @@ public class OrderService : IOrderService
 	}
 
 	/// <summary>When Company.AllowNegativeStock is off, closing a bill must not leave
-	/// any stocked product â€” or, for a Recipe line, any BOM ingredient â€” with less
+	/// any stocked product — or, for a Recipe line, any BOM ingredient — with less
 	/// than the bill needs on hand. Mirrors DeductStockAsync's per-line semantics
 	/// exactly (plain stocked lines check the product itself, Recipe lines check
 	/// their scaled ingredients, plain Services check nothing) so a bill that passes
@@ -1874,10 +1874,10 @@ public class OrderService : IOrderService
 		}
 		List<Guid> productIds = needs.Keys.ToList();
 		Dictionary<Guid, decimal> onHand = await _db.StockLedgerEntries.Where((StockLedgerEntry e) => e.CompanyId == _currentUser.CompanyId && productIds.Contains(e.ProductId)).GroupBy((StockLedgerEntry e) => e.ProductId).Select((IGrouping<Guid, StockLedgerEntry> g) => new { ProductId = g.Key, Balance = g.Sum((StockLedgerEntry e) => e.QuantityIn) - g.Sum((StockLedgerEntry e) => e.QuantityOut) }).ToDictionaryAsync((a) => a.ProductId, (a) => a.Balance, ct);
-		List<string> shortItems = needs.Where((KeyValuePair<Guid, decimal> kv) => onHand.GetValueOrDefault(kv.Key) < kv.Value).Select((KeyValuePair<Guid, decimal> kv) => $"{names[kv.Key]} â€” needs {kv.Value:0.###}, only {onHand.GetValueOrDefault(kv.Key):0.###} in stock").ToList();
+		List<string> shortItems = needs.Where((KeyValuePair<Guid, decimal> kv) => onHand.GetValueOrDefault(kv.Key) < kv.Value).Select((KeyValuePair<Guid, decimal> kv) => $"{names[kv.Key]} — needs {kv.Value:0.###}, only {onHand.GetValueOrDefault(kv.Key):0.###} in stock").ToList();
 		if (shortItems.Count > 0)
 		{
-			throw new AppException("Can't close the bill â€” stock not available: " + string.Join("; ", shortItems) + ". Restock before billing, or allow negative stock in Settings â†’ Business Profile.");
+			throw new AppException("Can't close the bill — stock not available: " + string.Join("; ", shortItems) + ". Restock before billing, or allow negative stock in Settings → Business Profile.");
 		}
 	}
 
@@ -1947,7 +1947,7 @@ public class OrderService : IOrderService
 		}
 	}
 
-	/// <summary>A line the kitchen has released (Ready) â€” or already served. It has
+	/// <summary>A line the kitchen has released (Ready) — or already served. It has
 	/// left the pass, so the POS is barred from cancelling or reducing it.</summary>
 	private static bool IsKitchenReleased(OrderLine line)
 		=> line.KotStatus == KotLineStatus.Ready || line.KotStatus == KotLineStatus.Served;

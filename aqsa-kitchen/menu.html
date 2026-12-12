@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Menu â€” Aqsa Kitchen</title>
+  <title>Menu — Aqsa Kitchen</title>
   <meta name="description" content="The full Aqsa Kitchen menu: starters, mains, breads, desserts and drinks. Prices and daily specials.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,9 +17,9 @@
   <div class="topbar">
     <div class="container topbar__inner">
       <span>100% Halal</span>
-      <span class="topbar__sep" aria-hidden="true">â€¢</span>
-      <span>Open daily 10:00 AM â€“ 10:00 PM</span>
-      <span class="topbar__sep" aria-hidden="true">â€¢</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
+      <span>Open daily 10:00 AM – 10:00 PM</span>
+      <span class="topbar__sep" aria-hidden="true">•</span>
       <a href="tel:+9779818167004">Call to order: +977 9818167004</a>
     </div>
   </div>
@@ -30,7 +30,7 @@
         <img class="brand__mark" src="assets/logo.svg" alt="" width="40" height="40">
         <span class="brand__text">
           <strong>Aqsa Kitchen</strong>
-          <small>fresh Â· homestyle Â· daily</small>
+          <small>fresh · homestyle · daily</small>
         </span>
       </a>
 
@@ -74,15 +74,15 @@
         <!-- Chips and dishes are BOTH built from GET /api/web/menu at runtime
              (js/order.js): the product master owns the categories, dishes,
              photos and prices. Nothing is hard-coded here, so no sample
-             content can contradict the real menu â€” while the server is off,
+             content can contradict the real menu — while the server is off,
              the notice below is all a visitor sees. -->
         <div class="filters" id="menu-filters" role="tablist" aria-label="Menu categories"></div>
 
-        <p class="notice" id="order-status">Loading the menuâ€¦</p>
+        <p class="notice" id="order-status">Loading the menu…</p>
 
         <div class="menu-groups" id="menu-list"></div>
 
-        <p class="note" id="menu-empty" hidden>No dishes in this category yet â€” check back soon.</p>
+        <p class="note" id="menu-empty" hidden>No dishes in this category yet — check back soon.</p>
       </div>
     </section>
 
@@ -124,11 +124,11 @@
       </div>
       <div>
         <h4>Hours</h4>
-        <p>Mon â€“ Sun<br>10:00 AM â€“ 10:00 PM</p>
+        <p>Mon – Sun<br>10:00 AM – 10:00 PM</p>
       </div>
     </div>
     <div class="container site-footer__base">
-      <span>Â© <span id="year">2026</span> Aqsa Kitchen. All rights reserved.</span>
+      <span>© <span id="year">2026</span> Aqsa Kitchen. All rights reserved.</span>
       <span>Made with care.</span>
     </div>
   </footer>
@@ -138,12 +138,12 @@
   <aside class="cart-panel" id="cart-panel" hidden aria-label="Your basket">
     <header class="cart-panel__head">
       <h2 id="cart-title">Your basket</h2>
-      <button type="button" class="cart-panel__close" id="cart-close" aria-label="Close basket">âœ•</button>
+      <button type="button" class="cart-panel__close" id="cart-close" aria-label="Close basket">✕</button>
     </header>
 
-    <!-- View 1 â€” the basket -->
+    <!-- View 1 — the basket -->
     <div class="cart-view" id="cart-view-list">
-      <p class="cart-empty" id="cart-empty">Your basket is empty â€” pick something from the menu.</p>
+      <p class="cart-empty" id="cart-empty">Your basket is empty — pick something from the menu.</p>
       <ul class="cart-lines" id="cart-lines"></ul>
 
       <section class="cart-recent" id="cart-recent" hidden>
@@ -157,7 +157,7 @@
       </footer>
     </div>
 
-    <!-- View 2 â€” the customer's details -->
+    <!-- View 2 — the customer's details -->
     <form class="cart-view" id="order-form" hidden novalidate>
       <div class="field">
         <label for="cust-name">Your name</label>
@@ -178,7 +178,7 @@
       </fieldset>
 
       <!-- Delivery areas and their charges come from the shop's own panel
-           (Website â†’ Delivery areas); the server charges exactly this. -->
+           (Website → Delivery areas); the server charges exactly this. -->
       <div class="field" id="area-row" hidden>
         <label for="order-area">Delivery area</label>
         <select id="order-area" name="area"></select>
@@ -210,33 +210,33 @@
         <textarea id="cust-note" name="note" rows="3" maxlength="500"></textarea>
       </div>
 
-      <p class="pay-note">Nothing is charged online unless you pick Fonepay or eSewa â€” cash is collected when your order arrives.</p>
+      <p class="pay-note">Nothing is charged online unless you pick Fonepay or eSewa — cash is collected when your order arrives.</p>
       <p class="field__error" id="submit-error" hidden></p>
 
       <button type="submit" class="btn btn--primary btn--block" id="place-order">Place order</button>
       <button type="button" class="btn btn--ghost btn--block" data-back>Back to basket</button>
     </form>
 
-    <!-- View 2b â€” paying online (Fonepay QR / eSewa page) -->
+    <!-- View 2b — paying online (Fonepay QR / eSewa page) -->
     <div class="cart-view" id="cart-view-pay" hidden>
       <div class="pay">
         <h3 id="pay-title">Pay to confirm</h3>
         <p class="pay__amount" id="pay-amount"></p>
         <div class="pay__qr" id="pay-qr-box"><img id="pay-qr" alt="Payment QR code"></div>
         <a class="btn btn--primary btn--block" id="pay-link" hidden target="_blank" rel="noreferrer">Open eSewa to pay</a>
-        <p class="pay__status" id="pay-status">Waiting for paymentâ€¦</p>
+        <p class="pay__status" id="pay-status">Waiting for payment…</p>
         <button type="button" class="btn btn--dark btn--block" id="pay-check">Check status</button>
         <button type="button" class="btn btn--ghost btn--block" id="pay-retry" hidden>Try another QR</button>
         <p class="pay__code">Tracking code <strong id="pay-code"></strong></p>
-        <p class="note">Keep this page open â€” we confirm as soon as the payment arrives.</p>
+        <p class="note">Keep this page open — we confirm as soon as the payment arrives.</p>
       </div>
     </div>
 
-    <!-- View 3 â€” confirmation -->
+    <!-- View 3 — confirmation -->
     <div class="cart-view" id="cart-view-done" hidden>
       <div class="done">
-        <p class="done__tick" aria-hidden="true">âœ“</p>
-        <h3>Thank you â€” your order is in.</h3>
+        <p class="done__tick" aria-hidden="true">✓</p>
+        <h3>Thank you — your order is in.</h3>
         <p class="done__number" id="done-number"></p>
         <p class="done__total">Total <strong id="done-total"></strong></p>
         <p class="done__tracking">Tracking code <strong id="done-tracking"></strong></p>
