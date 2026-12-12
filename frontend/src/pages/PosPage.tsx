@@ -554,10 +554,27 @@ const splitSelectsEverything =
     mutationFn: async () => {
       const o = order;
       if (!o || sessionCreatedOrderIdRef.current !== o.id) return null;
-      if (o.status !== 'Open') return null;
-      if ((o.lines ?? []).some((l) => l.kotStatus !== 'Pending')) return null;
-      if ((o.payments?.length ?? 0) > 0) return null;
-      return cancelOrder(o.id, 'Order left without printing a KOT');
+      // Belt and braces: a leave that already consumed the "saved" flag must
+      // never reach the cancel below, even if the caller skipped the check.
+      if (savedThisSessionRef.current) return null;
+      // NEVER decide from the render-time snapshot. This mutation is driven by
+      // posAbandon, which deliberately keeps firing AFTER PosPage has unmounted
+      // (App.tsx PosExitWatcher), so `order` can still be the pre-KOT snapshot
+      // -- every line Pending -- while the server already holds Sent lines.
+      // Trusting that snapshot cancelled a KOT-printed order on 12/12/2026
+      // (ORD-10777): KOT printed 15:52:13, lines Sent, cancelled 15:52:22 with
+      // "Order left without printing a KOT", table freed. Read the truth first,
+      // and if it cannot be read, destroy nothing.
+      let live: OrderDto;
+      try {
+        live = await getOrder(o.id);
+      } catch {
+        return null;
+      }
+      if (live.status !== 'Open') return null;
+      if ((live.lines ?? []).some((l) => l.kotStatus !== 'Pending')) return null;
+      if ((live.payments?.length ?? 0) > 0) return null;
+      return cancelOrder(live.id, 'Order left without printing a KOT');
     },
     onSuccess: (updated) => {
       if (!updated) return;
