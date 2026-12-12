@@ -960,20 +960,44 @@ public class OrderService : IOrderService
 		}
 		await _sessions.RequireOpenBeforeBillAsync(order.TerminalName, ct);
 		OrderPayment payment = order.Payments.FirstOrDefault((OrderPayment p) => p.Id == paymentId) ?? throw new AppException("Payment not found on this order.");
-		_db.OrderPayments.Remove(payment);
-		// A removed room-charge payment takes its folio charge back with it, so
-		// the guest's bill never keeps a charge the POS no longer recognises
-		// (matched on the order it came from and the exact amount it moved).
+		// A removed room-charge payment must not leave the guest billed for
+		// money the POS no longer recognises — but the bill is corrected by a
+		// linked REVERSAL (never a delete: the same corrections-by-reversal rule
+		// the folio's own voids follow), and only while that bill is still open.
+		// A settled folio is closed history and cannot be touched from here, so
+		// the removal is refused outright with a clear message.
+		FolioCharge roomCharge = null;
 		if (payment.PaymentMode == PaymentMode.RoomCharge)
 		{
-			FolioCharge charge = await _db.FolioCharges
+			roomCharge = await _db.FolioCharges
 				.Where((FolioCharge c) => c.SourceOrderId == order.Id && c.Amount == payment.Amount && !c.IsDeleted)
 				.OrderByDescending((FolioCharge c) => c.PostedAtUtc)
 				.FirstOrDefaultAsync(ct);
-			if (charge != null)
+			if (roomCharge != null)
 			{
-				_db.FolioCharges.Remove(charge);
+				Folio folio = await _db.Folios.FirstOrDefaultAsync((Folio f) => f.Id == roomCharge.FolioId && !f.IsDeleted, ct);
+				if (folio == null || folio.Status != FolioStatus.Open)
+					throw new AppException("The guest's bill for this room charge is already settled — it can no longer be corrected at the counter.");
 			}
+		}
+		_db.OrderPayments.Remove(payment);
+		if (roomCharge != null)
+		{
+			_db.FolioCharges.Add(new FolioCharge
+			{
+				Id = Guid.NewGuid(),
+				CompanyId = roomCharge.CompanyId,
+				FolioId = roomCharge.FolioId,
+				ChargeType = roomCharge.ChargeType,
+				Description = "Reversal — room charge removed at the POS (" + order.OrderNumber + ")",
+				Quantity = roomCharge.Quantity,
+				UnitPrice = -roomCharge.UnitPrice,
+				Amount = -roomCharge.Amount,
+				BusinessDate = roomCharge.BusinessDate,
+				SourceChargeId = roomCharge.Id,
+				SourceOrderId = roomCharge.SourceOrderId,
+				PostedAtUtc = DateTime.UtcNow,
+			});
 		}
 		await _db.SaveChangesAsync(ct);
 		if (!order.Payments.Any((OrderPayment p) => p.Id != paymentId))

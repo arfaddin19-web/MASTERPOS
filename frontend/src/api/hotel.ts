@@ -132,8 +132,10 @@ export interface UpsertGuestCategoryRequest {
   isActive: boolean;
 }
 
-export type MealPlan = 'EP' | 'CP' | 'MA' | 'P' | 'AP';
-export const MEAL_PLANS: MealPlan[] = ['EP', 'CP', 'MA', 'P', 'AP'];
+export type MealPlan = 'EP' | 'CP' | 'MAP' | 'AP';
+// Must match Domain/Common/Enums.cs MealPlan { EP, CP, MAP, AP } — the server
+// rejects anything else ("Unknown meal plan 'MA'"), so MA/P must never appear.
+export const MEAL_PLANS: MealPlan[] = ['EP', 'CP', 'MAP', 'AP'];
 
 export type FreeCancelUnit = 'Days' | 'Hours';
 export const FREE_CANCEL_UNITS: FreeCancelUnit[] = ['Days', 'Hours'];

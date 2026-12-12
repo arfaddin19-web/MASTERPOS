@@ -16,9 +16,9 @@ namespace MasterPOS.Tests;
 /// Pinned here, end to end against the real host: the payment records
 /// <c>PaymentMode.RoomCharge</c>, the matching <c>FolioCharge</c> carries
 /// <c>SourceOrderId</c>, the bill still closes to Paid with no cash taken, the
-/// mode refuses to work without an in-house stay, and removing the payment takes
-/// its folio charge back with it (the guest is never billed for money the POS no
-/// longer recognises).
+/// mode refuses to work without an in-house stay, and removing the payment
+/// corrects the guest's bill with a linked REVERSAL (never a delete — and never
+/// against a settled bill, which is closed history).
 /// </summary>
 [Collection(ApiCollection.Name)]
 public class HotelRoomChargeTests(ApiTestFixture fixture)
@@ -126,7 +126,7 @@ public class HotelRoomChargeTests(ApiTestFixture fixture)
     }
 
     [Fact]
-    public async Task Removing_the_room_charge_payment_takes_its_folio_charge_back_with_it()
+    public async Task Removing_the_room_charge_payment_reverses_its_folio_charge_with_a_linked_row()
     {
         var stay = await CheckInGuestAsync();
         var (order, total) = await OpenBillAsync();
@@ -142,13 +142,82 @@ public class HotelRoomChargeTests(ApiTestFixture fixture)
         var remove = await Client.DeleteAsync($"/api/sales/orders/{order.Id}/payments/{paymentId}");
         Assert.Equal(HttpStatusCode.OK, remove.StatusCode);
 
-        // The guest's bill must not keep a charge the POS no longer recognises.
+        // The guest's bill is corrected by a linked REVERSAL, never a delete:
+        // the original charge stays for history and a negative row nets it to
+        // zero — the guest is no longer billed for money the POS no longer
+        // recognises, and the audit trail keeps both sides.
         var folioAfter = await Client.GetJsonAsync<FolioDto>($"/api/hotel/folios/stay/{stay.Id}");
-        Assert.DoesNotContain(folioAfter!.Charges, c => c.SourceOrderId == order.Id);
+        var related = folioAfter!.Charges.Where(c => c.SourceOrderId == order.Id).ToList();
+        Assert.Equal(2, related.Count);
+        var original = related.Single(c => c.Amount > 0);
+        var reversal = related.Single(c => c.Amount < 0);
+        Assert.Equal(original.Id, reversal.SourceChargeId);
+        Assert.Equal(-original.Amount, reversal.Amount);
+        Assert.Equal(0m, related.Sum(c => c.Amount));
 
         var reloaded = await Client.GetJsonAsync<OrderDto>($"/api/sales/orders/{order.Id}");
         Assert.Equal(0m, reloaded!.AmountPaid);
         Assert.Equal("Open", reloaded.Status);
+    }
+
+    [Fact]
+    public async Task Removing_a_room_charge_after_the_bill_has_settled_is_refused()
+    {
+        var stay = await CheckInGuestAsync();
+        var (order, total) = await OpenBillAsync();
+
+        var payment = await Client.PostJsonAsync($"/api/sales/orders/{order.Id}/payments",
+            new AddPaymentRequest(total, "RoomCharge", null, null, null, null, RoomStayId: stay.Id));
+        var paid = await payment.ReadAsAsync<OrderDto>();
+        var paymentId = Assert.Single(paid.Payments!).Id;
+
+        // Settle the guest's bill in full (pay it off, then settle).
+        var folio = await Client.GetJsonAsync<FolioDto>($"/api/hotel/folios/stay/{stay.Id}");
+        Assert.NotNull(folio);
+        var pay = await Client.PostJsonAsync($"/api/hotel/folios/{folio!.Id}/payments",
+            new { paymentMode = "Cash", amount = total });
+        Assert.Equal(HttpStatusCode.OK, pay.StatusCode);
+        var settle = await Client.PostJsonAsync($"/api/hotel/folios/{folio.Id}/settle",
+            new { paymentMode = "Cash", amount = 0m });
+        Assert.Equal(HttpStatusCode.OK, settle.StatusCode);
+
+        // The bill is closed history now — the counter can no longer take its
+        // charge back; the removal is refused with a clear message instead of
+        // silently editing a settled folio.
+        var remove = await Client.DeleteAsync($"/api/sales/orders/{order.Id}/payments/{paymentId}");
+        Assert.Equal(HttpStatusCode.BadRequest, remove.StatusCode);
+        Assert.Contains("settled", await remove.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        // Nothing changed: the charge is still on the settled bill.
+        var folioAfter = await Client.GetJsonAsync<FolioDto>($"/api/hotel/folios/stay/{stay.Id}");
+        Assert.Equal("Settled", folioAfter!.Status);
+        Assert.Equal(total, folioAfter.Charges.Where(c => c.SourceOrderId == order.Id).Sum(c => c.Amount));
+    }
+
+    [Fact]
+    public async Task Direct_check_out_refuses_while_the_bill_still_has_a_balance()
+    {
+        var stay = await CheckInGuestAsync();
+        var folio = await Client.GetJsonAsync<FolioDto>($"/api/hotel/folios/stay/{stay.Id}");
+        Assert.NotNull(folio);
+
+        // One manual charge so the guest owes money.
+        var post = await Client.PostJsonAsync($"/api/hotel/folios/{folio!.Id}/charges",
+            new { chargeType = "Service", description = "Minibar", quantity = 1, unitPrice = 500m });
+        Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+
+        // The list's direct Check out must NOT strand the balance on an open bill.
+        var checkout = await Client.PostJsonAsync($"/api/hotel/front-desk/stays/{stay.Id}/check-out", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, checkout.StatusCode);
+        Assert.Contains("balance", await checkout.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        // Pay the bill off, and the same check-out succeeds (guard blocks only
+        // money actually owed; the settle path is unaffected).
+        var pay = await Client.PostJsonAsync($"/api/hotel/folios/{folio.Id}/payments",
+            new { paymentMode = "Cash", amount = 500m });
+        Assert.Equal(HttpStatusCode.OK, pay.StatusCode);
+        var retry = await Client.PostJsonAsync($"/api/hotel/front-desk/stays/{stay.Id}/check-out", new { });
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
     }
 
     [Fact]

@@ -1,0 +1,646 @@
+# MPOS Hotel — User Manual (Operations Handbook)
+
+End-to-end guide for hotel staff, from first-time setup through a guest's arrival,
+stay, and departure, to night audit and reporting.
+
+- **Edition:** MPOS Hotel (the hotel build — the POS build does not show the
+  Front Desk / Hotel menus).
+- **Screens are permission-gated:** each menu item needs its own permission
+  (see §10). If a menu item is missing or you see *"Your role doesn't have
+  access to this page."*, ask your administrator to grant the feature.
+- **Revision 3 (12/12/2026):** written for front-desk use. Known limitations
+  and pending improvements are kept in the internal
+  *Hotel Known Issues & Gap Register* — this handbook describes only how the
+  software behaves today.
+
+---
+
+## Table of contents
+1. [The daily cycle at a glance](#1-the-daily-cycle-at-a-glance)
+2. [One-time setup (Hotel menu)](#2-one-time-setup-hotel-menu)
+3. [Booking a reservation](#3-booking-a-reservation)
+4. [Managing reservations](#4-managing-reservations)
+5. [Arrival — check-in](#5-arrival--check-in)
+6. [In-house — room board, bills, POS charges, housekeeping](#6-in-house)
+7. [Night audit — closing the business day](#7-night-audit--closing-the-business-day)
+8. [Departure — check-out](#8-departure--check-out)
+9. [Reports](#9-reports)
+10. [Roles & permissions](#10-roles--permissions)
+11. [Error messages & troubleshooting](#11-error-messages--troubleshooting)
+
+- [Appendix A — Screen index (routes)](#appendix-a--screen-index-routes)
+- [Appendix B — Status vocabulary](#appendix-b--status-vocabulary)
+
+---
+
+## 1. The daily cycle at a glance
+
+```
+ SETUP (once)          DAILY OPERATIONS
+ ─────────────         ─────────────────────────────────────────────
+ Currencies      →     New Booking ──→ Reservations ──→ Check-in
+ Exchange rates                                      │
+ Floors & Amenities                                  ▼
+ Room Types            Room Board ◄── in-house ── Guest Bill (folio)
+ Rooms                                │            ├─ Add charge
+ Guest Categories                    │            ├─ POS "Room" charge
+ Cancellation Policies               │            └─ Add payment / settle
+ Rate Plans                          ▼
+ Guests                Housekeeping ◄─┤
+                       Night Audit ───┤  (close the day, post room nights)
+                                      ▼
+                       Check-out ──→ Reports
+```
+
+**Golden rules**
+- A guest is always **booked first** (even walk-ins — use *Walk-in check-in*,
+  which starts a booking). Every booking carries a room type.
+- Every rupee a guest owes lives on their **folio** (Guest Bill) — the POS
+  restaurant/laundry charges, room nights, and payments all land there.
+- **Night audit** should be run once per business day: it posts the room
+  charges and moves the date forward (§7).
+- Corrections on a folio are **never deletes** — voids, refunds and removed
+  POS room-charge payments all post a matching opposite line with a
+  mandatory reason, so the printed bill and reports keep both sides.
+
+---
+
+## 2. One-time setup (Hotel menu)
+
+Do this once when the hotel goes live. The order below follows the data
+model's real dependencies (room types before rooms, room types and currencies
+before rate plans, currencies before guest categories). Independent steps —
+Floors, Amenities, Cancellation Policies — can be done at any time.
+
+### 2.1 Currencies — `Hotel → Currencies`
+1. The installer seeds an **NPR base currency** automatically; you only add
+   foreign currencies here.
+2. **+ form (right panel):** Code (3 letters, e.g. `USD`), Symbol (`$`),
+   Name (`US Dollar`), Decimal Places (2).
+3. Leave **Base currency** off for foreign currencies (base = rate 1, only one
+   per hotel).
+4. **Create Currency** → row shows an Active pill. Use **Deactivate** to retire
+   a currency without losing history.
+
+### 2.2 Exchange Rates — `Hotel → Exchange Rates`
+1. Pick the currency chip (e.g. USD).
+2. Enter **Date**, **Published rate** (NPR for 1 unit of the foreign
+   currency), and **Margin below published (%)** (default 1.5). The
+   **Applied rate** previews automatically as *published × (1 − margin%)*.
+3. **Save rate.**
+4. The right card explains usage: bills and check-in conversion use the
+   applied rate for that day; **the rate used is saved on every bill**, so
+   old bills never change; missing days fall back to the last entered rate.
+5. You can delete a wrong day's rate (✕ → confirm). The rate source label is
+   NRB (central-bank published rate).
+- **Enter a fresh rate every day you have foreign guests.** Check-in applies
+  the most recent rate on or before the arrival date and does **not** warn
+  when a rate is old — a stale rate converts silently.
+- Foreign cash tendered at the counter is converted by hand: payments are
+  recorded in the base currency (NPR).
+
+### 2.3 Floors & Blocks — `Hotel → Floors & Blocks`
+- **New Floor / Block** card → type a name (`Ground Floor`, `A-Wing`) →
+  **Add Floor / Block**.
+- Inline **Edit** renames a row and shows an Active/Inactive toggle.
+
+### 2.4 Amenities — `Hotel → Amenities`
+- Same screen pattern: `Wi-Fi`, `Balcony`, `AC`… → **Add Amenity**.
+- Amenities become selectable chips on Room Types (§2.5).
+
+### 2.5 Room Types — `Hotel → Room Types`
+1. **+ New type** → fill the **Room type** card:
+   - Name (`Deluxe Room`), Short code (`DLX`), **Bed type**
+     (Single / Double / Twin / King), Max adults, Max children.
+   - **Revenue account** — pick the income account if you want room revenue
+     posted to that ledger account.
+2. In the **Amenities** card, click the amenity chips to attach them; toggle
+   **Extra bed allowed** if relevant.
+3. **Save.** Then either:
+   - **Add room** — jump to the Rooms screen, or
+   - **Generate rooms** — modal with *From number / To number* → **Generate**
+     creates one room per number for this type (existing numbers are skipped).
+4. **Deactivate type** when a type is retired (history is kept).
+
+### 2.6 Rooms — `Hotel → Rooms`
+- **Manual:** right form → Room Number, Room Type (required), Floor / Block,
+  Notes, **Smoking room** toggle → **Create Room**.
+- **Bulk:** **Generate…** modal → From #, To #, optional Prefix (`A-`),
+  Room Type, Floor / Block → **Generate** (e.g. 101→120 = 20 rooms).
+- Filters (Room Type, Floor / Block) help find rooms; Status column shows
+  Active/Inactive.
+
+### 2.7 Guest Categories — `Hotel → Guest Categories`
+- Categories group guests by currency for pricing, e.g. `Foreign — USD`,
+  `Domestic — NPR`.
+- **New Guest Category** → Name + Currency → **Create Category**.
+- Categories are created by hand — there is no automatic nationality
+  mapping.
+
+### 2.8 Cancellation Policies — `Hotel → Cancellation Policies`
+- **New Policy** → Name (`Standard 24h`), **Free Cancel Unit** (Days/Hours) +
+  **Free Cancel Value** (e.g. 1 day / 24 hr),
+  **Late Cancel Charge** (None / First Night / % of Stay / Fixed) + Value,
+  **No-Show Charge** (same four options) + Value.
+- Toggle **Default policy** — the fallback when a rate plan has none.
+- **How fees are priced:** at the moment a booking is cancelled or marked
+  no-show, **once**, from the booking's policy (or the default):
+  - A **cancellation inside the free window** is free; outside it, the Late
+    Cancel Charge applies.
+  - A **no-show is always outside the free window** — but if the policy's
+    *No-Show Charge* is **None**, the no-show is free (None means none).
+  - Re-statusing later never re-prices.
+
+### 2.9 Rate Plans — `Hotel → Rate Plans`
+1. **+ New plan** → **Plan** card:
+   - Plan name, **Meal plan**, **Guest category** (required — sets the
+     currency), Company/agent (optional, for corporate rates),
+     Valid from / Valid to, Cancellation policy,
+     **Priority (lower wins)** when several plans match.
+2. **Days:** toggle the days of week the plan applies to; **Tax inclusive**
+   (on by default), **Default plan** toggle.
+3. **Rate per night:** enter a price for **each room type** (this is why you
+   create room types first). At least one rate is required.
+4. **Save.** **Copy plan** duplicates a plan for quick seasonal variants.
+- **Meal plan:** **EP** (no meals), **CP** (breakfast), **MAP** (half board),
+  **AP** (full board).
+- The rate typed here is the plan's base price; what a booking charges is the
+  rate quoted on the booking (§7).
+
+### 2.10 Guests — `Hotel → Guests`
+- **+ New guest** → Contact (name*, phone*, email, nationality, city, DOB),
+  **ID and visa** (Passport / National ID / Driving License / Other + number,
+  visa type/number/expiry), Notes and flags.
+- Flags: **VIP** (shown as an amber chip) and **Do not rent** (red — requires
+  a reason; the front desk will see it on the guest).
+- The right **Visit history** card is calculated from bills — stays, last
+  stay, total spent. You never type it.
+- Guests can also be created on the fly from the booking screen — but that
+  quick-create captures **only name and phone**; add nationality and ID
+  details here afterwards (§5 explains why that matters).
+
+> **Setup checklist:** Currencies ✓ → Exchange rate ✓ → Floors ✓ → Amenities ✓
+> → Room Types ✓ → Rooms ✓ → Guest Categories ✓ → Cancellation Policies ✓
+> → Rate Plans ✓. Then you are ready to take bookings.
+
+---
+
+## 3. Booking a reservation
+
+**Path:** `Front Desk → New Booking` (or the **New booking** button on the
+Room Board / Reservations screens).
+
+### Step 1 — Guest (card "Guest")
+1. **Search guest** (type ≥ 2 characters — name, phone or ID) → **Select**
+   from the results.
+2. No guest yet? **+ New guest** modal → name + phone → **Create Guest and
+   select** (add ID/visa/nationality details later from `Hotel → Guests` —
+   see §5 for why).
+3. Set **Guest category** (auto-filled when you pick a rate plan),
+   **Company or agent** (optional), and **Source** (Walk-in / Phone / Online /
+   Agent / Other — shown live as a chip at the top).
+
+### Step 2 — Stay (card "Stay")
+1. **Rate plan** — picking it auto-fills the guest category and the nightly
+   rate for the room types in that plan.
+2. **Arrival** (default today) and **Departure** (default tomorrow) — departure
+   must be after arrival.
+3. **Room type**, **Rooms** count, **Nightly rate** (adjust here if you quote
+   a different price), **Adults** / **Children**.
+
+### Step 3 — Advance and notes (optional)
+- **Advance deposit** — this is a *proposal* only. Actual money is recorded
+  with **Take advance** on the booking (see §4.3); collected money can never be
+  overwritten by this field.
+- **Special requests** and **Notes** for the desk.
+
+### Step 4 — Summary and confirm
+- The right **Summary** card shows: rate plan, `rate × nights × rooms`,
+  advance, **Balance**, and the plan's cancellation-policy chip.
+- **Confirm booking** → status **Confirmed**, toast
+  `Reservation R##### created.`, you land on the Reservations list.
+- **Save as hold** → status **Tentative** (e.g. a phone enquiry not yet
+  confirmed).
+
+> **Walk-in with no booking?** Go to `Front Desk → Check-in` and use the
+> **Walk-in check-in** button — it opens New Booking. After confirming you
+> land on the Reservations list; use the row's **Check in** link (or return to
+> `Front Desk → Check-in`) to complete arrival.
+
+> **No availability check at booking:** the booking records a room TYPE and a
+> count — it does **not** verify that enough rooms of that type are free on
+> those dates. Shortages surface at check-in (*"No vacant room of type X"*).
+> Check the Room Board before promising rooms, and confirm holds promptly —
+> Tentative bookings never expire on their own.
+
+---
+
+## 4. Managing reservations
+
+**Path:** `Front Desk → Reservations`.
+
+### 4.1 The list
+- **Range:** *Arrivals From – To* date pickers (default today → +30 days) —
+  change them to see next month's bookings.
+- **Status filter pills:** All / Tentative / Confirmed / Checked in.
+  Cancelled and No-show bookings are not covered by these pills — use the
+  date range and read the Status column.
+- Columns: No., Guest (with company/agent), Arrival, Departure, Nights, Rooms,
+  Status. A red `Fee …` line under a status means a cancellation/no-show fee
+  was charged.
+
+### 4.2 Row actions
+| Status | Available actions |
+|---|---|
+| Tentative | **Edit**, **Confirm**, **Check in**, **No-show**, **Cancel** |
+| Confirmed | **Edit**, **Check in**, **No-show**, **Cancel** |
+| Checked in (with a stay) | **Open Bill** |
+| Checked out / Cancelled / No-show | *(history, read-only)* |
+
+- The **Check in** link works for any Tentative/Confirmed row — including a
+  booking arriving later (early check-in). The Check-in screen itself only
+  lists *today's* arrivals.
+- **Edit** (`/front-desk/reservations/:id`) lets you change dates, adults,
+  rooms (multiple room lines with **+ Add room**), notes, and status
+  (Confirmed ⇄ Tentative). Summary shows nights, room total, advance,
+  cancellation fee, balance → **Save changes**.
+
+### 4.3 Taking an advance (deposit)
+On the Edit screen, card **"Advance taken"**:
+1. Enter **Amount** received and **Tendered by** (Cash / Card / FonePay QR /
+   Credit to company / Bank transfer / Other).
+2. **Take advance** → green pill shows the collected total; each entry lists
+   mode, reference, time, amount.
+3. Mistake? The **✕** on an entry reverses it (with a confirmation).
+
+The **Advance deposit** form field can no longer overwrite what was actually
+collected — only this card records real money. Advances can be reversed from
+this screen **only while the booking is not checked in**; after arrival there
+is no refund action on the booking (the folio has its own payment/refund
+flow, §6.3).
+
+### 4.4 Cancelling / no-show
+- **Cancel** or **No-show** on the row → the system prices the fee **once**
+  from the booking's cancellation policy (§2.8): the free-cancel window
+  applies only to cancellations; a no-show is always outside it, but a policy
+  with *No-Show Charge = None* charges nothing. Shown as `Fee …` under the
+  status and in the Cancellations report.
+- The fee is **recorded on the booking** — it is not collected
+  automatically. If the guest pays it (or you recover it from an advance),
+  record the money as an advance on the booking (§4.3) so the total received
+  stays true.
+- Re-statusing later **never re-prices** — the first verdict sticks. A fee
+  that was priced incorrectly cannot be removed from the screens; escalate
+  to management.
+- A **Tentative** hold can also be cancelled/no-showed and can attract a fee.
+
+---
+
+## 5. Arrival — check-in
+
+**Path:** `Front Desk → Check-in`.
+
+1. **Left card — "Arriving today · N":** select the arriving guest
+   (name · room type · nights · category/company). Empty? No arrivals today —
+   a walk-in starts via **Walk-in check-in**.
+2. **Guest details** appear read-only: name, phone, nationality, passport,
+   visa expiry, departure. An amber chip **"Foreign registration pending"**
+   appears when the guest **has a nationality but no ID number and no visa**
+   on file:
+   - **Recording the guest's ID number (passport etc.) clears the flag.**
+   - The quick-create on the booking screen captures only name and phone, so
+     a guest created there shows no warning until nationality is added in
+     `Hotel → Guests`.
+   - It is a **warning only** — check-in is never blocked, and domestic
+     guests' ID is not prompted.
+   Treat it as your cue to complete the guest's ID/visa record.
+3. **Assign room:** room-number chips show only **Vacant rooms of the
+   reserved type** (the type is shown next to each room). (No chip?
+   *No vacant room of type X* — free one up or change the booking's room
+   type.)
+4. **Right card — Stay:** shows rate plan, nights, advance paid, balance.
+5. Optional: **Print registration card** — opens a printable Guest
+   registration card (reservation no., guest, ID/visa, room, dates, rate plan,
+   totals, guest & staff signature lines). Print it for the guest's file.
+6. **Check in** → toast `Guest checked in.` The guest now appears on the
+   Room Board as **Occupied** and on the Check-out list; their **folio
+   (Guest Bill)** is auto-created; the foreign-currency conversion for the
+   stay is locked in here.
+   - A foreign-priced stay with **no exchange rate at all refuses to check
+     in**; otherwise the most recent rate on or before the arrival date is
+     used — **enter today's rate before checking in foreign guests**, since
+     an old rate applies silently.
+
+---
+
+## 6. In-house
+
+### 6.1 Room Board — `Front Desk → Room Board`
+- Live status pills: **All · Vacant clean · Vacant dirty · Occupied · Out of
+  order** (+ **Refresh**, **New booking**).
+- Rooms grouped by floor (unassigned floors collect under *Unassigned floor*).
+- Tile states: **Out of order** (red) · guest name = **Occupied** ·
+  **Vacant dirty** (amber) · **Vacant clean** (green). Overdue guests show
+  **Due out**. Occupied tiles have an **Open Bill** shortcut.
+- Empty board? *"Add them under Hotel → Rooms."*
+- The Housekeeping screen uses slightly different words for the same states
+  (Waiting/Clean) — they describe the same rooms.
+
+### 6.2 Guest Bills (folios) — `Front Desk → Guest Bills`
+- Filter chips **Open / Settled / Void / All** + bill count.
+- Columns: Room, Guest, Status, Charges, Paid, Balance → **Open bill**.
+
+### 6.3 The Guest Bill (folio detail) — the money hub
+Open a bill from Guest Bills, Room Board, Check-in, or Check-out.
+
+**Bill table:** Item / Qty / Rate / Amount. Room nights appear as `Room`
+lines; POS charges appear with their department as a sub-label. Negative
+lines (reversals) show red.
+
+**Adding charges (while the bill is Open) — card "Add charge":**
+- Type: **Room / Restaurant / Laundry / Service / Other** → Description, Qty,
+  Unit price → **Post charge.**
+- *This is for manual/minor charges.* Restaurant bills normally arrive here
+  automatically from the POS (§6.4).
+
+**Paying and finishing — right card "Bill total":**
+- Shows **Total bill · Advance · Payments · Balance due** and the payment
+  history (refunds show a red **Refund** label with a **Refund** button).
+- Two buttons, one flow — **do not double-enter the same money**:
+  1. **Add payment** — records a payment against the bill (partial or full)
+     without closing it. Payment mode chips (Cash / Card / FonePay QR /
+     Credit to company / Bank transfer / Other) → **Amount** → optional
+     **Reference**.
+  2. **Settle & check out** — the single finish button. It **records the
+     tendered amount as the final payment AND settles the bill and checks the
+     guest out in one step** (you never click Add payment first for the same
+     money — that would post it twice). Enabled only when the Amount entered
+     is **≥ Balance due**.
+- **Always tender the exact balance.** The full amount you enter is recorded;
+  any surplus stays as credit on the bill — there is no change-give or
+  overpayment-refund action.
+- **Excess advance** (advance > total charges): the surplus stays as credit
+  on the bill; there is no folio-side refund (advances can only be reversed
+  on the booking screen before check-in — §4.3).
+- **Print bill** (any time) — browser print of the guest's bill.
+
+**Corrections (open folios only):**
+- **Void** on a charge line — prompt asks *Reason for voiding this charge?*
+  (mandatory) → a linked negative **Reversal** line appears on the bill; the
+  original keeps a **Voided** pill. Each original can be corrected once.
+- **Refund** on a payment — reason mandatory.
+- **Void folio** — only allowed when the folio is open **and has no payments**
+  yet (a folio with money must be refunded first; a **Settled** folio is
+  closed history and cannot be changed at all).
+- **Once a bill is Settled it is permanent** — check everything before
+  settling.
+
+### 6.4 Charging the restaurant/POS to the room
+This is how a dinner at the hotel restaurant reaches the guest's bill:
+
+1. At the POS counter, build the order as usual.
+2. On payment, choose the **Room** chip (hotel edition only; enable it under
+   *Settings → Payment Modes* if it's hidden).
+3. A card appears: *"Charge to room — lands on the guest's folio and is
+   collected at check-out."* → **Select in-house room…** → pick
+   `{room number} · {guest name}` (only checked-in guests are listed).
+4. Complete the payment. The charge posts to that guest's folio **atomically
+   with the payment** (single transaction) and shows on their bill at
+   check-out.
+
+Guard rails: paying with Room without choosing a room →
+*"A room charge must be charged to an in-house room."*; no one checked in →
+*"No guest is checked in — only an in-house room can take a charge."*
+
+**Removing a room-charge payment at the counter** corrects the guest's bill
+with a linked **reversal** line — the original charge stays for history and a
+negative row nets it to zero (the same rule as bill voids). This works only
+while the folio is still **open**; once the bill is settled the removal is
+refused with a clear message, because a settled bill is permanent.
+
+### 6.5 Housekeeping — `Front Desk → Housekeeping`
+- Pills: **Waiting / Clean / Occupied / Out of order.**
+- **After check-out:** rooms awaiting cleaning → **Mark clean**.
+- **Daily service · occupied rooms:** per-room Done/Pending status →
+  **Mark clean** when serviced.
+- **Vacant · clean:** **Mark dirty**, **Mark inspected** (final QC), or
+  **Out of order** (prompts for a maintenance note).
+- **Out of order side card:** shows the note; **Clear OOO** returns the room
+  to **Vacant** — its cleaning state is left as it was, so re-check the
+  clean/dirty pill after clearing.
+- Every change toasts `Room updated.`
+
+---
+
+## 7. Night audit — closing the business day
+
+**Path:** `Front Desk → Night Audit`. Run it **once per day** (typically after
+midnight), before the new day's work begins.
+
+### Checklist (top card) — what each item means
+
+> The red **"Resolve first"** pills are **advisory — they do not stop the
+> audit.** The **Run night audit** button stays enabled and the run proceeds
+> regardless. Resolve pending items first for a clean close; the table says
+> exactly what happens if you don't.
+
+| Item | Pill when pending | What happens if you run anyway |
+|---|---|---|
+| **Arrivals not checked in** | `Resolve first` (red) | Arrivals whose date is **before** the business date (yesterday or earlier, still Tentative/Confirmed) are **automatically marked NoShow — with NO fee**. Arrivals dated **today** are left untouched; they become overdue tomorrow. |
+| **Departures not checked out** | `Resolve first` (red) | Not checked out and not blocked — their room nights still post and they remain in-house. Settle them first for a clean close. |
+| **Exchange rate** | `Needs entry` (amber) | Nothing — the audit does not use exchange rates. Enter the rate for today's foreign check-ins instead (§2.2). |
+| **Dirty rooms** | `Note` (amber) | Nothing — housekeeping catches up. |
+| **Last night's note** | — | Informational. |
+
+The header pill reads **"N item(s) to resolve"** (amber) or
+**"Ready to close"** (green) — a summary of the checklist, not a gate.
+
+### Running it
+1. Card **Tonight's posting** shows how many room nights and the total to be
+   posted.
+2. **Run night audit** → toast
+   `Night audit run. Business date is now {date}.`
+   - Posts one room-night charge per in-house room onto each folio, for every
+     night from check-in up to the night being closed — at the **rate quoted
+     on the booking, flat** (a rate plan's weekday/season variations are not
+     re-applied night by night).
+   - A night is never charged twice: re-running (or running after a reopen)
+     skips nights that already have a positive, un-reversed room charge.
+   - Marks yesterday's unchecked arrivals NoShow (fee-free, see table) and
+     advances the **business date**, locking the closed day.
+3. Green pill **Closed for today** appears; **Open hotel reports** jumps to
+   the reports screen.
+
+### Undo — `Reopen last audit`
+- Click **Reopen last audit** → enter the mandatory reason
+  (*"Why reopen the last night audit? It reverses the room charges that audit
+  posted."*).
+- It posts linked negative reversals of that audit's room charges (originals
+  stay on the bill), removes the day-end row, and rolls the business date
+  back so you can run the audit again.
+- **Timing matters:** the reopen refuses if any guest the audit charged has
+  already **settled** — settled bills are permanent and cannot be voided, so
+  there would be no way to correct them. **Reopen immediately after a
+  mistaken run, before those guests settle.** If the refusal appears, there
+  is no in-app remedy — escalate to management.
+- No-shows it marked are **not** auto-reverted (it never recorded which ones
+  it flipped); re-status those by hand on the Reservations list.
+
+---
+
+## 8. Departure — check-out
+
+**Two supported paths:**
+
+### Path A — settle at the bill (the correct path for any balance)
+1. `Front Desk → Guest Bills` → open the guest's bill (or **Open Bill** from
+   the Room Board / Check-out list).
+2. Review charges with the guest (print via **Print bill**).
+3. Enter the final tender (mode + amount ≥ balance) and click
+   **Settle & check out** — it records the payment, settles the bill and
+   checks the guest out in one step (§6.3). No separate "Add payment" first.
+4. The bill becomes **Settled** (permanent).
+
+### Path B — check-out list (prepaid stays only)
+`Front Desk → Check-out` shows all in-house guests
+(Room, Guest, Checked in, Expected out):
+- **Open Bill** to settle first (Path A), or
+- **Check out** directly.
+
+> **The direct Check out button checks the balance:** if money is still owed
+> it refuses with *"The bill still has a balance … settle it (Front Desk →
+> Guest Bills) before checking out."* — an unpaid balance can never be
+> stranded on an open bill. Settle at the bill first (Path A); direct
+> check-out is for stays already fully settled.
+
+**After departure:** the room shows as **Vacant dirty** on the Room Board →
+housekeeping **Mark clean** (→ Vacant clean) → optionally **Mark inspected** →
+the room is bookable again.
+
+---
+
+## 9. Reports
+
+**Path:** `Front Desk → Reports` (`/hotel/reports`). Any report can be
+**Export**ed as CSV; ranged reports default to the 1st of the month → today.
+
+| Report | What it answers | Range |
+|---|---|---|
+| **Daily occupancy and revenue** | Occupancy %, ADR, RevPAR, room revenue per day — KPI cards + daily table | Yes |
+| **Arrivals and departures** | Who arrived / left on given dates, with statuses | Yes |
+| **In-house guests** | Who is in which room right now | No |
+| **Foreign guest register** | Passport & visa details of guests on file (any guest with a passport or visa recorded) | No — a standing list, not a per-date register of stays |
+| **Revenue by department** | **Rooms + Restaurant & Bar** — net, VAT, gross | Yes |
+| **Cancellations and no-shows** | Lost business, with fees charged | Yes |
+| **VAT summary** | **Rooms + Restaurant & Bar** net sales and VAT (IRD filing) | Yes |
+
+- **Coverage note:** manual folio charges (Laundry / Service / Other) appear
+  on the guest's bill but are **not included in Revenue by Department or the
+  VAT summary** — account for them separately when filing VAT.
+- **Run report** re-fetches; **Export** downloads
+  `daily-occupancy-and-revenue.csv` etc.
+- Status pills everywhere: Tentative (grey), Confirmed (amber), CheckedIn
+  (ink), CheckedOut (green), Cancelled/NoShow (red).
+- The Night Audit screen links straight to these after posting.
+
+---
+
+## 10. Roles & permissions
+
+Hotel features are granted **per role** in `Settings → Roles` (section
+**HOTEL** in the matrix — View / Create / Edit / Delete columns):
+
+| Feature | Controls |
+|---|---|
+| Room Types, Rooms, Amenities (via Rooms) | `Hotel → Rooms / Room Types / Floors & Blocks / Amenities` |
+| Rate Plans | `Hotel → Rate Plans` |
+| Guest Categories | `Hotel → Guest Categories` |
+| Currencies & Rates | `Hotel → Currencies`, `Hotel → Exchange Rates` |
+| Cancellation Policies | `Hotel → Cancellation Policies` |
+| Guests | `Hotel → Guests` |
+| Reservations | New Booking, Reservations list/edit |
+| Front Desk | Room Board, Check-in, Check-out, Guest Bills, **Reports** |
+| Housekeeping | Housekeeping screen |
+| Night Audit | Night Audit screen |
+
+Notes:
+- After a role change, **the user must sign out and back in** to see the new
+  menu items.
+- Access is enforced **server-side** too — a hidden menu item is not the only
+  guard; the API returns 403 for anything the role lacks.
+- Void, refund and reopen-audit follow the **same** feature permissions as
+  their screens — there is no separate manager-level permission. Reports are
+  part of the **Front Desk** feature. Grant these deliberately.
+- The hotel menus only exist in the **MPOS Hotel edition** build.
+
+---
+
+## 11. Error messages & troubleshooting
+
+| Message / symptom | Meaning & fix |
+|---|---|
+| *"Your role doesn't have access to this page."* | Missing permission — ask admin (§10), then re-login. |
+| *"Select or create a guest."* on booking | Guest card is empty — search or create first. |
+| *"Departure must be after arrival."* | Fix the date range. |
+| *"Enter at least one room rate."* | Rate plan has no price for any room type — save room types first. |
+| *"No vacant room of type X."* at check-in | All rooms of that type occupied/dirty — free one, or change the booking's room type. Bookings don't check availability (§3). |
+| *"Foreign registration pending"* chip | Guest has nationality but no ID number & no visa — record the guest's ID in `Hotel → Guests` (it clears the flag). Warning only (§5). |
+| *"A room charge must be charged to an in-house room."* (POS) | Room chip used without selecting a room — pick the in-house room. |
+| *"No guest is checked in…"* (POS Room chip) | Nobody in-house; use a normal tender instead. |
+| *"A reason is required."* on Void/Refund/Reopen | Corrections always need a typed reason. |
+| Can't void a folio | It has payments (refund them first) or it's Settled (permanent history). |
+| *"The bill still has a balance … before checking out."* | Direct **Check out** refused because money is owed (§8) — settle at the bill first (Path A). |
+| *"The guest's bill … is already settled — it can no longer be corrected at the counter."* | You tried to remove a room-charge payment after the bill settled — settled bills are permanent; the charge stays. Correct the POS side separately if needed. |
+| *"…settled after it was run. Reverse those settlements first."* | Those guests settled after the audit — their bills are permanent, so the audit can't be corrected. Escalate to management; reopen must happen **before** affected guests settle (§7). |
+| Night audit "Resolve first" items pending | They do **not** stop the audit (§7). Resolve them first for a clean close; overdue arrivals auto-flip to NoShow (fee-free) when you run. |
+| Room charge posted twice? | The audit never double-charges; if a mistake was made, **Reopen last audit** (reason) before the guests settle, then run again. |
+| Audit ran on the wrong day | **Reopen last audit** immediately (before those guests settle) → correct the state → run again. |
+| Bill total looks wrong after a correction | Corrections add a linked reversal line (red) — the original stays; both are in the printed bill and reports. |
+| Guest handed more money than the balance | The full amount you enter is recorded and the surplus stays as credit on the bill — there is no change action. Tender the exact balance (§6.3). |
+| Menu items missing after a role edit | Sign out and back in. |
+| `Reservation R#####` number skipped | Numbers are never reused (cancelled bookings keep theirs) — normal. |
+
+---
+
+## Appendix A — Screen index (routes)
+
+**Front Desk**
+| Screen | Route |
+|---|---|
+| Room Board | `/front-desk/room-board` |
+| Reservations | `/front-desk/reservations` |
+| Edit reservation | `/front-desk/reservations/:id` |
+| New Booking | `/front-desk/new-booking` |
+| Check-in | `/front-desk/check-in` |
+| Check-out | `/front-desk/check-out` |
+| Guest Bills (list) | `/front-desk/folios` |
+| Guest Bill (detail) | `/front-desk/folio/:stayId` |
+| Housekeeping | `/front-desk/housekeeping` |
+| Night Audit | `/front-desk/night-audit` |
+| Reports | `/hotel/reports/:reportId?` |
+
+**Hotel setup**
+| Screen | Route |
+|---|---|
+| Rooms | `/hotel/rooms` |
+| Room Types | `/hotel/room-types` |
+| Floors & Blocks | `/hotel/floors` |
+| Amenities | `/hotel/amenities` |
+| Rate Plans | `/hotel/rate-plans` |
+| Guest Categories | `/hotel/guest-categories` |
+| Guests | `/hotel/guests` |
+| Currencies | `/hotel/currencies` |
+| Exchange Rates | `/hotel/exchange-rates` |
+| Cancellation Policies | `/hotel/cancellation-policies` |
+
+## Appendix B — Status vocabulary
+
+**Reservation:** Tentative (hold) → Confirmed → CheckedIn → CheckedOut,
+plus Cancelled and NoShow.
+**Folio:** Open → Settled (permanent history), or Void (never any payments).
+**Room occupancy:** Vacant / Occupied / OutOfOrder.
+**Housekeeping:** Dirty / Clean / Inspected.
+**Payment modes:** Cash, Card, FonePay QR, Credit to company, Bank transfer,
+Other, and **Room** (hotel edition — charge to folio).
+**Meal plans:** EP (no meals), CP (breakfast only), MAP (half board —
+breakfast + dinner), AP (full board).

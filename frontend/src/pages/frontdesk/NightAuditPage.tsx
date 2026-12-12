@@ -77,7 +77,7 @@ export function NightAuditPage() {
                   <b>Arrivals not checked in</b>
                   <small>{arrivalsDue ? `${arrivalsDue} booking${arrivalsDue === 1 ? '' : 's'} arriving today have not checked in` : 'All arrivals are checked in'}</small>
                 </div>
-                <span className={`pl ${arrivalsDue ? 'rd' : 'gn'}`} style={{ marginTop: 0 }}>{arrivalsDue ? 'Blocks audit' : 'Done'}</span>
+                <span className={`pl ${arrivalsDue ? 'rd' : 'gn'}`} style={{ marginTop: 0 }}>{arrivalsDue ? 'Resolve first' : 'Done'}</span>
                 {arrivalsDue ? <Link className="bt bo" to="/front-desk/reservations">Mark no-show</Link> : <span />}
               </div>
 
@@ -86,7 +86,7 @@ export function NightAuditPage() {
                   <b>Departures not checked out</b>
                   <small>{departuresDue ? `${departuresDue} stay${departuresDue === 1 ? '' : 's'} past the expected check-out` : 'No overdue departures'}</small>
                 </div>
-                <span className={`pl ${departuresDue ? 'rd' : 'gn'}`} style={{ marginTop: 0 }}>{departuresDue ? 'Blocks audit' : 'Done'}</span>
+                <span className={`pl ${departuresDue ? 'rd' : 'gn'}`} style={{ marginTop: 0 }}>{departuresDue ? 'Resolve first' : 'Done'}</span>
                 {departuresDue ? <Link className="bt bo" to="/front-desk/check-out">Check out</Link> : <span />}
               </div>
 

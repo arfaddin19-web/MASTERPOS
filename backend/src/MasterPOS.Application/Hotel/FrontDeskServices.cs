@@ -795,6 +795,27 @@ public class HotelFrontDeskService : IHotelFrontDeskService
             ?? throw new AppException("Stay not found.");
         if (stay.Status != RoomStayStatus.InHouse) throw new AppException("This stay is already closed.");
 
+        // A stay closes against its bill: an OPEN folio with money still owed
+        // refuses here, so the counter's direct "Check out" button can never
+        // strand an unpaid balance on a bill forever. The settle flow calls
+        // this AFTER settling (folio = Settled), so Path A passes untouched,
+        // and a stay with no folio has nothing owed.
+        var folio = await _db.Folios.FirstOrDefaultAsync(f => f.RoomStayId == stayId
+            && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct);
+        if (folio != null && folio.Status == FolioStatus.Open)
+        {
+            var charged = await _db.FolioCharges
+                .Where(c => c.FolioId == folio.Id && !c.IsDeleted)
+                .SumAsync(c => (decimal?)c.Amount, ct) ?? 0m;
+            var paid = folio.AdvanceAmount + (await _db.FolioPayments
+                .Where(p => p.FolioId == folio.Id && !p.IsDeleted)
+                .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m);
+            var balance = charged - paid;
+            const decimal tolerance = 0.009m; // mirrors FolioServices.SettleAsync
+            if (balance > tolerance)
+                throw new AppException($"The bill still has a balance of {balance:0.00} due — settle it (Front Desk → Guest Bills) before checking out.");
+        }
+
         stay.Status = RoomStayStatus.CheckedOut;
         stay.CheckOutAtUtc = DateTime.UtcNow;
 
