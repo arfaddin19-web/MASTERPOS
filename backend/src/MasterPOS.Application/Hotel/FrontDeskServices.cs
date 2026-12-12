@@ -984,11 +984,16 @@ public class HotelNightAuditService : IHotelNightAuditService
     /// void, so history is kept) and removes the day-end record, which rolls
     /// the business date back one day so the audit can be run again.
     ///
-    /// Guards: there must BE a day-end row, and no folio that audit charged may
-    /// have settled since — a settled folio is closed history, and its reversal
-    /// would be a credit note rather than a silent reopen. The no-shows the
-    /// audit marked are deliberately NOT reverted: it never recorded which ones
-    /// it flipped, so those are re-statused by hand.</summary>
+    /// Guards: there must BE a day-end row. Folios that have SETTLED (or been
+    /// voided) since the audit are closed history: their charges stay exactly
+    /// as posted — reversing them would be a credit note against a closed
+    /// bill, and refusing the WHOLE reopen because of them trapped the auditor
+    /// (the bills blocking the reopen were precisely the ones that could no
+    /// longer be voided — review R2.1). Everything else reverses normally; a
+    /// re-run never re-touches the closed folios, because they are no longer
+    /// in-house. The no-shows the audit marked are deliberately NOT reverted:
+    /// it never recorded which ones it flipped, so those are re-statused by
+    /// hand.</summary>
     public async Task<NightAuditDto> ReopenAsync(string reason, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(reason))
@@ -1011,14 +1016,16 @@ public class HotelNightAuditService : IHotelNightAuditService
         if (charges.Count > 0)
         {
             var folioIds = charges.Select(c => c.FolioId).Distinct().ToList();
-            var settled = await _db.Folios
+            // Closed folios (settled or voided) keep their audit charges:
+            // they are history and cannot be voided either. Skipping them —
+            // instead of refusing the whole reopen — is what makes the undo
+            // usable after guests have already paid and left; a re-run never
+            // re-touches them because they are no longer in-house.
+            var closedIds = await _db.Folios
                 .Where(f => folioIds.Contains(f.Id) && !f.IsDeleted && f.Status != FolioStatus.Open)
-                .Select(f => $"Room {f.RoomNumber}")
-                .Distinct()
+                .Select(f => f.Id)
                 .ToListAsync(ct);
-            if (settled.Count > 0)
-                throw new AppException(
-                    $"Cannot reopen the audit: {string.Join(", ", settled)} settled after it was run. Reverse those settlements first.");
+            charges = charges.Where(c => !closedIds.Contains(c.FolioId)).ToList();
 
             foreach (var c in charges)
             {

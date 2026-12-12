@@ -474,15 +474,14 @@ The header pill reads **"N item(s) to resolve"** (amber) or
 ### Undo — `Reopen last audit`
 - Click **Reopen last audit** → enter the mandatory reason
   (*"Why reopen the last night audit? It reverses the room charges that audit
-  posted."*).
-- It posts linked negative reversals of that audit's room charges (originals
-  stay on the bill), removes the day-end row, and rolls the business date
-  back so you can run the audit again.
-- **Timing matters:** the reopen refuses if any guest the audit charged has
-  already **settled** — settled bills are permanent and cannot be voided, so
-  there would be no way to correct them. **Reopen immediately after a
-  mistaken run, before those guests settle.** If the refusal appears, there
-  is no in-app remedy — escalate to management.
+  posted (bills already settled are left untouched)."*).
+- It posts linked negative reversals of that audit's room charges on every
+  **open** bill (originals stay on the bill), removes the day-end row, and
+  rolls the business date back so you can run the audit again.
+- **Settled bills are left exactly as they are** — a closed bill keeps the
+  charges the guest already paid, and a re-run never re-charges those rooms
+  (those guests have checked out). You can therefore reopen even after some
+  guests have settled; only the still-open bills are corrected.
 - No-shows it marked are **not** auto-reverted (it never recorded which ones
   it flipped); re-status those by hand on the Reservations list.
 
@@ -591,10 +590,9 @@ Notes:
 | Can't void a folio | It has payments (refund them first) or it's Settled (permanent history). |
 | *"The bill still has a balance … before checking out."* | Direct **Check out** refused because money is owed (§8) — settle at the bill first (Path A). |
 | *"The guest's bill … is already settled — it can no longer be corrected at the counter."* | You tried to remove a room-charge payment after the bill settled — settled bills are permanent; the charge stays. Correct the POS side separately if needed. |
-| *"…settled after it was run. Reverse those settlements first."* | Those guests settled after the audit — their bills are permanent, so the audit can't be corrected. Escalate to management; reopen must happen **before** affected guests settle (§7). |
 | Night audit "Resolve first" items pending | They do **not** stop the audit (§7). Resolve them first for a clean close; overdue arrivals auto-flip to NoShow (fee-free) when you run. |
-| Room charge posted twice? | The audit never double-charges; if a mistake was made, **Reopen last audit** (reason) before the guests settle, then run again. |
-| Audit ran on the wrong day | **Reopen last audit** immediately (before those guests settle) → correct the state → run again. |
+| Room charge posted twice? | The audit never double-charges; if a mistake was made, **Reopen last audit** (reason), then run again. |
+| Audit ran on the wrong day | **Reopen last audit** (reason) → correct the state → run again. Settled bills are left untouched by the reopen (§7). |
 | Bill total looks wrong after a correction | Corrections add a linked reversal line (red) — the original stays; both are in the printed bill and reports. |
 | Guest handed more money than the balance | The full amount you enter is recorded and the surplus stays as credit on the bill — there is no change action. Tender the exact balance (§6.3). |
 | Menu items missing after a role edit | Sign out and back in. |

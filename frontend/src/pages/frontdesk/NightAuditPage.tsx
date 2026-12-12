@@ -133,7 +133,7 @@ export function NightAuditPage() {
                   disabled={reopen.isPending}
                   onClick={() => {
                     const reason = window.prompt(
-                      'Why reopen the last night audit? It reverses the room charges that audit posted.',
+                      'Why reopen the last night audit? It reverses the room charges that audit posted (bills already settled are left untouched).',
                     );
                     if (reason === null) return;
                     if (!reason.trim()) { fail(new Error('A reason is required.')); return; }
