@@ -304,6 +304,21 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
   `config.js` as ASCII), and a JSON insert must keep its **leading comma** — a missing one
   silently produces an invalid live `appsettings.json` (backup + `ConvertFrom-Json` verify
   after any manual config edit).
+- **ENCODING RULE (cost hours twice,11-12/12/2026): NEVER run
+  `Get-Content`/`Set-Content` over a UTF-8 source file on this box.** PS 5.1 decodes a
+  BOM-less file as ANSI, so every non-ASCII character comes back double-encoded
+  (`—` → `â€"`, `•` → `â€¢`, `→` → `â†'`) and the write adds a BOM. It bit
+  `OrderService.cs` (user-facing error strings — committed and pushed before anyone
+  noticed), the four `aqsa-kitchen` pages (garbled `<title>` served on BOTH targets) and
+  `WebsiteHomePage.tsx` three times in one session. Edit with the **edit tool**, or write
+  bytes directly (`[IO.File]::WriteAllBytes`) after building content in memory.
+  Validate afterwards with `New-Object System.Text.UTF8Encoding($false, $true)` +
+  `.GetString(bytes)` (throws on invalid UTF-8) and a scan for the tell-tales
+  `U+00C2/U+00C3/U+00E2`. The same rule applies to commit messages written via
+  `Add-Content` — git warns `commit message did not conform to UTF-8` and stores the damage.
+  **Do NOT "verify" encoding with `Invoke-WebRequest`:** it decodes responses as Latin-1
+  when no charset is sent, so perfectly correct UTF-8 LOOKS like mojibake and sends you in
+  circles (use `WebClient.Encoding = UTF8` or byte inspection).
 
 ## Build & test
 - Backend: `dotnet build backend/src/MasterPOS.Api/MasterPOS.Api.csproj -c Production`
