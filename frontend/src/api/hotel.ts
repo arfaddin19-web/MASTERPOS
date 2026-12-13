@@ -599,6 +599,11 @@ export async function setReservationStatus(id: string, status: string) {
   const { data } = await apiClient.patch<ReservationDto>(`/hotel/reservations/${id}/status`, { status });
   return data;
 }
+/** Zeroes a priced cancellation/no-show fee — the reason is mandatory. */
+export async function waiveCancellationFee(id: string, reason: string) {
+  const { data } = await apiClient.patch<ReservationDto>(`/hotel/reservations/${id}/waive-fee`, { reason });
+  return data;
+}
 
 // ---- Advances (deposit taken against a booking before arrival) ------------
 export interface ReservationPaymentDto {

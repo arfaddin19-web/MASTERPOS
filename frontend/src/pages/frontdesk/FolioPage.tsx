@@ -266,6 +266,12 @@ export function FolioPage() {
                       <label>Reference (optional)</label>
                       <input className="input" value={payRef} onChange={(e) => setPayRef(e.target.value)} />
                     </div>
+                    {folio.balance > 0 && (Number(payAmount) || 0) > folio.balance ? (
+                      <div className="tot">
+                        <span>Change due</span>
+                        <span className="mono">{money((Number(payAmount) || 0) - folio.balance)}</span>
+                      </div>
+                    ) : null}
                     <button className={`bt${(Number(payAmount) || 0) > 0 ? '' : ' dis'}`} disabled={(Number(payAmount) || 0) <= 0 || addPayment.isPending} onClick={() => addPayment.mutate()}>
                       {addPayment.isPending ? 'Saving…' : 'Add payment'}
                     </button>

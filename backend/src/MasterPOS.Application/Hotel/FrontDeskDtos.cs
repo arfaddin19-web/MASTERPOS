@@ -134,6 +134,12 @@ public class SetReservationStatusRequest
     public string Status { get; set; } = null!;
 }
 
+/// <summary>Zeroes a priced cancellation/no-show fee — reason is mandatory.</summary>
+public class WaiveCancellationFeeRequest
+{
+    public string Reason { get; set; } = null!;
+}
+
 /// <summary>One advance/deposit tendered against a booking — the money behind
 /// <see cref="ReservationDto.AdvanceAmount"/>.</summary>
 public class ReservationPaymentDto

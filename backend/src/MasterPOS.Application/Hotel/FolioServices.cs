@@ -204,27 +204,36 @@ public class HotelFolioService : IHotelFolioService
         if (folio.Status == FolioStatus.Settled) throw new AppException("This folio is already settled.");
         if (folio.Status == FolioStatus.Void) throw new AppException("This folio is void.");
 
-        if (request.Amount > 0)
+        var charged = await _db.FolioCharges.Where(c => c.FolioId == folio.Id && !c.IsDeleted).SumAsync(c => c.Amount, ct);
+        var paid = folio.AdvanceAmount + await _db.FolioPayments.Where(p => p.FolioId == folio.Id && !p.IsDeleted).SumAsync(p => p.Amount, ct);
+        var balance = charged - paid;
+
+        // The tender is CAPPED at what the bill is actually owed: a guest
+        // handing over 5,000 against a 4,500 balance records a 4,500 payment
+        // and 500 goes back as change — the drawer and the folio agree, and no
+        // un-refundable credit pile up on the bill (review F10 / D4). The UI
+        // shows the change before settling. Below the balance, the payment is
+        // recorded as tendered and the guard below refuses the settle.
+        decimal applied = 0m;
+        if (request.Amount > 0 && balance > Tolerance)
         {
+            applied = Math.Min(request.Amount, balance);
             _db.FolioPayments.Add(new FolioPayment
             {
                 Id = Guid.NewGuid(),
                 CompanyId = _currentUser.CompanyId,
                 FolioId = folio.Id,
                 PaymentMode = ResolveMode(request.PaymentMode),
-                Amount = request.Amount,
+                Amount = applied,
                 Reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim(),
                 Notes = "Settlement",
                 ReceivedAtUtc = DateTime.UtcNow,
             });
             await _db.SaveChangesAsync(ct);
-            await AccrueLoyaltyAsync(folio, request.Amount, ct);
+            await AccrueLoyaltyAsync(folio, applied, ct);
         }
 
-        var charged = await _db.FolioCharges.Where(c => c.FolioId == folio.Id && !c.IsDeleted).SumAsync(c => c.Amount, ct);
-        var paid = folio.AdvanceAmount + await _db.FolioPayments.Where(p => p.FolioId == folio.Id && !p.IsDeleted).SumAsync(p => p.Amount, ct);
-        var balance = charged - paid;
-        if (balance > Tolerance) throw new AppException($"Balance of {balance:0.00} is still due before this bill can be settled.");
+        if (balance - applied > Tolerance) throw new AppException($"Balance of {balance - applied:0.00} is still due before this bill can be settled.");
 
         folio.Status = FolioStatus.Settled;
         folio.SettledAtUtc = DateTime.UtcNow;

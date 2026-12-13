@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/AppShell';
 import { Banner, useBanner } from '../../components/Shared';
-import { listReservations, setReservationStatus, type ReservationDto } from '../../api/hotel';
+import { listReservations, setReservationStatus, waiveCancellationFee, type ReservationDto } from '../../api/hotel';
 
 const STATUS_PILL: Record<string, string> = {
   Tentative: 'pl',
@@ -44,6 +44,12 @@ export function ReservationsPage() {
   const setStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => setReservationStatus(id, status),
     onSuccess: () => { invalidate(); succeed('Reservation updated.'); },
+    onError: fail,
+  });
+
+  const waiveFee = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => waiveCancellationFee(id, reason),
+    onSuccess: () => { invalidate(); succeed('Cancellation fee waived.'); },
     onError: fail,
   });
 
@@ -116,7 +122,35 @@ export function ReservationsPage() {
                         </>
                       ) : r.status === 'CheckedIn' && r.stayId ? (
                         <Link className="bt bo" to={`/front-desk/folio/${r.stayId}`}>Open Bill</Link>
-                      ) : null}
+                      ) : (
+                        <>
+                          {r.status === 'NoShow' ? (
+                            <button
+                              className="bt bo"
+                              title="Undo a wrongly marked no-show"
+                              disabled={setStatus.isPending}
+                              onClick={() => setStatus.mutate({ id: r.id, status: 'Confirmed' })}
+                            >
+                              Undo no-show
+                            </button>
+                          ) : null}
+                          {r.cancellationFeeAmount > 0 ? (
+                            <button
+                              className="bt bo"
+                              title="Waive this cancellation fee"
+                              disabled={waiveFee.isPending}
+                              onClick={() => {
+                                const reason = window.prompt('Reason for waiving the cancellation fee?');
+                                if (reason === null) return;
+                                if (!reason.trim()) { fail(new Error('A reason is required.')); return; }
+                                waiveFee.mutate({ id: r.id, reason: reason.trim() });
+                              }}
+                            >
+                              Waive fee
+                            </button>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>

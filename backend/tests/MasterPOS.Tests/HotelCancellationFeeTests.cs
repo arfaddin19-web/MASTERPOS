@@ -80,6 +80,33 @@ public class HotelCancellationFeeTests(ApiTestFixture fixture)
     }
 
     [Fact]
+    public async Task Waiving_a_priced_fee_zeroes_it_with_a_mandatory_reason()
+    {
+        await SetDefaultPolicyAsync("Days", 0, "FirstNight", null, "FixedAmount", 500m);
+
+        var booking = await BookAsync(daysOut: 1, nightlyRate: 1000m);
+        var noShow = await (await Client.PatchJsonAsync($"/api/hotel/reservations/{booking.Id}/status",
+            new { status = "NoShow" })).ReadAsAsync<ReservationDto>();
+        Assert.Equal(500m, noShow.CancellationFeeAmount);
+
+        // The reason is mandatory — an empty one changes nothing.
+        var noReason = await Client.PatchJsonAsync($"/api/hotel/reservations/{booking.Id}/waive-fee", new { reason = " " });
+        Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+        Assert.Contains("reason", await noReason.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        // Zero the fee, keep the verdict on record (reason rides on Notes).
+        var waived = await (await Client.PatchJsonAsync($"/api/hotel/reservations/{booking.Id}/waive-fee",
+            new { reason = "Guest was ill" })).ReadAsAsync<ReservationDto>();
+        Assert.Equal(0m, waived.CancellationFeeAmount);
+        Assert.Contains("Fee waived: Guest was ill", waived.Notes);
+
+        // Nothing left to waive.
+        var again = await Client.PatchJsonAsync($"/api/hotel/reservations/{booking.Id}/waive-fee", new { reason = "again" });
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        Assert.Contains("no cancellation fee", await again.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task The_status_flip_prices_the_fee_from_the_policy()
     {
         // Never free; late cancellation = one night; no-show = flat 500.

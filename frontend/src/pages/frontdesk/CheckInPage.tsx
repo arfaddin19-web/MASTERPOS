@@ -5,7 +5,7 @@ import { AppShell } from '../../components/AppShell';
 import { Banner, useBanner } from '../../components/Shared';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  checkIn, getGuest, getRoomBoard, listArrivals,
+  checkIn, getGuest, getRoomBoard, listArrivals, listCurrencies, listExchangeRates, listGuestCategories,
   type ReservationDto, type RoomBoardRowDto,
 } from '../../api/hotel';
 
@@ -33,6 +33,30 @@ export function CheckInPage() {
   });
   const guest = guestQuery.data;
   const foreignPending = !!guest && !!guest.nationality && !guest.idNumber && !guest.visaNumber;
+
+  // F9 — FX staleness: check-in silently applies the latest rate on or before
+  // the arrival date, so a months-old rate converts the whole stay without a
+  // word. Warn (never block) for foreign-priced stays; the server still
+  // refuses only when the currency has no rate at all.
+  const currenciesQuery = useQuery({ queryKey: ['hotel-currencies'], queryFn: () => listCurrencies() });
+  const categoriesQuery = useQuery({ queryKey: ['hotel-guest-categories'], queryFn: () => listGuestCategories() });
+  const ratesQuery = useQuery({ queryKey: ['hotel-exchange-rates'], queryFn: () => listExchangeRates(), enabled: !!selected });
+
+  // Which currency this stay prices in: the reservation's own, else its guest
+  // category's — the same resolution order as the server's ToBaseCurrencyAsync.
+  const stayCurrencyId = selected?.currencyId
+    ?? (selected?.guestCategoryId
+      ? (categoriesQuery.data ?? []).find((c) => c.id === selected.guestCategoryId)?.currencyId
+      : undefined);
+  const stayCurrency = (currenciesQuery.data ?? []).find((c) => c.id === stayCurrencyId);
+  const isForeignStay = !!stayCurrency && !stayCurrency.isBaseCurrency;
+  const currencyRates = (ratesQuery.data ?? []).filter((r) => r.currencyCode === stayCurrency?.code);
+  const fxApplicable = currencyRates
+    .filter((r) => !!selected && r.rateDate <= selected.arrivalDate)
+    .sort((a, b) => b.rateDate.localeCompare(a.rateDate))[0];
+  const fxForecastDays = fxApplicable && selected
+    ? Math.round((Date.parse(`${selected.arrivalDate}T00:00:00Z`) - Date.parse(`${fxApplicable.rateDate}T00:00:00Z`)) / 86400000)
+    : null;
 
   const roomLine = selected?.rooms[0];
   const availableRooms = useMemo<RoomBoardRowDto[]>(
@@ -162,6 +186,15 @@ export function CheckInPage() {
                 <div className="tbs">
                   <span className="pl" style={{ marginTop: 0 }}>{selected ? selected.reservationNumber : 'No guest selected'}</span>
                   {foreignPending ? <span className="pl am" style={{ marginTop: 0 }}>Foreign registration pending</span> : null}
+                  {isForeignStay && selected ? (
+                    currencyRates.length === 0 ? (
+                      <span className="pl rd" style={{ marginTop: 0 }}>No exchange rate — check-in will be refused</span>
+                    ) : !fxApplicable ? (
+                      <span className="pl am" style={{ marginTop: 0 }}>No rate on or before arrival — the latest rate will be applied</span>
+                    ) : (fxForecastDays ?? 0) > 7 ? (
+                      <span className="pl am" style={{ marginTop: 0 }}>FX rate from {fxApplicable.rateDate} — enter a fresh rate</span>
+                    ) : null
+                  ) : null}
                 </div>
               </div>
               <div className="fm" style={{ marginTop: 14 }}>

@@ -255,7 +255,9 @@ Room Board / Reservations screens).
 | Tentative | **Edit**, **Confirm**, **Check in**, **No-show**, **Cancel** |
 | Confirmed | **Edit**, **Check in**, **No-show**, **Cancel** |
 | Checked in (with a stay) | **Open Bill** |
-| Checked out / Cancelled / No-show | *(history, read-only)* |
+| No-show | **Undo no-show** (back to Confirmed), **Waive fee** (if one was charged) |
+| Cancelled | **Waive fee** (if one was charged) |
+| Checked out | *(history, read-only)* |
 
 - The **Check in** link works for any Tentative/Confirmed row — including a
   booking arriving later (early check-in). The Check-in screen itself only
@@ -289,9 +291,14 @@ flow, §6.3).
   automatically. If the guest pays it (or you recover it from an advance),
   record the money as an advance on the booking (§4.3) so the total received
   stays true.
-- Re-statusing later **never re-prices** — the first verdict sticks. A fee
-  that was priced incorrectly cannot be removed from the screens; escalate
-  to management.
+- Re-statusing later **never re-prices** — the first verdict sticks.
+- **Wrongly marked?** Use **Undo no-show** on the row to put the booking back
+  to Confirmed. **Wrongly charged?** Use **Waive fee** on the row — the
+  reason is mandatory, the fee drops to zero, and the reason is recorded on
+  the booking (the charge and its waiver both stay on record).
+- The night audit's automatic no-show of overdue arrivals prices the fee the
+  **same way** as the manual button (§7) — a policy with *No-Show Charge =
+  None* charges nothing either way.
 - A **Tentative** hold can also be cancelled/no-showed and can attract a fee.
 
 ---
@@ -328,8 +335,13 @@ flow, §6.3).
    stay is locked in here.
    - A foreign-priced stay with **no exchange rate at all refuses to check
      in**; otherwise the most recent rate on or before the arrival date is
-     used — **enter today's rate before checking in foreign guests**, since
-     an old rate applies silently.
+     used. The screen warns you before that happens: a red chip
+     **"No exchange rate — check-in will be refused"** when the currency has
+     none, an amber **"No rate on or before arrival — the latest rate will be
+     applied"** when only newer rates exist, and an amber **"FX rate from
+     {date} — enter a fresh rate"** when the applicable rate is **older than
+     7 days**. Heed the amber chips — an old rate converts the whole stay at
+     that value.
 
 ---
 
@@ -376,12 +388,13 @@ lines (reversals) show red.
      guest out in one step** (you never click Add payment first for the same
      money — that would post it twice). Enabled only when the Amount entered
      is **≥ Balance due**.
-- **Always tender the exact balance.** The full amount you enter is recorded;
-  any surplus stays as credit on the bill — there is no change-give or
-  overpayment-refund action.
-- **Excess advance** (advance > total charges): the surplus stays as credit
-  on the bill; there is no folio-side refund (advances can only be reversed
-  on the booking screen before check-in — §4.3).
+- **Change is automatic:** the settle records **only what the bill is owed** —
+  tender more and the excess appears as **Change due** above the buttons and
+  goes back to the guest; nothing surplus is ever recorded on the bill.
+- **Excess advance** (already paid more than the charges): the balance is
+  already zero — settle with any amount and it records nothing; the prepaid
+  surplus stays as credit on the bill (advances can only be reversed on the
+  booking screen before check-in — §4.3).
 - **Print bill** (any time) — browser print of the guest's bill.
 
 **Corrections (open folios only):**
@@ -446,7 +459,7 @@ midnight), before the new day's work begins.
 
 | Item | Pill when pending | What happens if you run anyway |
 |---|---|---|
-| **Arrivals not checked in** | `Resolve first` (red) | Arrivals whose date is **before** the business date (yesterday or earlier, still Tentative/Confirmed) are **automatically marked NoShow — with NO fee**. Arrivals dated **today** are left untouched; they become overdue tomorrow. |
+| **Arrivals not checked in** | `Resolve first` (red) | Arrivals whose date is **before** the business date (yesterday or earlier, still Tentative/Confirmed) are **automatically marked NoShow — with the policy's no-show fee priced**, exactly like the manual No-show button (a policy of *None* charges nothing). Arrivals dated **today** are left untouched; they become overdue tomorrow. |
 | **Departures not checked out** | `Resolve first` (red) | Not checked out and not blocked — their room nights still post and they remain in-house. Settle them first for a clean close. |
 | **Exchange rate** | `Needs entry` (amber) | Nothing — the audit does not use exchange rates. Enter the rate for today's foreign check-ins instead (§2.2). |
 | **Dirty rooms** | `Note` (amber) | Nothing — housekeeping catches up. |
@@ -466,7 +479,8 @@ The header pill reads **"N item(s) to resolve"** (amber) or
      re-applied night by night).
    - A night is never charged twice: re-running (or running after a reopen)
      skips nights that already have a positive, un-reversed room charge.
-   - Marks yesterday's unchecked arrivals NoShow (fee-free, see table) and
+   - Marks yesterday's unchecked arrivals NoShow with the policy's no-show
+     fee priced (see table) and
      advances the **business date**, locking the closed day.
 3. Green pill **Closed for today** appears; **Open hotel reports** jumps to
    the reports screen.
@@ -593,11 +607,13 @@ Notes:
 | Can't void a folio | It has payments (refund them first) or it's Settled (permanent history). |
 | *"The bill still has a balance … before checking out."* | Direct **Check out** refused because money is owed (§8) — settle at the bill first (Path A). |
 | *"The guest's bill … is already settled — it can no longer be corrected at the counter."* | You tried to remove a room-charge payment after the bill settled — settled bills are permanent; the charge stays. Correct the POS side separately if needed. |
-| Night audit "Resolve first" items pending | They do **not** stop the audit (§7). Resolve them first for a clean close; overdue arrivals auto-flip to NoShow (fee-free) when you run. |
+| Night audit "Resolve first" items pending | They do **not** stop the audit (§7). Resolve them first for a clean close; overdue arrivals auto-flip to NoShow (priced per policy) when you run. |
 | Room charge posted twice? | The audit never double-charges; if a mistake was made, **Reopen last audit** (reason), then run again. |
 | Audit ran on the wrong day | **Reopen last audit** (reason) → correct the state → run again. Settled bills are left untouched by the reopen (§7). |
 | Bill total looks wrong after a correction | Corrections add a linked reversal line (red) — the original stays; both are in the printed bill and reports. |
-| Guest handed more money than the balance | The full amount you enter is recorded and the surplus stays as credit on the bill — there is no change action. Tender the exact balance (§6.3). |
+| Guest handed more money than the balance | The settle records only the balance — the excess shows as **Change due** and goes back to the guest (§6.3). |
+| Wrong cancellation/no-show fee | **Waive fee** on the reservation row — reason required; the fee drops to zero and the reason is recorded (§4.4). |
+| Guest wrongly marked no-show | **Undo no-show** on the row puts the booking back to Confirmed (§4.4). |
 | Menu items missing after a role edit | Sign out and back in. |
 | `Reservation R#####` number skipped | Numbers are never reused (cancelled bookings keep theirs) — normal. |
 

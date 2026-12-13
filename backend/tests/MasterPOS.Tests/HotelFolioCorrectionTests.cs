@@ -76,6 +76,28 @@ public class HotelFolioCorrectionTests(ApiTestFixture fixture)
         })).ReadAsAsync<FolioDto>();
 
     [Fact]
+    public async Task Settling_with_more_than_the_balance_records_only_the_balance()
+    {
+        var (_, folioId) = await OpenFolioAsync();
+        await PostChargeAsync(folioId, 1000m, "Mini bar");
+
+        // Tender 1500 against a 1000 bill: the folio records exactly the
+        // balance and the 500 goes back as change — no un-refundable credit
+        // piles up on the bill and the cash drawer agrees (review F10).
+        var settle = await Client.PostJsonAsync($"/api/hotel/folios/{folioId}/settle",
+            new { paymentMode = "Cash", amount = 1500m });
+        Assert.Equal(HttpStatusCode.OK, settle.StatusCode);
+
+        var after = await Client.GetJsonAsync<FolioDto>($"/api/hotel/folios/{folioId}");
+        Assert.Equal("Settled", after!.Status);
+        Assert.Equal(0m, after.Balance);
+        Assert.Equal(1000m, after.PaymentsTotal);
+        var payment = Assert.Single(after.Payments!);
+        Assert.Equal(1000m, payment.Amount);
+        Assert.Equal("Settlement", payment.Notes);
+    }
+
+    [Fact]
     public async Task Voiding_a_charge_posts_a_linked_reversal_and_drops_the_balance()
     {
         var (_, folioId) = await OpenFolioAsync();

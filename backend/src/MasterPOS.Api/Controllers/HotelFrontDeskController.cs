@@ -108,6 +108,16 @@ public class HotelFrontDeskController : ControllerBase
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    /// <summary>Zeroes a priced cancellation/no-show fee with a mandatory
+    /// reason (review F8) — PATCH so it rides the reservation's Edit
+    /// permission in the route→feature table.</summary>
+    [HttpPatch("reservations/{id:guid}/waive-fee")]
+    public async Task<ActionResult<ReservationDto>> WaiveCancellationFee(Guid id, [FromBody] WaiveCancellationFeeRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _reservations.WaiveCancellationFeeAsync(id, request.Reason ?? "", ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     // ---- Advances (money taken against a booking before arrival) ----------
     [HttpGet("reservations/{id:guid}/advances")]
     public async Task<ActionResult<IReadOnlyList<ReservationPaymentDto>>> ListReservationAdvances(Guid id, CancellationToken ct = default)

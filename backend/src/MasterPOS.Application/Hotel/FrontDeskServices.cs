@@ -174,6 +174,71 @@ public class HotelGuestService : IHotelGuestService
 
 // ---- Reservations ---------------------------------------------------------
 
+/// <summary>Prices a cancellation/no-show fee exactly ONCE, from the booking's
+/// own rate plan policy (falling back to the company default policy).
+///
+/// The four charge shapes are <see cref="CancellationChargeType"/>: no fee,
+/// one night's room revenue, a percentage of the stay, or a fixed amount in
+/// the base currency. A cancellation made outside the policy's free window
+/// is free; a no-show is never inside it. Re-statusing (Cancelled → NoShow
+/// or back) never re-prices — the first verdict stands, so the number a
+/// receptionist quoted is the number that sticks.
+///
+/// Shared by the MANUAL status flip (<see cref="HotelReservationService"/>) and
+/// the NIGHT AUDIT's automatic no-show of overdue arrivals — review F7: the
+/// audit's silent flip used to set NoShow directly and leak the fee the policy
+/// was owed, while "first verdict sticks" made it un-collectable afterwards.
+/// The caller must set <see cref="Reservation.Status"/> itself AFTER this
+/// returns (the pricing guard reads the current status).</summary>
+internal static class HotelCancellationPricing
+{
+    public static async Task PriceAsync(MasterPosDbContext db, ICurrentUserContext currentUser, Reservation e, ReservationStatus terminal, CancellationToken ct)
+    {
+        if (e.Status is ReservationStatus.Cancelled or ReservationStatus.NoShow || e.CancellationFeeAmount > 0)
+            return;
+
+        var policyId = await db.RatePlans
+            .Where(p => p.Id == e.RatePlanId && p.CancellationPolicyId != null)
+            .Select(p => p.CancellationPolicyId!.Value)
+            .FirstOrDefaultAsync(ct);
+
+        var policy = policyId != default
+            ? await db.CancellationPolicies.FirstOrDefaultAsync(
+                p => p.Id == policyId && p.CompanyId == currentUser.CompanyId && !p.IsDeleted, ct)
+            : null;
+        policy ??= await db.CancellationPolicies.FirstOrDefaultAsync(
+            p => p.CompanyId == currentUser.CompanyId && p.IsDefault && !p.IsDeleted, ct);
+        if (policy is null) return;
+
+        var chargeType = terminal == ReservationStatus.NoShow ? policy.NoShowChargeType : policy.LateChargeType;
+        var chargeValue = terminal == ReservationStatus.NoShow ? policy.NoShowChargeValue : policy.LateChargeValue;
+        if (chargeType == CancellationChargeType.None) return;
+
+        // Free window: only a cancellation made in time qualifies (a no-show is
+        // by definition past it), and a value of 0 means "never free".
+        if (terminal != ReservationStatus.NoShow && policy.FreeCancelValue > 0)
+        {
+            var lead = e.ArrivalDate.ToDateTime(TimeOnly.MinValue) - DateTime.UtcNow;
+            var free = policy.FreeCancelUnit == FreeCancelUnit.Days
+                ? TimeSpan.FromDays(policy.FreeCancelValue)
+                : TimeSpan.FromHours(policy.FreeCancelValue);
+            if (lead >= free) return;
+        }
+
+        var perNight = e.Rooms.Sum(r => r.NightlyRate);
+        var nights = Math.Max(0, e.DepartureDate.DayNumber - e.ArrivalDate.DayNumber);
+        var stayTotal = perNight * nights;
+        var fee = chargeType switch
+        {
+            CancellationChargeType.FirstNight => perNight,
+            CancellationChargeType.PercentOfStay => stayTotal * ((chargeValue ?? 0m) / 100m),
+            CancellationChargeType.FixedAmount => chargeValue ?? 0m,
+            _ => 0m,
+        };
+        e.CancellationFeeAmount = Math.Round(Math.Max(0m, fee), 2);
+    }
+}
+
 public interface IHotelReservationService
 {
     Task<IReadOnlyList<ReservationDto>> ListAsync(DateOnly? from = null, DateOnly? to = null, string? status = null, CancellationToken ct = default);
@@ -181,6 +246,12 @@ public interface IHotelReservationService
     Task<ReservationDto> CreateAsync(UpsertReservationRequest request, CancellationToken ct = default);
     Task<ReservationDto> UpdateAsync(Guid id, UpsertReservationRequest request, CancellationToken ct = default);
     Task<ReservationDto> SetStatusAsync(Guid id, string status, CancellationToken ct = default);
+
+    /// <summary>Zeroes a priced cancellation/no-show fee with a mandatory
+    /// reason (review F8: a wrongly-charged fee had no way off the booking).
+    /// The reason is appended to the booking's Notes; the field change itself
+    /// lands in the audit trail like every other reservation edit.</summary>
+    Task<ReservationDto> WaiveCancellationFeeAsync(Guid id, string reason, CancellationToken ct = default);
 
     /// <summary>Advance/deposit money actually collected against a booking.</summary>
     Task<IReadOnlyList<ReservationPaymentDto>> ListAdvancesAsync(Guid id, CancellationToken ct = default);
@@ -327,60 +398,30 @@ public class HotelReservationService : IHotelReservationService
         return ToDto(e, await LatestStayIdAsync(e.Id, ct));
     }
 
-    /// <summary>Prices a cancellation/no-show exactly ONCE, from the booking's
-    /// own rate plan policy (falling back to the company default policy).
-    ///
-    /// The four charge shapes are <see cref="CancellationChargeType"/>: no fee,
-    /// one night's room revenue, a percentage of the stay, or a fixed amount in
-    /// the base currency. A cancellation made outside the policy's free window
-    /// is free; a no-show is never inside it. Re-statusing (Cancelled → NoShow
-    /// or back) never re-prices — the first verdict stands, so the number a
-    /// receptionist quoted is the number that sticks.</summary>
-    private async Task PriceCancellationAsync(Reservation e, ReservationStatus terminal, CancellationToken ct)
+    public async Task<ReservationDto> WaiveCancellationFeeAsync(Guid id, string reason, CancellationToken ct = default)
     {
-        if (e.Status is ReservationStatus.Cancelled or ReservationStatus.NoShow || e.CancellationFeeAmount > 0)
-            return;
+        var e = await OwnedAsync(id, ct);
+        if (e.CancellationFeeAmount <= 0m)
+            throw new AppException("This booking has no cancellation fee to waive.");
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new AppException("A reason is required to waive a cancellation fee.");
 
-        var policyId = await _db.RatePlans
-            .Where(p => p.Id == e.RatePlanId && p.CancellationPolicyId != null)
-            .Select(p => p.CancellationPolicyId!.Value)
-            .FirstOrDefaultAsync(ct);
-
-        var policy = policyId != default
-            ? await _db.CancellationPolicies.FirstOrDefaultAsync(
-                p => p.Id == policyId && p.CompanyId == _currentUser.CompanyId && !p.IsDeleted, ct)
-            : null;
-        policy ??= await _db.CancellationPolicies.FirstOrDefaultAsync(
-            p => p.CompanyId == _currentUser.CompanyId && p.IsDefault && !p.IsDeleted, ct);
-        if (policy is null) return;
-
-        var chargeType = terminal == ReservationStatus.NoShow ? policy.NoShowChargeType : policy.LateChargeType;
-        var chargeValue = terminal == ReservationStatus.NoShow ? policy.NoShowChargeValue : policy.LateChargeValue;
-        if (chargeType == CancellationChargeType.None) return;
-
-        // Free window: only a cancellation made in time qualifies (a no-show is
-        // by definition past it), and a value of 0 means "never free".
-        if (terminal != ReservationStatus.NoShow && policy.FreeCancelValue > 0)
-        {
-            var lead = e.ArrivalDate.ToDateTime(TimeOnly.MinValue) - DateTime.UtcNow;
-            var free = policy.FreeCancelUnit == FreeCancelUnit.Days
-                ? TimeSpan.FromDays(policy.FreeCancelValue)
-                : TimeSpan.FromHours(policy.FreeCancelValue);
-            if (lead >= free) return;
-        }
-
-        var perNight = e.Rooms.Sum(r => r.NightlyRate);
-        var nights = Math.Max(0, e.DepartureDate.DayNumber - e.ArrivalDate.DayNumber);
-        var stayTotal = perNight * nights;
-        var fee = chargeType switch
-        {
-            CancellationChargeType.FirstNight => perNight,
-            CancellationChargeType.PercentOfStay => stayTotal * ((chargeValue ?? 0m) / 100m),
-            CancellationChargeType.FixedAmount => chargeValue ?? 0m,
-            _ => 0m,
-        };
-        e.CancellationFeeAmount = Math.Round(Math.Max(0m, fee), 2);
+        // Zero the fee, never delete the verdict: the reason rides on the
+        // booking's Notes and the field change itself is captured by the
+        // AuditTrail interceptor, so both the charge and its waiver stay on
+        // record (review F8).
+        e.CancellationFeeAmount = 0m;
+        var note = $"Fee waived: {reason.Trim()}";
+        e.Notes = string.IsNullOrWhiteSpace(e.Notes) ? note : $"{e.Notes} [{note}]";
+        await _db.SaveChangesAsync(ct);
+        return ToDto(e, await LatestStayIdAsync(e.Id, ct));
     }
+
+    /// <summary>Prices a cancellation/no-show exactly ONCE — thin call into
+    /// <see cref="HotelCancellationPricing"/>, shared with the night audit's
+    /// automatic no-show flip so both charge the same policy verdict.</summary>
+    private Task PriceCancellationAsync(Reservation e, ReservationStatus terminal, CancellationToken ct)
+        => HotelCancellationPricing.PriceAsync(_db, _currentUser, e, terminal, ct);
 
     /// <summary>The sum of every advance actually tendered against a booking —
     /// the number <see cref="Reservation.AdvanceAmount"/> mirrors so the
@@ -960,10 +1001,21 @@ public class HotelNightAuditService : IHotelNightAuditService
         var already = await _db.HotelDayEnds.AnyAsync(d => d.CompanyId == _currentUser.CompanyId && !d.IsDeleted && d.BusinessDate == businessDate, ct);
         if (already) throw new AppException($"The night audit has already been run for {businessDate:yyyy-MM-dd}.");
 
-        // Overdue arrivals that never checked in become no-shows.
-        var overdue = await _db.Reservations.Where(r => r.CompanyId == _currentUser.CompanyId && !r.IsDeleted
-            && r.ArrivalDate < businessDate && (r.Status == ReservationStatus.Confirmed || r.Status == ReservationStatus.Tentative)).ToListAsync(ct);
-        foreach (var r in overdue) r.Status = ReservationStatus.NoShow;
+        // Overdue arrivals that never checked in become no-shows — priced with
+        // the SAME policy verdict the manual No-show button applies (review F7:
+        // this flip used to bypass pricing, silently leaking the fee the policy
+        // was owed while "first verdict sticks" made it un-collectable later).
+        // Rooms must come along: FirstNight/PercentOfStay price from them.
+        var overdue = await _db.Reservations
+            .Include(r => r.Rooms)
+            .Where(r => r.CompanyId == _currentUser.CompanyId && !r.IsDeleted
+                && r.ArrivalDate < businessDate && (r.Status == ReservationStatus.Confirmed || r.Status == ReservationStatus.Tentative))
+            .ToListAsync(ct);
+        foreach (var r in overdue)
+        {
+            await HotelCancellationPricing.PriceAsync(_db, _currentUser, r, ReservationStatus.NoShow, ct);
+            r.Status = ReservationStatus.NoShow;
+        }
 
         // Post room-night charges for every in-house folio up to the night being closed.
         await _folios.PostRoomChargesAsync(businessDate, ct);
