@@ -33,8 +33,9 @@ public class HotelReportsController : ControllerBase
         => Ok(await _reports.GetInHouseAsync(ct));
 
     [HttpGet("foreign-guests")]
-    public async Task<ActionResult<IReadOnlyList<ForeignGuestRowDto>>> ForeignGuests(CancellationToken ct = default)
-        => Ok(await _reports.GetForeignGuestsAsync(ct));
+    public async Task<ActionResult<IReadOnlyList<ForeignGuestRowDto>>> ForeignGuests(
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null, CancellationToken ct = default)
+        => Ok(await _reports.GetForeignGuestsAsync(from, to, ct));
 
     [HttpGet("revenue-department")]
     public async Task<ActionResult<RevenueDepartmentReportDto>> RevenueByDepartment(

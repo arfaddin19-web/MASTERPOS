@@ -197,6 +197,12 @@ internal static class HotelCancellationPricing
         if (e.Status is ReservationStatus.Cancelled or ReservationStatus.NoShow || e.CancellationFeeAmount > 0)
             return;
 
+        // Decision 12/13 (F14): fees apply only to CONFIRMED bookings — a
+        // Tentative hold carries no guarantee and no deposit, so dropping it
+        // (or never showing up for it) is always free.
+        if (e.Status != ReservationStatus.Confirmed)
+            return;
+
         var policyId = await db.RatePlans
             .Where(p => p.Id == e.RatePlanId && p.CancellationPolicyId != null)
             .Select(p => p.CancellationPolicyId!.Value)
@@ -598,6 +604,12 @@ public interface IHotelFrontDeskService
     Task<IReadOnlyList<ReservationDto>> ArrivalsAsync(DateOnly date, CancellationToken ct = default);
     Task<RoomStayDto> CheckInAsync(CheckInRequest request, CancellationToken ct = default);
     Task<RoomStayDto> CheckOutAsync(Guid stayId, CancellationToken ct = default);
+
+    /// <summary>Room-type availability over [from, to]: the worst night's
+    /// demand (in-house stays + Tentative/Confirmed reservations — Tentative
+    /// counts so two holds can't both sell the same room) against the type's
+    /// ACTIVE rooms, minus out-of-order ones (review F11).</summary>
+    Task<IReadOnlyList<RoomTypeAvailabilityDto>> GetAvailabilityAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
 public class HotelFrontDeskService : IHotelFrontDeskService
@@ -879,6 +891,81 @@ public class HotelFrontDeskService : IHotelFrontDeskService
         await _db.SaveChangesAsync(ct);
         var roomNumber = await _db.Rooms.Where(r => r.Id == stay.RoomId).Select(r => r.RoomNumber).FirstOrDefaultAsync(ct) ?? "";
         return ToStayDto(stay, roomNumber);
+    }
+
+    public async Task<IReadOnlyList<RoomTypeAvailabilityDto>> GetAvailabilityAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        if (to < from) (from, to) = (to, from);
+        if (to.DayNumber - from.DayNumber > 366) to = from.AddDays(366);
+
+        var types = await _db.RoomTypes
+            .Where(t => t.CompanyId == _currentUser.CompanyId && !t.IsDeleted && t.IsActive)
+            .Select(t => new { t.Id, t.Name })
+            .ToListAsync(ct);
+        if (types.Count == 0) return Array.Empty<RoomTypeAvailabilityDto>();
+        var typeIds = types.Select(t => t.Id).ToList();
+
+        var rooms = await _db.Rooms
+            .Where(r => r.CompanyId == _currentUser.CompanyId && !r.IsDeleted && r.IsActive && typeIds.Contains(r.RoomTypeId))
+            .Select(r => new { r.Id, r.RoomTypeId })
+            .ToListAsync(ct);
+        var typeByRoom = rooms.ToDictionary(r => r.Id, r => r.RoomTypeId);
+
+        var oooByType = new Dictionary<Guid, int>();
+        var oooStatuses = await _db.RoomStatuses
+            .Where(s => s.CompanyId == _currentUser.CompanyId && !s.IsDeleted && s.Occupancy == RoomOccupancyStatus.OutOfOrder)
+            .Select(s => s.RoomId)
+            .ToListAsync(ct);
+        foreach (var roomId in oooStatuses)
+            if (typeByRoom.TryGetValue(roomId, out var tid))
+                oooByType[tid] = oooByType.TryGetValue(tid, out var n) ? n + 1 : 1;
+
+        // In-house stays materialise as occupied rooms; reservations before
+        // arrival hold their type. CheckedIn reservations are NOT counted here
+        // — their stay already is — so nothing is double-booked.
+        var stays = await _db.RoomStays
+            .Where(st => st.CompanyId == _currentUser.CompanyId && !st.IsDeleted && st.Status == RoomStayStatus.InHouse)
+            .Select(st => new { st.RoomId, st.CheckInAtUtc, st.ExpectedCheckOut })
+            .ToListAsync(ct);
+        var reservations = await _db.Reservations
+            .Include(r => r.Rooms)
+            .Where(r => r.CompanyId == _currentUser.CompanyId && !r.IsDeleted
+                && (r.Status == ReservationStatus.Tentative || r.Status == ReservationStatus.Confirmed)
+                && r.ArrivalDate < to && r.DepartureDate > from)
+            .ToListAsync(ct);
+
+        var result = new List<RoomTypeAvailabilityDto>();
+        foreach (var type in types)
+        {
+            var total = rooms.Count(r => r.RoomTypeId == type.Id);
+            var ooo = oooByType.TryGetValue(type.Id, out var o) ? o : 0;
+            var worst = 0;
+            for (var night = from; night < to; night = night.AddDays(1))
+            {
+                var demand = 0;
+                foreach (var st in stays)
+                {
+                    if (!typeByRoom.TryGetValue(st.RoomId, out var tid) || tid != type.Id) continue;
+                    if (DateOnly.FromDateTime(st.CheckInAtUtc) <= night && st.ExpectedCheckOut > night) demand++;
+                }
+                foreach (var r in reservations)
+                {
+                    if (r.ArrivalDate > night || r.DepartureDate <= night) continue;
+                    demand += r.Rooms.Count(line => line.RoomTypeId == type.Id);
+                }
+                if (demand > worst) worst = demand;
+            }
+            result.Add(new RoomTypeAvailabilityDto
+            {
+                RoomTypeId = type.Id,
+                RoomTypeName = type.Name,
+                TotalRooms = total,
+                Booked = worst,
+                OutOfOrder = ooo,
+                Available = Math.Max(0, total - ooo - worst),
+            });
+        }
+        return result;
     }
 
     private async Task<RoomStatus> GetOrCreateStatusAsync(Guid roomId, CancellationToken ct)

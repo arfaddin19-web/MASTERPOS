@@ -118,6 +118,15 @@ public class HotelFrontDeskController : ControllerBase
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    /// <summary>Room-type availability for the booking screen (review F11) —
+    /// GET so it rides HotelFrontDesk's View permission.</summary>
+    [HttpGet("front-desk/availability")]
+    public async Task<ActionResult<IReadOnlyList<RoomTypeAvailabilityDto>>> Availability([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct = default)
+    {
+        try { return Ok(await _frontDesk.GetAvailabilityAsync(from, to, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     // ---- Advances (money taken against a booking before arrival) ----------
     [HttpGet("reservations/{id:guid}/advances")]
     public async Task<ActionResult<IReadOnlyList<ReservationPaymentDto>>> ListReservationAdvances(Guid id, CancellationToken ct = default)

@@ -790,6 +790,20 @@ export interface HotelVatSummaryDto {
   totalVat: number;
 }
 
+export interface RoomTypeAvailabilityDto {
+  roomTypeId: string;
+  roomTypeName: string;
+  totalRooms: number;
+  booked: number;
+  outOfOrder: number;
+  available: number;
+}
+/** Worst-night availability per room type for a date range (review F11). */
+export async function getRoomTypeAvailability(from: string, to: string) {
+  const { data } = await apiClient.get<RoomTypeAvailabilityDto[]>('/hotel/front-desk/availability', { params: { from, to } });
+  return data;
+}
+
 export async function getOccupancyReport(from: string, to: string) {
   const { data } = await apiClient.get<OccupancyReportDto>('/hotel/reports/occupancy', { params: { from, to } });
   return data;
@@ -802,8 +816,8 @@ export async function getInHouseReport() {
   const { data } = await apiClient.get<InHouseRowDto[]>('/hotel/reports/in-house');
   return data;
 }
-export async function getForeignGuestsReport() {
-  const { data } = await apiClient.get<ForeignGuestRowDto[]>('/hotel/reports/foreign-guests');
+export async function getForeignGuestsReport(from?: string, to?: string) {
+  const { data } = await apiClient.get<ForeignGuestRowDto[]>('/hotel/reports/foreign-guests', { params: { from, to } });
   return data;
 }
 export async function getRevenueDepartmentReport(from: string, to: string, vatRate = 13) {

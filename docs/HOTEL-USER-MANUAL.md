@@ -145,6 +145,8 @@ Floors, Amenities, Cancellation Policies — can be done at any time.
 - Toggle **Default policy** — the fallback when a rate plan has none.
 - **How fees are priced:** at the moment a booking is cancelled or marked
   no-show, **once**, from the booking's policy (or the default):
+  - Only **Confirmed** bookings are priced — dropping a **Tentative** hold
+    is always free (a hold carries no guarantee).
   - A **cancellation inside the free window** is free; outside it, the Late
     Cancel Charge applies.
   - A **no-show is always outside the free window** — but if the policy's
@@ -176,8 +178,8 @@ Floors, Amenities, Cancellation Policies — can be done at any time.
 - The right **Visit history** card is calculated from bills — stays, last
   stay, total spent. You never type it.
 - Guests can also be created on the fly from the booking screen — but that
-  quick-create captures **only name and phone**; add nationality and ID
-  details here afterwards (§5 explains why that matters).
+  quick-create captures **name, phone and (optionally) nationality**; add ID
+  and visa details here afterwards (§5 explains why that matters).
 
 > **Setup checklist:** Currencies ✓ → Exchange rate ✓ → Floors ✓ → Amenities ✓
 > → Room Types ✓ → Rooms ✓ → Guest Categories ✓ → Cancellation Policies ✓
@@ -193,9 +195,9 @@ Room Board / Reservations screens).
 ### Step 1 — Guest (card "Guest")
 1. **Search guest** (type ≥ 2 characters — name, phone or ID) → **Select**
    from the results.
-2. No guest yet? **+ New guest** modal → name + phone → **Create Guest and
-   select** (add ID/visa/nationality details later from `Hotel → Guests` —
-   see §5 for why).
+2. No guest yet? **+ New guest** modal → name + phone (+ **nationality**,
+   recommended — it powers the foreign-registration warning) → **Create Guest
+   and select** (add ID/visa details later from `Hotel → Guests`).
 3. Set **Guest category** (auto-filled when you pick a rate plan),
    **Company or agent** (optional), and **Source** (Walk-in / Phone / Online /
    Agent / Other — shown live as a chip at the top).
@@ -227,11 +229,12 @@ Room Board / Reservations screens).
 > land on the Reservations list; use the row's **Check in** link (or return to
 > `Front Desk → Check-in`) to complete arrival.
 
-> **No availability check at booking:** the booking records a room TYPE and a
-> count — it does **not** verify that enough rooms of that type are free on
-> those dates. Shortages surface at check-in (*"No vacant room of type X"*).
-> Check the Room Board before promising rooms, and confirm holds promptly —
-> Tentative bookings never expire on their own.
+> **Availability is checked while you book:** as soon as a room type and
+> dates are chosen, the Stay card shows **"N of M free for these dates"**
+> (worst night — green/amber/red, with any out-of-order rooms noted).
+> **Confirm booking** and **Save as hold** are disabled when fewer rooms are
+> free than requested — including holds, so two holds can never claim the same
+> room. Shortages surface HERE, not at check-in.
 
 ---
 
@@ -242,9 +245,8 @@ Room Board / Reservations screens).
 ### 4.1 The list
 - **Range:** *Arrivals From – To* date pickers (default today → +30 days) —
   change them to see next month's bookings.
-- **Status filter pills:** All / Tentative / Confirmed / Checked in.
-  Cancelled and No-show bookings are not covered by these pills — use the
-  date range and read the Status column.
+- **Status filter pills:** All / Tentative / Confirmed / Checked in /
+  Cancelled / No-show.
 - Columns: No., Guest (with company/agent), Arrival, Departure, Nights, Rooms,
   Status. A red `Fee …` line under a status means a cancellation/no-show fee
   was charged.
@@ -299,7 +301,8 @@ flow, §6.3).
 - The night audit's automatic no-show of overdue arrivals prices the fee the
   **same way** as the manual button (§7) — a policy with *No-Show Charge =
   None* charges nothing either way.
-- A **Tentative** hold can also be cancelled/no-showed and can attract a fee.
+- A **Tentative** hold can be cancelled or no-showed **freely** — fees apply
+  only to **Confirmed** bookings.
 
 ---
 
@@ -315,16 +318,17 @@ flow, §6.3).
    appears when the guest **has a nationality but no ID number and no visa**
    on file:
    - **Recording the guest's ID number (passport etc.) clears the flag.**
-   - The quick-create on the booking screen captures only name and phone, so
-     a guest created there shows no warning until nationality is added in
-     `Hotel → Guests`.
+   - The quick-create on the booking screen captures name, phone and
+     (optionally) nationality — leave nationality blank and no warning can
+     appear; ID/visa still go in `Hotel → Guests`.
    - It is a **warning only** — check-in is never blocked, and domestic
      guests' ID is not prompted.
    Treat it as your cue to complete the guest's ID/visa record.
 3. **Assign room:** room-number chips show only **Vacant rooms of the
    reserved type** (the type is shown next to each room). (No chip?
-   *No vacant room of type X* — free one up or change the booking's room
-   type.)
+   *No vacant room of type X* — rare now that bookings check availability
+   (§3); it can still happen if a room went out of order after booking —
+   free one up or change the booking's room type.)
 4. **Right card — Stay:** shows rate plan, nights, advance paid, balance.
 5. Optional: **Print registration card** — opens a printable Guest
    registration card (reservation no., guest, ID/visa, room, dates, rate plan,
@@ -542,7 +546,7 @@ the room is bookable again.
 | **Daily occupancy and revenue** | Occupancy %, ADR, RevPAR, room revenue per day — KPI cards + daily table | Yes |
 | **Arrivals and departures** | Who arrived / left on given dates, with statuses | Yes |
 | **In-house guests** | Who is in which room right now | No |
-| **Foreign guest register** | Passport & visa details of guests on file (any guest with a passport or visa recorded) | No — a standing list, not a per-date register of stays |
+| **Foreign guest register** | Passport & visa details of guests who **stayed in the range** (guests on file with a passport or visa; no range = the standing list of everyone on file) | Yes — the inspection register |
 | **Revenue by department** | **Rooms + Restaurant & Bar + guest-folio charges** — each folio charge type that moved money (Laundry, Service, Other, manual Restaurant) shows as its own `(folio)` row — net, VAT, gross | Yes |
 | **Cancellations and no-shows** | Lost business, with fees charged | Yes |
 | **VAT summary** | **Rooms + Restaurant & Bar + Guest folio charges** net sales and VAT (IRD filing) | Yes |
@@ -599,7 +603,7 @@ Notes:
 | *"Select or create a guest."* on booking | Guest card is empty — search or create first. |
 | *"Departure must be after arrival."* | Fix the date range. |
 | *"Enter at least one room rate."* | Rate plan has no price for any room type — save room types first. |
-| *"No vacant room of type X."* at check-in | All rooms of that type occupied/dirty — free one, or change the booking's room type. Bookings don't check availability (§3). |
+| *"No vacant room of type X."* at check-in | Bookings check availability (§3), but a room can still be taken after booking (e.g. marked out of order) — free one up or change the booking's room type. |
 | *"Foreign registration pending"* chip | Guest has nationality but no ID number & no visa — record the guest's ID in `Hotel → Guests` (it clears the flag). Warning only (§5). |
 | *"A room charge must be charged to an in-house room."* (POS) | Room chip used without selecting a room — pick the in-house room. |
 | *"No guest is checked in…"* (POS Room chip) | Nobody in-house; use a normal tender instead. |

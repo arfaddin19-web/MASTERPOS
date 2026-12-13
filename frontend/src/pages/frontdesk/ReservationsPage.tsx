@@ -70,6 +70,8 @@ export function ReservationsPage() {
             <button type="button" className={`pl${statusFilter === 'Tentative' ? ' ink' : ''}`} style={{ marginTop: 0 }} onClick={() => setStatusFilter('Tentative')}>Tentative</button>
             <button type="button" className={`pl${statusFilter === 'Confirmed' ? ' ink' : ''}`} style={{ marginTop: 0 }} onClick={() => setStatusFilter('Confirmed')}>Confirmed</button>
             <button type="button" className={`pl${statusFilter === 'CheckedIn' ? ' ink' : ''}`} style={{ marginTop: 0 }} onClick={() => setStatusFilter('CheckedIn')}>Checked in</button>
+            <button type="button" className={`pl${statusFilter === 'Cancelled' ? ' ink' : ''}`} style={{ marginTop: 0 }} onClick={() => setStatusFilter('Cancelled')}>Cancelled</button>
+            <button type="button" className={`pl${statusFilter === 'NoShow' ? ' ink' : ''}`} style={{ marginTop: 0 }} onClick={() => setStatusFilter('NoShow')}>No-show</button>
           </div>
           <div className="tbs">
             <button className="bt bo" onClick={() => listQuery.refetch()} disabled={listQuery.isFetching}>Refresh</button>

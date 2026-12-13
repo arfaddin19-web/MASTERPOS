@@ -30,7 +30,7 @@ const REPORTS: HotelReport[] = [
   { id: 'occupancy', title: 'Daily occupancy and revenue', hint: 'Occupancy, ADR, RevPAR, sales', ranged: true },
   { id: 'arrivals', title: 'Arrivals and departures', hint: 'By date', ranged: true },
   { id: 'in-house', title: 'In-house guests', hint: 'Who is in which room', ranged: false },
-  { id: 'foreign-guests', title: 'Foreign guest register', hint: 'Passport and visa details', ranged: false },
+  { id: 'foreign-guests', title: 'Foreign guest register', hint: 'Passport and visa details of guests who stayed', ranged: true },
   { id: 'revenue-department', title: 'Revenue by department', hint: 'Rooms, restaurant, laundry', ranged: true },
   { id: 'cancellations', title: 'Cancellations and no-shows', hint: 'With charges', ranged: true },
   { id: 'vat', title: 'VAT summary', hint: 'Room, restaurant and folio sales', ranged: true },
@@ -119,7 +119,7 @@ async function runReport(id: string, from: string, to: string): Promise<ReportDa
   switch (id) {
     case 'arrivals': return { kind: 'arrivals', data: await getArrivalsDeparturesReport(from, to) };
     case 'in-house': return { kind: 'in-house', data: await getInHouseReport() };
-    case 'foreign-guests': return { kind: 'foreign-guests', data: await getForeignGuestsReport() };
+    case 'foreign-guests': return { kind: 'foreign-guests', data: await getForeignGuestsReport(from, to) };
     case 'revenue-department': return { kind: 'revenue-department', data: await getRevenueDepartmentReport(from, to) };
     case 'cancellations': return { kind: 'cancellations', data: await getCancellationsReport(from, to) };
     case 'vat': return { kind: 'vat', data: await getHotelVatSummary(from, to) };

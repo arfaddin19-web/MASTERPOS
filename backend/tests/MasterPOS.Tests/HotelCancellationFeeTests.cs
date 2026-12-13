@@ -80,6 +80,36 @@ public class HotelCancellationFeeTests(ApiTestFixture fixture)
     }
 
     [Fact]
+    public async Task Dropping_a_tentative_hold_is_always_free()
+    {
+        // Decision 12/13 (F14): a Tentative hold has no guarantee or deposit —
+        // neither a cancellation nor a no-show may price a fee on it, even
+        // with a policy that charges Confirmed bookings.
+        await SetDefaultPolicyAsync("Days", 0, "FirstNight", null, "FixedAmount", 500m);
+
+        var hold = await BookAsync(daysOut: 1, nightlyRate: 1000m);
+        var tentative = await (await Client.PatchJsonAsync($"/api/hotel/reservations/{hold.Id}/status",
+            new { status = "Tentative" })).ReadAsAsync<ReservationDto>();
+        Assert.Equal("Tentative", tentative.Status);
+
+        var cancelled = await (await Client.PatchJsonAsync($"/api/hotel/reservations/{hold.Id}/status",
+            new { status = "Cancelled" })).ReadAsAsync<ReservationDto>();
+        Assert.Equal(0m, cancelled.CancellationFeeAmount);
+
+        var noShowHold = await BookAsync(daysOut: 1, nightlyRate: 1000m);
+        await Client.PatchJsonAsync($"/api/hotel/reservations/{noShowHold.Id}/status", new { status = "Tentative" });
+        var noShow = await (await Client.PatchJsonAsync($"/api/hotel/reservations/{noShowHold.Id}/status",
+            new { status = "NoShow" })).ReadAsAsync<ReservationDto>();
+        Assert.Equal(0m, noShow.CancellationFeeAmount);
+
+        // A CONFIRMED booking under the same policy still pays (regression guard).
+        var confirmed = await BookAsync(daysOut: 1, nightlyRate: 1000m);
+        var priced = await (await Client.PatchJsonAsync($"/api/hotel/reservations/{confirmed.Id}/status",
+            new { status = "NoShow" })).ReadAsAsync<ReservationDto>();
+        Assert.Equal(500m, priced.CancellationFeeAmount);
+    }
+
+    [Fact]
     public async Task Waiving_a_priced_fee_zeroes_it_with_a_mandatory_reason()
     {
         await SetDefaultPolicyAsync("Days", 0, "FirstNight", null, "FixedAmount", 500m);

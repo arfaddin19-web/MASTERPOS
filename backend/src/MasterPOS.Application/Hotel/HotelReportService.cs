@@ -15,7 +15,11 @@ public interface IHotelReportService
     Task<OccupancyReportDto> GetOccupancyAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<ArrivalsDeparturesReportDto> GetArrivalsDeparturesAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<IReadOnlyList<InHouseRowDto>> GetInHouseAsync(CancellationToken ct = default);
-    Task<IReadOnlyList<ForeignGuestRowDto>> GetForeignGuestsAsync(CancellationToken ct = default);
+
+    /// <summary>Passport/visa holders — with <paramref name="from"/>/<paramref name="to"/>
+    /// only those who STAYED in the period (an inspection register), without
+    /// them the standing list of everyone on file (review F15D).</summary>
+    Task<IReadOnlyList<ForeignGuestRowDto>> GetForeignGuestsAsync(DateOnly? from = null, DateOnly? to = null, CancellationToken ct = default);
     Task<RevenueDepartmentReportDto> GetRevenueByDepartmentAsync(DateOnly from, DateOnly to, decimal vatRate = 13m, CancellationToken ct = default);
     Task<CancellationReportDto> GetCancellationsAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<HotelVatSummaryDto> GetVatSummaryAsync(DateOnly from, DateOnly to, decimal vatRate = 13m, CancellationToken ct = default);
@@ -115,13 +119,28 @@ public class HotelReportService : IHotelReportService
         }).ToList();
     }
 
-    public async Task<IReadOnlyList<ForeignGuestRowDto>> GetForeignGuestsAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ForeignGuestRowDto>> GetForeignGuestsAsync(DateOnly? from = null, DateOnly? to = null, CancellationToken ct = default)
     {
-        var guests = await _db.Guests
+        var q = _db.Guests
             .Where(g => g.CompanyId == _currentUser.CompanyId && !g.IsDeleted
-                && (g.IdType == GuestIdType.Passport || g.VisaNumber != null || g.VisaType != null))
-            .OrderBy(g => g.GuestName)
-            .ToListAsync(ct);
+                && (g.IdType == GuestIdType.Passport || g.VisaNumber != null || g.VisaType != null));
+
+        if (from.HasValue || to.HasValue)
+        {
+            // Filter to guests with a STAY overlapping the period — the register
+            // an inspection asks for ("who stayed between X and Y"), not just
+            // everyone who ever had a passport on file (review F15D).
+            var stayGuestIds = await _db.RoomStays
+                .Where(st => st.CompanyId == _currentUser.CompanyId && !st.IsDeleted
+                    && (!to.HasValue || st.CheckInAtUtc < to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue))
+                    && (!from.HasValue || st.ExpectedCheckOut > from.Value))
+                .Select(st => st.GuestId)
+                .Distinct()
+                .ToListAsync(ct);
+            q = q.Where(g => stayGuestIds.Contains(g.Id));
+        }
+
+        var guests = await q.OrderBy(g => g.GuestName).ToListAsync(ct);
 
         return guests.Select(g => new ForeignGuestRowDto(
             g.GuestName, g.Nationality, g.IdType?.ToString(), g.IdNumber,

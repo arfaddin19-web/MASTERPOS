@@ -334,6 +334,74 @@ public class HotelReportCoverageTests : IDisposable
         Assert.Equal(vat.RoomVat + vat.RestaurantVat + vat.FolioVat, vat.TotalVat);
     }
 
+    [Fact]
+    public async Task The_foreign_register_filters_to_guests_who_stayed_in_the_range()
+    {
+        var client = await NewCompanyAsync();
+
+        // A passport-carrying guest who checks in today (own DB, so this is
+        // the only guest on file — the register must be exactly them in range
+        // and exactly nobody outside it).
+        var roomType = await (await client.PostJsonAsync("/api/hotel/room-types", new
+        {
+            name = "Register Type",
+            shortCode = (string?)null,
+            bedType = "Double",
+            maxAdults = (byte)2,
+            maxChildren = (byte)1,
+            extraBedAllowed = false,
+            isActive = true,
+            amenityIds = Array.Empty<Guid>(),
+        })).ReadAsAsync<RoomTypeDto>();
+        var room = await (await client.PostJsonAsync("/api/hotel/rooms", new
+        {
+            roomNumber = "RG-101",
+            roomTypeId = roomType.Id,
+            isSmoking = false,
+            isActive = true,
+        })).ReadAsAsync<RoomDto>();
+        var guest = await (await client.PostJsonAsync("/api/hotel/guests", new
+        {
+            guestName = "Register Guest",
+            phone = "9800000071",
+            idType = "Passport",
+            idNumber = "AB123456",
+            isVip = false,
+            isDoNotRent = false,
+            loyaltyPoints = 0,
+            isActive = true,
+        })).ReadAsAsync<GuestDto>();
+        var stay = await (await client.PostJsonAsync("/api/hotel/front-desk/check-in", new
+        {
+            roomId = room.Id,
+            guestId = guest.Id,
+            expectedCheckOut = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd"),
+            nightlyRate = 1000m,
+        })).ReadAsAsync<RoomStayDto>();
+        Assert.Equal("InHouse", stay.Status);
+
+        var yesterday = DateOnly.FromDateTime(DateTime.Today.AddDays(-1)).ToString("yyyy-MM-dd");
+        var today = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        var inRange = await client.GetJsonAsync<List<ForeignGuestRowDto>>(
+            $"/api/hotel/reports/foreign-guests?from={yesterday}&to={today}");
+        var listed = Assert.Single(inRange);
+        Assert.Equal("Register Guest", listed.GuestName);
+        Assert.Equal("AB123456", listed.IdNumber);
+
+        // A period the stay does not touch: nobody (the standing list is gone
+        // once a range is given — review F15D).
+        var futureFrom = DateOnly.FromDateTime(DateTime.Today.AddDays(10)).ToString("yyyy-MM-dd");
+        var futureTo = DateOnly.FromDateTime(DateTime.Today.AddDays(11)).ToString("yyyy-MM-dd");
+        var outOfRange = await client.GetJsonAsync<List<ForeignGuestRowDto>>(
+            $"/api/hotel/reports/foreign-guests?from={futureFrom}&to={futureTo}");
+        Assert.Empty(outOfRange);
+
+        // No range at all keeps the standing list of everyone on file.
+        var standing = await client.GetJsonAsync<List<ForeignGuestRowDto>>(
+            "/api/hotel/reports/foreign-guests");
+        Assert.Contains(standing, g => g.GuestName == "Register Guest");
+    }
+
     public void Dispose()
     {
         _host?.Dispose();

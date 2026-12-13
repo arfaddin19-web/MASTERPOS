@@ -140,6 +140,20 @@ public class WaiveCancellationFeeRequest
     public string Reason { get; set; } = null!;
 }
 
+/// <summary>Room-type availability over a date range — the WORST night's
+/// demand (in-house stays + Tentative/Confirmed reservations) against the
+/// type's active rooms, minus out-of-order ones. Bookings used to discover
+/// shortages only at check-in (review F11).</summary>
+public class RoomTypeAvailabilityDto
+{
+    public Guid RoomTypeId { get; set; }
+    public string RoomTypeName { get; set; } = "";
+    public int TotalRooms { get; set; }
+    public int Booked { get; set; }
+    public int OutOfOrder { get; set; }
+    public int Available { get; set; }
+}
+
 /// <summary>One advance/deposit tendered against a booking — the money behind
 /// <see cref="ReservationDto.AdvanceAmount"/>.</summary>
 public class ReservationPaymentDto

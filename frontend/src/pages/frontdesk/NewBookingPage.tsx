@@ -27,7 +27,7 @@ export function NewBookingPage() {
   const [guestId, setGuestId] = useState('');
   const [guestName, setGuestName] = useState('');
   const [showGuestModal, setShowGuestModal] = useState(false);
-  const [newGuest, setNewGuest] = useState({ guestName: '', phone: '' });
+  const [newGuest, setNewGuest] = useState({ guestName: '', phone: '', nationality: '' });
 
   const [arrivalDate, setArrivalDate] = useState(today);
   const [departureDate, setDepartureDate] = useState(tomorrow);
@@ -68,6 +68,17 @@ export function NewBookingPage() {
 
   const selectedRatePlan = ratePlans.find((rp) => rp.id === ratePlanId) ?? null;
 
+  // F11 — availability by type and dates: the booking screen shows how many
+  // rooms of the chosen type are actually free (worst night), so a shortage
+  // is discovered HERE instead of at check-in. The query covers the whole
+  // range; only the selected type's row is surfaced.
+  const availabilityQuery = useQuery({
+    queryKey: ['frontdesk-availability', arrivalDate, departureDate],
+    queryFn: () => hotel.getRoomTypeAvailability(arrivalDate, departureDate),
+    enabled: nights > 0 && !!arrivalDate && !!departureDate,
+  });
+  const availability = (availabilityQuery.data ?? []).find((a) => a.roomTypeId === roomTypeId) ?? null;
+
   function applyRatePlan(id: string) {
     setRatePlanId(id);
     const rp = ratePlans.find((r) => r.id === id);
@@ -91,11 +102,15 @@ export function NewBookingPage() {
     mutationFn: () => hotel.createGuest({
       guestName: newGuest.guestName.trim(),
       phone: newGuest.phone.trim(),
+      // Nationality at creation (review F15): without it the check-in screen
+      // can never raise its foreign-registration warning for a quick-created
+      // guest.
+      nationality: newGuest.nationality.trim() || null,
       isVip: false, isDoNotRent: false, loyaltyPoints: 0, isActive: true,
     }),
     onSuccess: (g) => {
       setGuestId(g.id); setGuestName(g.guestName); setGuestSearch('');
-      setShowGuestModal(false); setNewGuest({ guestName: '', phone: '' });
+      setShowGuestModal(false); setNewGuest({ guestName: '', phone: '', nationality: '' });
       succeed('Guest created and selected.');
       queryClient.invalidateQueries({ queryKey: ['hotel-guests'] });
     },
@@ -108,6 +123,11 @@ export function NewBookingPage() {
       if (!roomTypeId) throw new Error('Choose a room type.');
       if (nights <= 0) throw new Error('Departure must be after arrival.');
       if (count < 1) throw new Error('At least one room is required.');
+      if (availability && availability.available < count) {
+        throw new Error(availability.available <= 0
+          ? 'No rooms of this type are free for these dates.'
+          : `Only ${availability.available} room(s) of this type are free for these dates.`);
+      }
       const body: hotel.UpsertReservationRequest = {
         guestId,
         guestCategoryId: guestCategoryId || null,
@@ -133,7 +153,8 @@ export function NewBookingPage() {
     onError: fail,
   });
 
-  const canSave = !!guestId && !!roomTypeId && nights > 0 && count >= 1;
+  const canSave = !!guestId && !!roomTypeId && nights > 0 && count >= 1
+    && (!availability || availability.available >= count);
 
   return (
     <AppShell title="New Booking" subtitle="Front desk — create a reservation">
@@ -216,6 +237,20 @@ export function NewBookingPage() {
                 <div className="fd"><label>Nightly rate</label><input className="input" type="number" min={0} value={nightlyRate} onChange={(e) => setNightlyRate(e.target.value)} /></div>
                 <div className="fd"><label>Adults</label><input className="input" type="number" min={1} value={adults} onChange={(e) => setAdults(e.target.value)} /></div>
                 <div className="fd"><label>Children</label><input className="input" type="number" min={0} value={children} onChange={(e) => setChildren(e.target.value)} /></div>
+                {availability ? (
+                  <div className="fd" style={{ flex: '1 1 100%' }}>
+                    <label>Availability</label>
+                    <span
+                      className={`pl${availability.available <= 0 ? ' rd' : availability.available < count ? ' am' : ' gn'}`}
+                      style={{ marginTop: 0 }}
+                    >
+                      {availability.available <= 0
+                        ? 'None of this type free for these dates'
+                        : `${availability.available} of ${availability.totalRooms} free for these dates`}
+                      {availability.outOfOrder > 0 ? ` (${availability.outOfOrder} out of order)` : ''}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -256,6 +291,7 @@ export function NewBookingPage() {
           <Modal title="New Guest" onClose={() => setShowGuestModal(false)}>
             <div className="field"><label>Guest name</label><input className="input" value={newGuest.guestName} onChange={(e) => setNewGuest((g) => ({ ...g, guestName: e.target.value }))} /></div>
             <div className="field"><label>Phone</label><input className="input mono" value={newGuest.phone} onChange={(e) => setNewGuest((g) => ({ ...g, phone: e.target.value }))} /></div>
+            <div className="field"><label>Nationality (optional)</label><input className="input" placeholder="e.g. Nepali" value={newGuest.nationality} onChange={(e) => setNewGuest((g) => ({ ...g, nationality: e.target.value }))} /></div>
             <button className="btn btn-primary btn-block" disabled={createGuest.isPending} onClick={() => createGuest.mutate()}>
               {createGuest.isPending ? <span className="spinner" /> : 'Create Guest'}
             </button>
