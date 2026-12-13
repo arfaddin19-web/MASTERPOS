@@ -45,7 +45,7 @@ import {
   getPartyLedger,
   getDebtorsCreditors,
 } from '../api/reports';
-import { getAdjustment, getLedger, getOpeningStock, getStockSummary, getTransfer } from '../api/inventory';
+import { getAdjustment, getLedger, getOpeningStock, getSettlement, getStockSummary, getTransfer } from '../api/inventory';
 import { getInvoice, getReturn } from '../api/purchase';
 import { getOrder } from '../api/sales';
 import { listAccounts } from '../api/accounting';
@@ -301,10 +301,12 @@ const STOCK_REF_LABELS: Record<string, string> = {
   PurchaseInvoice: 'Purchase',
   PurchaseReturn: 'Purchase Return',
   Order: 'Sales',
+  SalesReturn: 'Sales Return',
   Adjustment: 'Adjustment',
   TransferIn: 'Transfer In',
   TransferOut: 'Transfer Out',
   OpeningStock: 'Opening Stock',
+  Settlement: 'Stock Settlement',
 };
 function stockRefLabel(ref: string): string { return STOCK_REF_LABELS[ref] ?? ref; }
 
@@ -606,6 +608,38 @@ async function fetchLedgerVoucher(type: string, id: string): Promise<LedgerVouch
         meta: [],
         lines: d.lines.map((l) => ({ productId: l.productId, productName: l.productName, quantity: l.quantity, rate: l.unitCost, amount: Math.round(l.quantity * l.unitCost * 100) / 100 })),
         totals: [{ label: 'Total Value', value: formatRs(d.totalValue) }],
+        note: d.narration,
+      };
+    }
+    case 'Settlement': {
+      const d = await getSettlement(id);
+      return {
+        title: 'Stock Settlement',
+        status: d.status,
+        // A write-off is a quantity variance, so reuse the System/Counted/
+        // Variance rendering rather than the Qty/Rate/Amount one: a settlement
+        // line carries no price, and "Counted" here is what is left after the
+        // write-off, so the variance IS the write-off (negative).
+        type: 'Adjustment',
+        number: d.settlementNumber,
+        dateAd: d.settlementDate,
+        dateBs: d.settlementDateBs,
+        partyLabel: 'Warehouse',
+        partyValue: d.warehouseName,
+        meta: [
+          { label: 'Reason', value: d.reason ?? '—' },
+          { label: 'Items Written Off', value: String(d.lines.length) },
+        ],
+        lines: d.lines.map((l) => ({
+          productId: l.productId,
+          productName: l.productName,
+          systemQty: l.systemQuantity,
+          countedQty: l.remainingQuantity,
+          variance: -l.writeOffQuantity,
+        })),
+        totals: [
+          { label: 'Total Written Off', value: d.lines.reduce((s, l) => s + l.writeOffQuantity, 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }) },
+        ],
         note: d.narration,
       };
     }

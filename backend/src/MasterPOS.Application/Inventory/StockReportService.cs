@@ -71,6 +71,7 @@ public class StockReportService : IStockReportService
         var adjustments = new Dictionary<Guid, StockAdjustment>();
         var transfers = new Dictionary<Guid, StockTransfer>();
         var openings = new Dictionary<Guid, OpeningStock>();
+        var settlements = new Dictionary<Guid, StockSettlement>();
 
         if (refIds.Count > 0)
         {
@@ -101,6 +102,12 @@ public class StockReportService : IStockReportService
                 .Where(o => o.CompanyId == _currentUser.CompanyId && refIds.Contains(o.Id))
                 .Include(o => o.Lines)
                 .ToDictionaryAsync(o => o.Id, ct);
+            // No Include: only SettlementNumber is read from these -- a write-off
+            // has no priced lines, so unlike the other sources there is nothing
+            // per-product to join on.
+            settlements = await _db.StockSettlements
+                .Where(s => s.CompanyId == _currentUser.CompanyId && refIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, ct);
         }
 
         (string? No, string? Party, decimal Rate, decimal Amount) Meta(StockLedgerEntry e)
@@ -150,6 +157,17 @@ public class StockReportService : IStockReportService
                     var line = os.Lines.FirstOrDefault(l => l.ProductId == e.ProductId);
                     var rate = line?.UnitCost ?? e.Product.PurchasePrice;
                     return (os.VoucherNumber, null, rate, rate * e.QuantityIn);
+                }
+                case StockReferenceType.Settlement when settlements.TryGetValue(e.ReferenceId, out var ss):
+                {
+                    // Without this case a write-off fell through to `default` and
+                    // the ledger showed no document number at all (Coffee Beans,
+                    // settlement SS-1-83/84: the row rendered with a dash) and a
+                    // zero rate. A settlement carries no price of its own, so
+                    // value it at the item's purchase price exactly like an
+                    // Adjustment does -- there is no party either.
+                    var rate = e.Product.PurchasePrice;
+                    return (ss.SettlementNumber, null, rate, rate * Math.Max(e.QuantityIn, e.QuantityOut));
                 }
                 default:
                     return (null, null, 0m, 0m);
