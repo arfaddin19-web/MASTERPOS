@@ -66,7 +66,19 @@ booking engine → banquet → notifications**. Status:
   vacant+clean target guard) and end-early (check-out closes the booking's
   departure to today, clamped by `CK_Reservations_Dates`). UI: Guest Bill
   header buttons. Pinned by `HotelStayChangeTests` (3).
-- ⬜ Billing completeness — service-charge setting + minibar check at check-out.
+- ⬜ **Billing completeness — SHIPPED 12/13:** company-level **service
+  charge %** (projected into the folio balance before settle, posted as a
+  real `Service charge (N%)` line at settle/check-out/refund-excess via the
+  shared `HotelBilling.EnsureServiceChargeAsync`, recalculated with a linked
+  reversal if the base moves; columns `Core.Companies.ServiceChargePercent`
+  + `MinibarCheckRequired`, migration `20261213143647_AddHotelBillingSettings`
+  applied to BOTH live DBs — note its Up() deliberately contains ONLY the
+  hotel columns: the model diff also carried the other session's
+  `Web.PaymentAttempts.QrPayload`/`Web.Orders.DeliveryFee`, already applied
+  to the DBs by manual DDL) and the **minibar check gate** (server-enforced
+  `MinibarChecked` on settle + staff confirm prompt). UI: Settings → Modules
+  → Hotel billing (IS_HOTEL), service row + prompt on the bill. Pinned by
+  `HotelBillingSettingsTests` (2, throwaway DBs — settings are company-wide).
 - ⬜ City ledger — "Credit to company" → per-stay invoice on the company account.
 - ⬜ Booking engine — self-hosted public availability + booking page.
 - ⬜ Banquet module — halls/packages/bookings (the dropped tables rebuilt).

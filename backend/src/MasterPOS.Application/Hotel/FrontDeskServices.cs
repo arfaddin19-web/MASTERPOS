@@ -866,6 +866,10 @@ public class HotelFrontDeskService : IHotelFrontDeskService
             && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct);
         if (folio != null && folio.Status == FolioStatus.Open)
         {
+            // Hotel billing: post the service charge first so a guest who paid
+            // the displayed balance (which includes it) passes the guard with
+            // the real line on record — reports and the printed bill agree.
+            await HotelBilling.EnsureServiceChargeAsync(_db, _currentUser, folio.Id, ct);
             var charged = await _db.FolioCharges
                 .Where(c => c.FolioId == folio.Id && !c.IsDeleted)
                 .SumAsync(c => (decimal?)c.Amount, ct) ?? 0m;

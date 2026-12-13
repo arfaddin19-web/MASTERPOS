@@ -38,6 +38,72 @@ public interface IHotelFolioService
     Task<int> PostRoomChargesAsync(DateOnly businessDate, CancellationToken ct = default);
 }
 
+/// <summary>Hotel billing: the company's service charge, posted as a REAL
+/// charge line on a folio. Called from settle, check-out and refund-excess so
+/// every balance computation, the printed bill and the revenue reports see the
+/// same number with no special case. Recalculated each time: if the base (or
+/// the %) moved, the old line is offset with a linked reversal and the fresh
+/// one posted — corrections never delete. No-op when the company has no
+/// service charge or the bill's net is ≤ 0. Static (not a service) so both
+/// HotelFolioService and HotelFrontDeskService can share it without a
+/// circular DI dependency.</summary>
+internal static class HotelBilling
+{
+    public static async Task EnsureServiceChargeAsync(MasterPosDbContext db, ICurrentUserContext currentUser, Guid folioId, CancellationToken ct)
+    {
+        var pct = await db.Companies
+            .Where(c => c.Id == currentUser.CompanyId)
+            .Select(c => (decimal?)c.ServiceChargePercent)
+            .SingleOrDefaultAsync(ct) ?? 0m;
+        if (pct <= 0m) return;
+
+        const string marker = "Service charge (";
+        var charges = await db.FolioCharges.Where(c => c.FolioId == folioId && !c.IsDeleted).ToListAsync(ct);
+        var existing = charges
+            .Where(c => c.ChargeType == FolioChargeType.Service
+                && c.Description != null && c.Description.StartsWith(marker, StringComparison.Ordinal))
+            .ToList();
+        var baseCharged = charges.Sum(c => c.Amount) - existing.Sum(c => c.Amount);
+        var expected = baseCharged > 0m ? Math.Round(baseCharged * pct / 100m, 2) : 0m;
+        if (existing.Sum(c => c.Amount) == expected) return;
+
+        foreach (var line in existing)
+        {
+            var reversal = $"Reversal — {line.Description}";
+            db.FolioCharges.Add(new FolioCharge
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = currentUser.CompanyId,
+                FolioId = folioId,
+                ChargeType = FolioChargeType.Service,
+                Description = reversal.Length <= 250 ? reversal : reversal[..250],
+                Quantity = line.Quantity,
+                UnitPrice = -line.UnitPrice,
+                Amount = -line.Amount,
+                BusinessDate = line.BusinessDate,
+                SourceChargeId = line.Id,
+                PostedAtUtc = DateTime.UtcNow,
+            });
+        }
+        if (expected > 0m)
+        {
+            db.FolioCharges.Add(new FolioCharge
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = currentUser.CompanyId,
+                FolioId = folioId,
+                ChargeType = FolioChargeType.Service,
+                Description = $"Service charge ({pct:0.##}%)",
+                Quantity = 1m,
+                UnitPrice = expected,
+                Amount = expected,
+                PostedAtUtc = DateTime.UtcNow,
+            });
+        }
+        await db.SaveChangesAsync(ct);
+    }
+}
+
 public class HotelFolioService : IHotelFolioService
 {
     private const decimal Tolerance = 0.009m;
@@ -208,6 +274,17 @@ public class HotelFolioService : IHotelFolioService
         var folio = await OwnedAsync(folioId, ct);
         if (folio.Status == FolioStatus.Settled) throw new AppException("This folio is already settled.");
         if (folio.Status == FolioStatus.Void) throw new AppException("This folio is void.");
+
+        // Hotel billing gates (company settings): the minibar confirmation
+        // first, then the service charge line — posted BEFORE the balance is
+        // read so the tender cap and the guard below both see the real total.
+        var minibarRequired = await _db.Companies
+            .Where(c => c.Id == _currentUser.CompanyId)
+            .Select(c => (bool?)c.MinibarCheckRequired)
+            .SingleOrDefaultAsync(ct) ?? false;
+        if (minibarRequired && !request.MinibarChecked)
+            throw new AppException("The minibar must be checked before this bill can be settled.");
+        await HotelBilling.EnsureServiceChargeAsync(_db, _currentUser, folio.Id, ct);
 
         var charged = await _db.FolioCharges.Where(c => c.FolioId == folio.Id && !c.IsDeleted).SumAsync(c => c.Amount, ct);
         var paid = folio.AdvanceAmount + await _db.FolioPayments.Where(p => p.FolioId == folio.Id && !p.IsDeleted).SumAsync(p => p.Amount, ct);
@@ -445,6 +522,10 @@ public class HotelFolioService : IHotelFolioService
         var folio = await OwnedAsync(folioId, ct);
         if (folio.Status != FolioStatus.Open) throw new AppException("This folio is closed.");
 
+        // Hotel billing: post the service charge first — the excess credit is
+        // (paid − charges), and the service charge is part of what is owed.
+        await HotelBilling.EnsureServiceChargeAsync(_db, _currentUser, folio.Id, ct);
+
         var charged = await _db.FolioCharges.Where(c => c.FolioId == folio.Id && !c.IsDeleted).SumAsync(c => c.Amount, ct);
         var paid = folio.AdvanceAmount + await _db.FolioPayments.Where(p => p.FolioId == folio.Id && !p.IsDeleted).SumAsync(p => p.Amount, ct);
         var credit = paid - charged;
@@ -480,6 +561,27 @@ public class HotelFolioService : IHotelFolioService
         var charged = charges.Sum(c => c.Amount);
         var paid = folio.AdvanceAmount + payments.Sum(p => p.Amount);
 
+        // Hotel billing: project the company's service charge so the BALANCE
+        // the guest sees before settling already includes it. The real line is
+        // posted by EnsureServiceChargeAsync at settle/check-out; once it
+        // exists this adjustment is 0, so the numbers never double-count.
+        var billing = await _db.Companies
+            .Where(c => c.Id == _currentUser.CompanyId)
+            .Select(c => new { c.ServiceChargePercent, c.MinibarCheckRequired })
+            .SingleOrDefaultAsync(ct);
+        var servicePct = billing?.ServiceChargePercent ?? 0m;
+        var serviceAdjustment = 0m;
+        if (servicePct > 0m)
+        {
+            var serviceLines = charges
+                .Where(c => c.ChargeType == FolioChargeType.Service
+                    && c.Description != null && c.Description.StartsWith("Service charge (", StringComparison.Ordinal))
+                .ToList();
+            var serviceBase = charged - serviceLines.Sum(c => c.Amount);
+            var expectedService = serviceBase > 0m ? Math.Round(serviceBase * servicePct / 100m, 2) : 0m;
+            serviceAdjustment = expectedService - serviceLines.Sum(c => c.Amount);
+        }
+
         var stay = await _db.RoomStays.FirstOrDefaultAsync(st => st.Id == folio.RoomStayId && !st.IsDeleted, ct);
         var roomTypeName = stay is null ? "" : await _db.Rooms
             .Where(r => r.Id == stay.RoomId)
@@ -500,10 +602,13 @@ public class HotelFolioService : IHotelFolioService
             OpenedAtUtc = folio.OpenedAtUtc,
             SettledAtUtc = folio.SettledAtUtc,
             AdvanceAmount = folio.AdvanceAmount,
-            TotalCharges = charged,
+            TotalCharges = charged + serviceAdjustment,
             PaymentsTotal = payments.Sum(p => p.Amount),
             TotalPaid = paid,
-            Balance = charged - paid,
+            Balance = charged + serviceAdjustment - paid,
+            ServiceChargePercent = servicePct,
+            ServiceChargeAdjustment = serviceAdjustment,
+            MinibarCheckRequired = billing?.MinibarCheckRequired ?? false,
             Charges = charges.Select(c => new FolioChargeDto
             {
                 Id = c.Id,

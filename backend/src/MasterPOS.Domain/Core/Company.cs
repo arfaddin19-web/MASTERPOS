@@ -52,6 +52,15 @@ public class Company : AuditableEntity
     /// the nav and is blocked on direct URL; the KOT print flow is unaffected.</summary>
     public bool KitchenDisplayEnabled { get; set; } = true;
 
+    /// <summary>Hotel billing: % service charge posted onto a guest folio at
+    /// settle time (0 = off). Edited in Settings → Business Profile (hotel
+    /// builds) — see HotelFolioService.SettleAsync.</summary>
+    public decimal ServiceChargePercent { get; set; } = 0m;
+
+    /// <summary>Hotel billing: settling a folio must confirm the minibar was
+    /// checked (the settle request carries the confirmation).</summary>
+    public bool MinibarCheckRequired { get; set; }
+
     public TaxRegistrationType TaxRegistrationType { get; set; }
     public string? VatRegistrationNumber { get; set; }
     public decimal VatRatePercent { get; set; } = 13.00m;

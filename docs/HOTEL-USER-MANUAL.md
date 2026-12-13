@@ -169,8 +169,7 @@ Floors, Amenities, Cancellation Policies — can be done at any time.
 - The rate typed here is the plan's base price; what a booking charges is the
   rate quoted on the booking (§7).
 
-### 2.10 Guests — `Hotel → Guests`
-- **+ New guest** → Contact (name*, phone*, email, nationality, city, DOB),
+### 2.10 Guests — `Hotel → Guests`- **+ New guest** → Contact (name*, phone*, email, nationality, city, DOB),
   **ID and visa** (Passport / National ID / Driving License / Other + number,
   visa type/number/expiry), Notes and flags.
 - Flags: **VIP** (shown as an amber chip) and **Do not rent** (red — requires
@@ -180,6 +179,18 @@ Floors, Amenities, Cancellation Policies — can be done at any time.
 - Guests can also be created on the fly from the booking screen — but that
   quick-create captures **name, phone and (optionally) nationality**; add ID
   and visa details here afterwards (§5 explains why that matters).
+
+### 2.11 Hotel billing settings — `Settings → Modules` (hotel builds only)
+A **Hotel billing** block appears at the bottom of Settings → Modules:
+
+- **Service charge (%)** — posted onto every guest folio when the bill
+  settles (0 = off). The guest sees it in the balance *before* settling; the
+  real line lands on the bill at settle/check-out and flows into the reports.
+- **Minibar check at check-out** — when **Yes**, settling a bill asks staff
+  to confirm the minibar was checked; the server refuses the settle without
+  that confirmation.
+
+Both are company-wide and saved with **Save Modules**.
 
 > **Setup checklist:** Currencies ✓ → Exchange rate ✓ → Floors ✓ → Amenities ✓
 > → Room Types ✓ → Rooms ✓ → Guest Categories ✓ → Cancellation Policies ✓
@@ -382,8 +393,14 @@ lines (reversals) show red.
   automatically from the POS (§6.4).
 
 **Paying and finishing — right card "Bill total":**
-- Shows **Total bill · Advance · Payments · Balance due** and the payment
-  history (refunds show a red **Refund** label with a **Refund** button).
+- Shows **Total bill · Service charge (when pending) · Advance · Payments ·
+  Balance due** and the payment history (refunds show a red **Refund**
+  label with a **Refund** button).
+- **Service charge:** when the hotel has one configured (§2.11), the balance
+  already **includes** it before settling — the totals show a
+  *Service charge (N%)* row with the pending amount, and the real line posts
+  onto the bill when it settles (or when the guest checks out), so reports
+  and the printed bill always carry it.
 - Two buttons, one flow — **do not double-enter the same money**:
   1. **Add payment** — records a payment against the bill (partial or full)
      without closing it. Payment mode chips (Cash / Card / FonePay QR /
@@ -393,7 +410,9 @@ lines (reversals) show red.
      tendered amount as the final payment AND settles the bill and checks the
      guest out in one step** (you never click Add payment first for the same
      money — that would post it twice). Enabled only when the Amount entered
-     is **≥ Balance due**.
+     is **≥ Balance due**. If the hotel requires a **minibar check** (§2.11),
+     a confirmation prompt appears first — the server refuses the settle
+     without it.
 - **Change is automatic:** the settle records **only what the bill is owed** —
   tender more and the excess appears as **Change due** above the buttons and
   goes back to the guest; nothing surplus is ever recorded on the bill.

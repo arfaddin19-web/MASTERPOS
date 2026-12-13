@@ -66,6 +66,15 @@ public class FolioDto
     public decimal PaymentsTotal { get; set; }
     public decimal TotalPaid { get; set; }
     public decimal Balance { get; set; }
+    /// <summary>Company's service-charge % (0 = off) — hotel billing.</summary>
+    public decimal ServiceChargePercent { get; set; }
+    /// <summary>Service charge not yet posted as a line: what the settle will
+    /// add (or remove, if charges were voided after it posted). Already
+    /// included in TotalCharges/Balance — the guest sees the true amount due
+    /// BEFORE settling; this drops to 0 once the real line exists.</summary>
+    public decimal ServiceChargeAdjustment { get; set; }
+    /// <summary>Company requires the minibar check before settling.</summary>
+    public bool MinibarCheckRequired { get; set; }
     public List<FolioChargeDto> Charges { get; set; } = new();
     public List<FolioPaymentDto> Payments { get; set; } = new();
 }
@@ -107,4 +116,6 @@ public class SettleFolioRequest
     public decimal Amount { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Required when the company has MinibarCheckRequired on.</summary>
+    public bool MinibarChecked { get; set; }
 }

@@ -902,6 +902,13 @@ export interface FolioDto {
   paymentsTotal: number;
   totalPaid: number;
   balance: number;
+  /** Company's service-charge % (0 = off). */
+  serviceChargePercent: number;
+  /** Service charge not yet posted as a line — already inside
+   *  totalCharges/balance; drops to 0 once the real line exists. */
+  serviceChargeAdjustment: number;
+  /** Settle must confirm the minibar was checked. */
+  minibarCheckRequired: boolean;
   charges: FolioChargeDto[];
   payments: FolioPaymentDto[];
 }
@@ -935,6 +942,8 @@ export interface SettleFolioRequest {
   amount: number;
   reference?: string | null;
   notes?: string | null;
+  /** Required when the company has the minibar check on. */
+  minibarChecked?: boolean;
 }
 
 export async function listFolios(status?: string) {

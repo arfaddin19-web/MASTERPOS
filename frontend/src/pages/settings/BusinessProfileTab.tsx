@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createBranch, deleteBranch, fillBranchCatalogue, getCompanyProfile, listBranches, updateBranch, updateCompanyProfile } from '../../api/settings';
 import { Banner, useBanner } from '../../components/Shared';
 import { useAuth } from '../../auth/AuthContext';
+import { IS_HOTEL } from '../../lib/edition';
 import type { BranchDto, CompanyProfileDto, UpdateCompanyProfileRequest } from '../../api/types';
 
 interface Form extends Omit<UpdateCompanyProfileRequest, 'vatRegistrationNumber' | 'panNumber'> {
@@ -43,6 +44,8 @@ function toForm(p: CompanyProfileDto): Form {
     cbmsPasswordConfigured: p.cbmsPasswordConfigured,
     allowNegativeStock: p.allowNegativeStock,
     kitchenDisplayEnabled: p.kitchenDisplayEnabled,
+    serviceChargePercent: p.serviceChargePercent,
+    minibarCheckRequired: p.minibarCheckRequired,
   };
 }
 
@@ -74,6 +77,8 @@ function toRequest(form: Form): UpdateCompanyProfileRequest {
     cbmsPassword: form.cbmsPassword.trim() || null,
     allowNegativeStock: form.allowNegativeStock,
     kitchenDisplayEnabled: form.kitchenDisplayEnabled,
+    serviceChargePercent: form.serviceChargePercent ?? null,
+    minibarCheckRequired: form.minibarCheckRequired ?? null,
   };
 }
 
@@ -631,6 +636,50 @@ export function ModulesTab() {
                   onChange={(e) => set('cbmsPassword', e.target.value)}
                   placeholder={current.cbmsPasswordConfigured ? 'Blank keeps the saved password' : 'Taxpayer login password'}
                 />
+              </div>
+            </div>
+          )}
+
+          {IS_HOTEL && (
+            <div style={{ marginTop: 10 }}>
+              <div className="modules-col-title">Hotel billing</div>
+              <div className="payroll-row">
+                <div>
+                  <div className="payroll-title">Service charge</div>
+                  <div className="payroll-desc">
+                    Percent posted onto every guest folio when the bill settles (0 = off). It appears as a line on the bill
+                    and in the reports.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="number"
+                    className="input"
+                    style={{ width: 90 }}
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    value={current.serviceChargePercent ?? 0}
+                    onChange={(e) => set('serviceChargePercent', Number(e.target.value))}
+                  />
+                  <span>%</span>
+                </div>
+              </div>
+              <div className="payroll-row">
+                <div>
+                  <div className="payroll-title">Minibar check at check-out</div>
+                  <div className="payroll-desc">
+                    Settling a bill then asks staff to confirm the minibar was checked (the server enforces it too).
+                  </div>
+                </div>
+                <div className="yn">
+                  <button type="button" className={`yn-opt${current.minibarCheckRequired ? ' on' : ''}`} onClick={() => set('minibarCheckRequired', true)}>
+                    Yes
+                  </button>
+                  <button type="button" className={`yn-opt${!current.minibarCheckRequired ? ' on' : ''}`} onClick={() => set('minibarCheckRequired', false)}>
+                    No
+                  </button>
+                </div>
               </div>
             </div>
           )}

@@ -86,7 +86,12 @@ export function FolioPage() {
   });
 
   const settle = useMutation({
-    mutationFn: () => settleFolio(folio!.id, { paymentMode: payMode, amount: Number(payAmount) || 0, reference: payRef.trim() || null }),
+    mutationFn: () => settleFolio(folio!.id, {
+      paymentMode: payMode,
+      amount: Number(payAmount) || 0,
+      reference: payRef.trim() || null,
+      minibarChecked: folio!.minibarCheckRequired,
+    }),
     onSuccess: () => { invalidate(); succeed('Bill settled and guest checked out.'); navigate('/front-desk/check-out'); },
     onError: fail,
   });
@@ -267,6 +272,14 @@ export function FolioPage() {
               <div className="cd" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <h2>Bill total</h2>
                 <div className="tot"><span>Total bill</span><span>{money(folio.totalCharges)}</span></div>
+                {folio.serviceChargePercent > 0 && folio.serviceChargeAdjustment !== 0 ? (
+                  <div className="tot">
+                    <span>Service charge ({folio.serviceChargePercent}%)</span>
+                    <span className="mono" style={folio.serviceChargeAdjustment < 0 ? { color: '#a33b3b' } : undefined}>
+                      {money(folio.serviceChargeAdjustment)}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="tot"><span>Advance</span><span>{money(folio.advanceAmount)}</span></div>
                 <div className="tot"><span>Payments</span><span>{money(folio.paymentsTotal)}</span></div>
                 <div className="tot bal"><span>Balance due</span><span>{money(folio.balance)}</span></div>
@@ -356,7 +369,18 @@ export function FolioPage() {
                     <button className={`bt${(Number(payAmount) || 0) > 0 ? '' : ' dis'}`} disabled={(Number(payAmount) || 0) <= 0 || addPayment.isPending} onClick={() => addPayment.mutate()}>
                       {addPayment.isPending ? 'Saving…' : 'Add payment'}
                     </button>
-                    <button className="bt bo" disabled={(Number(payAmount) || 0) < folio.balance || settle.isPending} onClick={() => settle.mutate()}>
+                    <button
+                      className="bt bo"
+                      disabled={(Number(payAmount) || 0) < folio.balance || settle.isPending}
+                      onClick={() => {
+                        // Hotel billing gate: the company can require a minibar
+                        // check before any bill settles (enforced server-side
+                        // too — this is the staff-facing prompt).
+                        if (folio.minibarCheckRequired
+                          && !window.confirm('Minibar check required — has the minibar been checked for this room?')) return;
+                        settle.mutate();
+                      }}
+                    >
                       {settle.isPending ? 'Checking out…' : 'Settle & check out'}
                     </button>
                   </>

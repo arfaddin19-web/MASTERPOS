@@ -863,6 +863,9 @@ namespace MasterPOS.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<bool>("MinibarCheckRequired")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("ModifiedAtUtc")
                         .HasColumnType("datetime2(3)");
 
@@ -896,6 +899,9 @@ namespace MasterPOS.Infrastructure.Migrations
 
                     b.Property<string>("RegisteredName")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("ServiceChargePercent")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Slug")
                         .HasMaxLength(50)
@@ -6511,6 +6517,10 @@ namespace MasterPOS.Infrastructure.Migrations
                     b.Property<DateTime?>("PaidAtUtc")
                         .HasColumnType("datetime2(3)");
 
+                    b.Property<string>("QrPayload")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -6648,6 +6658,12 @@ namespace MasterPOS.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
+
+                    b.Property<decimal?>("DeliveryFee")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<Guid?>("DeliveryZoneId")
                         .HasColumnType("uniqueidentifier");

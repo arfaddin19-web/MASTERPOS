@@ -102,6 +102,10 @@ export interface CompanyProfileDto {
   cbmsPasswordConfigured: boolean;
   allowNegativeStock: boolean;
   kitchenDisplayEnabled: boolean;
+  /** Hotel billing: % service charge posted on a folio at settle (0 = off). */
+  serviceChargePercent: number;
+  /** Hotel billing: settle must confirm the minibar was checked. */
+  minibarCheckRequired: boolean;
 }
 
 export type PrintDocumentType =
@@ -189,6 +193,9 @@ export interface UpdateCompanyProfileRequest {
   cbmsPassword: string | null;
   allowNegativeStock: boolean;
   kitchenDisplayEnabled: boolean;
+  /** null = leave unchanged (hotel billing). */
+  serviceChargePercent?: number | null;
+  minibarCheckRequired?: boolean | null;
 }
 
 export interface SetupStatusResponse {

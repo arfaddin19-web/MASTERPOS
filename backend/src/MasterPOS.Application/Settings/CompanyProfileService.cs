@@ -70,9 +70,20 @@ public class CompanyProfileService : ICompanyProfileService
         company.BillingEnabled = request.BillingEnabled;
         company.BillPrintingEnabled = request.BillPrintingEnabled;
         company.AutoGenerateItemCode = request.AutoGenerateItemCode;
-company.AllowNegativeStock = request.AllowNegativeStock;
+        company.AllowNegativeStock = request.AllowNegativeStock;
         company.KitchenDisplayEnabled = request.KitchenDisplayEnabled;
         company.HasBranches = request.HasBranches;
+
+        // Hotel billing (null = leave unchanged, so a save from a build that
+        // predates these fields cannot wipe them).
+        if (request.ServiceChargePercent is { } serviceCharge)
+        {
+            if (serviceCharge < 0m || serviceCharge > 100m)
+                throw new AppException("Service charge must be between 0 and 100 percent.");
+            company.ServiceChargePercent = Math.Round(serviceCharge, 2);
+        }
+        if (request.MinibarCheckRequired is { } minibarCheck)
+            company.MinibarCheckRequired = minibarCheck;
 
         // CBMS (IRD e-billing) credentials. A blank password in the request
         // keeps whatever is stored — the GET never round-trips it.
@@ -118,5 +129,7 @@ company.AllowNegativeStock = request.AllowNegativeStock;
         company.CbmsUsername,
         !string.IsNullOrWhiteSpace(company.CbmsPassword),
         company.AllowNegativeStock,
-        company.KitchenDisplayEnabled);
+        company.KitchenDisplayEnabled,
+        company.ServiceChargePercent,
+        company.MinibarCheckRequired);
 }

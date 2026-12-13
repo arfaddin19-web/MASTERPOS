@@ -36,7 +36,9 @@ public record CompanyProfileDto(
     string? CbmsUsername = null,
     bool CbmsPasswordConfigured = false,
     bool AllowNegativeStock = false,
-    bool KitchenDisplayEnabled = true);
+    bool KitchenDisplayEnabled = true,
+    decimal ServiceChargePercent = 0,
+    bool MinibarCheckRequired = false);
 
 /// <summary>One printable document's print-format profile (Utilities → Print Format).</summary>
 /// <param name="DocumentType">One of <see cref="MasterPOS.Domain.Core.PrintDocumentType"/> names.</param>
@@ -83,7 +85,11 @@ public record UpdateCompanyProfileRequest(
     string? CbmsUsername = null,
     string? CbmsPassword = null,
     bool AllowNegativeStock = false,
-    bool KitchenDisplayEnabled = true);
+    bool KitchenDisplayEnabled = true,
+    // null = leave unchanged (a save from a build without these fields must
+    // not wipe them).
+    decimal? ServiceChargePercent = null,
+    bool? MinibarCheckRequired = null);
 
 /// <summary>Whether a Settings PIN is configured for this company (the hash is never returned).</summary>
 public record SettingsPinStatusDto(bool Configured);
