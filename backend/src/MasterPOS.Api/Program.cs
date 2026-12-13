@@ -119,6 +119,7 @@ builder.Services.AddScoped<IDeviceContext, HttpDeviceContext>();
 // service principal PER REQUEST, so nothing about the caller can leak between
 // concurrent orders.
 builder.Services.AddScoped<WebOrderIngestService>();
+builder.Services.AddScoped<BookingIngestService>();
 
 // Direct-to-printer slip delivery: the POS posts plain text slips to a
 // persisted SQL Server queue (PrintJobs) and a background service drains it,
@@ -206,6 +207,24 @@ builder.Services.AddHostedService<StaleOpenOrderCleanupService>();
 // and the /api/web controller both read this one instance.
 var webOrderOptions = WebOrderOptions.Load(builder.Configuration);
 builder.Services.AddSingleton(webOrderOptions);
+
+// BOOKING ENGINE options, loaded ONCE at boot for the same reason
+// WebOrderOptions is: whether the public /book page exists is configuration,
+// not per-request state. Disabled (the default) → 404 on /api/booking/*.
+var bookingEngineOptions = BookingEngineOptions.Load(builder.Configuration);
+builder.Services.AddSingleton(bookingEngineOptions);
+
+// PASSWORD RESET (emailed OTP) options, loaded ONCE at boot for the same
+// reason WebOrderOptions is: SMTP credentials are configuration, not
+// per-request state. Shipped EMPTY on purpose -- there is no mailer anywhere
+// in this product and no default an operator could accidentally send from.
+// Until Auth:Smtp is filled in, the forgot-password endpoint throws one
+// uniform "not configured" error for EVERY username (decided before the
+// account lookup, so it cannot become a username oracle) and points at the
+// administrator reset instead.
+var smtpOptions = new SmtpOptions();
+builder.Configuration.GetSection("Auth:Smtp").Bind(smtpOptions);
+builder.Services.AddSingleton(smtpOptions);
 
 builder.Services.AddRateLimiter(options =>
 {
