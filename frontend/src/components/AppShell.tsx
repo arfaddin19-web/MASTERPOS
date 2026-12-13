@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { NavLink, useLocation } from 'react-router-dom';
 import { sessionCanView, useAuth } from '../auth/AuthContext';
 import { LogoutIcon } from './icons';
+import { HotelNotificationBell } from './HotelNotificationBell';
 import { NAV_ITEM_BY_PATH, NAV_SECTIONS, type NavItem, type NavSection } from '../nav';
 import { landingPath } from '../lib/landing';
 import { getCompanyProfile, getFiscalYears } from '../api/settings';
@@ -300,6 +301,7 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
           {fiscalYear && <span className="chip" title="Current fiscal year">FY {fiscalYear.label}</span>}
           <div className="avatar">{session ? initials(session.fullName) : ''}</div>
           <div className="user-meta"><div className="user-name">{session?.fullName}</div></div>
+          {IS_HOTEL && session ? <HotelNotificationBell /> : null}
           <button className="logout-btn" title="Sign out" onClick={logout}>
             <LogoutIcon />
           </button>

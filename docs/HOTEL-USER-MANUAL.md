@@ -218,6 +218,13 @@ The masters behind `Front Desk → Banquet`:
   decor + dinner"). The list price is a reference: **every booking carries
   its own negotiated rate**.
 
+- **The bell (hotel builds):** the header's 🔔 shows what needs attention —
+  computed alerts that clear themselves when the state does (**arrivals due
+  today**, **overdue departures**, **night audit behind**) plus one-off
+  **events** like a new online booking, refreshed every minute. Click an item
+  to jump to its screen; **Mark all read** clears the events only. Nothing to
+  configure — alerts are derived from live data, so they can never go stale.
+
 > **Setup checklist:** Currencies ✓ → Exchange rate ✓ → Floors ✓ → Amenities ✓
 > → Room Types ✓ → Rooms ✓ → Guest Categories ✓ → Cancellation Policies ✓
 > → Rate Plans ✓. Then you are ready to take bookings.

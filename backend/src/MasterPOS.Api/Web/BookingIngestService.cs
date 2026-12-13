@@ -198,6 +198,18 @@ public sealed class BookingIngestService
                 .ToList(),
         }, ct);
 
+        // The bell's one-off event: an online booking is the thing a desk
+        // working another screen must notice (slice 6).
+        _db.Notifications.Add(new Domain.Hotel.HotelNotification
+        {
+            CompanyId = companyId,
+            Kind = "OnlineBooking",
+            Title = $"New online booking {reservation.ReservationNumber}",
+            Body = $"{name} · {request.Rooms} room(s) · {request.ArrivalDate:yyyy-MM-dd} → {request.DepartureDate:yyyy-MM-dd}",
+            RelatedId = reservation.Id,
+        });
+        await _db.SaveChangesAsync(ct);
+
         return new PublicBookingDto(
             reservation.ReservationNumber, reservation.Id, request.ArrivalDate, request.DepartureDate, rate.NightlyRate);
     }

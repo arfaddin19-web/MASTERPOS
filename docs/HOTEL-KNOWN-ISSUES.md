@@ -124,8 +124,22 @@ booking engine → banquet → notifications**. Status:
   (JE-1000+) every new voucher sorted below the old ones and fell out of
   `Take(n)`; all five now order by `CreatedAtUtc` (pinned by the existing
   `ContraVoucherTests`, which had become permanently red).
-- ⬜ Notifications + ops polish — in-app centre (SMS/WhatsApp needs a gateway
-  provider decision).
+- ✅ **Notifications — SHIPPED 12/13:** `Hotel.Notifications` (migration
+  `20261213172026_AddHotelNotifications`, applied to BOTH live DBs) for
+  one-off events + a **computed** alert feed (arrivals due / overdue
+  departures / audit behind — derived at read time from the same
+  business-date rule as the audit screen, so it can never go stale).
+  Endpoints `GET api/hotel/notifications` + `POST …/read-all` live on
+  **HotelFrontDeskController** (deliberately, so the coverage test enforces
+  the `notifications` segment; mapped to HotelFrontDesk). Writer:
+  `BookingIngestService` records "New online booking R#####" after the
+  reservation lands. UI: **🔔 bell in the AppShell header** (hotel builds
+  only, 60s refresh, badge = alerts + unread events, deep links, Mark all
+  read). Pinned by `HotelNotificationTests` (2 — the overdue state is seeded
+  by back-dating the stay, since the API rightly refuses past check-outs).
+  **Ops-polish remainder:** the Room Board/Housekeeping pill-name difference
+  stays as documented wording (both are in the manual). **Deferred (needs a
+  gateway decision):** SMS/WhatsApp delivery.
 - Still out of scope (need external accounts/credentials): payment gateway
   (eSewa/Khalti merchant), channel manager (OTA partner APIs), true e-check-in
   (hardware/QR kiosk), staff mobile apps.

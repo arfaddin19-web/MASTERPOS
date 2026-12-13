@@ -73,6 +73,7 @@ public sealed class RequireHotelPermissionAttribute : Attribute, IAuthorizationF
             ["night-audit"] = PermissionFeature.HotelNightAudit,
             ["city-ledger"] = PermissionFeature.HotelFrontDesk,
             ["banquet"] = PermissionFeature.HotelBanquet,
+            ["notifications"] = PermissionFeature.HotelFrontDesk,
             // Billing + reports are front-desk work on a stay
             ["folios"] = PermissionFeature.HotelFrontDesk,
             ["reports"] = PermissionFeature.HotelFrontDesk,

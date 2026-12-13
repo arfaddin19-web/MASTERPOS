@@ -1136,3 +1136,32 @@ export async function setBanquetBookingStatus(id: string, status: string) {
   const { data } = await apiClient.patch<BanquetBookingDto>(`/hotel/banquet/bookings/${id}/status`, { status });
   return data;
 }
+
+// ---- Notifications (the hotel bell) ---------------------------------------
+export interface HotelNotificationAlert {
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+}
+export interface HotelNotificationEvent {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  relatedId: string | null;
+  isRead: boolean;
+  createdAtUtc: string;
+}
+export interface HotelNotificationFeed {
+  alerts: HotelNotificationAlert[];
+  events: HotelNotificationEvent[];
+}
+export async function getHotelNotifications() {
+  const { data } = await apiClient.get<HotelNotificationFeed>('/hotel/notifications');
+  return data;
+}
+export async function markHotelNotificationsRead() {
+  const { data } = await apiClient.post<number>('/hotel/notifications/read-all');
+  return data;
+}

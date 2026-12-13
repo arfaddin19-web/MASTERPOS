@@ -20,19 +20,22 @@ public class HotelFrontDeskController : ControllerBase
     private readonly IHotelFrontDeskService _frontDesk;
     private readonly IHotelHousekeepingService _housekeeping;
     private readonly IHotelNightAuditService _nightAudit;
+    private readonly IHotelNotificationService _notifications;
 
     public HotelFrontDeskController(
         IHotelGuestService guests,
         IHotelReservationService reservations,
         IHotelFrontDeskService frontDesk,
         IHotelHousekeepingService housekeeping,
-        IHotelNightAuditService nightAudit)
+        IHotelNightAuditService nightAudit,
+        IHotelNotificationService notifications)
     {
         _guests = guests;
         _reservations = reservations;
         _frontDesk = frontDesk;
         _housekeeping = housekeeping;
         _nightAudit = nightAudit;
+        _notifications = notifications;
     }
 
     // ---- Guests --------------------------------------------------------
@@ -128,8 +131,7 @@ public class HotelFrontDeskController : ControllerBase
     }
 
     // ---- Stay changes (extend / move room / end early = settle & check out)
-    [HttpPost("front-desk/stays/{stayId:guid}/extend")]
-    public async Task<ActionResult<RoomStayDto>> ExtendStay(Guid stayId, [FromBody] ExtendStayRequest request, CancellationToken ct = default)
+    [HttpPost("front-desk/stays/{stayId:guid}/extend")]    public async Task<ActionResult<RoomStayDto>> ExtendStay(Guid stayId, [FromBody] ExtendStayRequest request, CancellationToken ct = default)
     {
         try { return Ok(await _frontDesk.ExtendStayAsync(stayId, request.ExpectedCheckOut, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
@@ -212,12 +214,28 @@ public class HotelFrontDeskController : ControllerBase
     }
 
     /// <summary>Undoes the most recent audit — reverses the room-night charges
-    /// it posted and rolls the business date back, so it can be run again.
-    /// Refuses when a folio it charged has since settled.</summary>
+    /// it posted (settled folios keep theirs — closed history) and rolls the
+    /// business date back, so it can be run again.</summary>
     [HttpPost("night-audit/reopen")]
     public async Task<ActionResult<NightAuditDto>> ReopenNightAudit([FromBody] FolioCorrectionRequest request, CancellationToken ct = default)
     {
         try { return Ok(await _nightAudit.ReopenAsync(request?.Reason ?? "", ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    // ---- Notifications (the hotel bell) ------------------------------------
+    /// <summary>The bell's feed: computed daily alerts (arrivals due, overdue
+    /// departures, night audit behind) + the latest stored events (an online
+    /// booking arriving, …). On this controller so the coverage test enforces
+    /// the `notifications` route mapping like every other hotel segment.</summary>
+    [HttpGet("notifications")]
+    public async Task<ActionResult<HotelNotificationFeedDto>> Notifications(CancellationToken ct = default)
+        => Ok(await _notifications.GetFeedAsync(ct));
+
+    [HttpPost("notifications/read-all")]
+    public async Task<ActionResult<int>> MarkNotificationsRead(CancellationToken ct = default)
+    {
+        try { return Ok(await _notifications.MarkAllReadAsync(ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 }
