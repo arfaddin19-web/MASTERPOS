@@ -10,6 +10,24 @@ import { landingPath } from '../lib/landing';
 import { IS_CANTEEN } from '../lib/edition';
 import { DEFAULT_SERVER, getStoredServer, isNativeApp, setStoredServer } from '../lib/serverOrigin';
 
+/** Show/hide adornment for the password box. Feather-style strokes so they
+ *  match the other inline SVGs on this screen (the server-address gear). */
+const EYE_SVG = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+const EYE_OFF_SVG = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+    <path d="M1 1l22 22" />
+  </svg>
+);
+
 export function LoginPage() {
   const { login, isAuthenticated, session } = useAuth();
   const navigate = useNavigate();
@@ -18,6 +36,13 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showServer, setShowServer] = useState(false);
+  // Reveal the password while typing (a long random password is easy to get
+  // wrong on the first try and there is no "confirm" field to catch it).
+  const [showPassword, setShowPassword] = useState(false);
+  // There is no self-service reset in this product -- no mailer exists and
+  // most users have no email on file -- so this opens guidance pointing at the
+  // administrator reset that DOES exist (Users -> Reset password).
+  const [showForgot, setShowForgot] = useState(false);
   const [license, setLicense] = useState<LicenseState | null>(null);
   // THERE IS NO ORGANISATION-CODE FIELD ANY MORE (owner decision 2026-12-06,
   // superseding the D4 "show it on both hosts" approach).
@@ -217,16 +242,54 @@ export function LoginPage() {
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              className="input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
+            <div className="input-affix">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                className="input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                className="input-affix-btn"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                title={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? EYE_OFF_SVG : EYE_SVG}
+              </button>
+            </div>
+            <div className="login-forgot-row">
+              <button type="button" className="login-forgot-link" onClick={() => setShowForgot((v) => !v)}>
+                Forgot password?
+              </button>
+            </div>
           </div>
+
+          {showForgot && (
+            <div className="login-forgot" role="note">
+              <div className="login-forgot-title">Reset your password</div>
+              MasterPOS does not send reset emails. A password on this install is reset by an
+              administrator:
+              <ol>
+                <li>Ask an administrator to sign in.</li>
+                <li>
+                  Open the <b>Users</b> section in the top navigation, then <b>Users</b>.
+                </li>
+                <li>
+                  Select your account, type a new password under <b>Reset password</b>, then press{' '}
+                  <b>Reset</b>.
+                </li>
+              </ol>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowForgot(false)}>
+                Got it
+              </button>
+            </div>
+          )}
 
           {error && <div className="error-text">{error}</div>}
 

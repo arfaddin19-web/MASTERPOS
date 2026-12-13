@@ -261,6 +261,23 @@ td { padding: 11px 12px; font-size: 13px; color: var(--text-dim); border-top: 1p
 .view-value { font-size: 13px; color: var(--text); }
 .input, select.input { width: 100%; padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 13.5px; font-family: var(--font-body); outline: none; }
 .input:focus { border-color: var(--gold-dim); box-shadow: 0 0 0 3px var(--gold-soft); }
+/* Input with a control living INSIDE it (login password show/hide). Same
+   placement contract as .rf-customer-input/.rf-customer-clear: the wrapper is
+   the positioning context, the input gets right padding so text never runs
+   under the button. */
+.input-affix { position: relative; display: flex; align-items: center; }
+.input-affix .input { padding-right: 40px; }
+.input-affix-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; border: none; background: none; color: var(--text-faint); padding: 6px; border-radius: 6px; line-height: 0; cursor: pointer; }
+.input-affix-btn:hover { color: var(--text); background: var(--surface2); }
+/* Login: "Forgot password?" and the panel that explains who actually resets it. */
+.login-forgot-row { display: flex; justify-content: flex-end; margin-top: 7px; }
+.login-forgot-link { border: none; background: none; color: var(--gold); font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 0; font-family: var(--font-body); }
+.login-forgot-link:hover { color: var(--gold-bright); text-decoration: underline; }
+.login-forgot { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 12.5px; color: var(--text-dim); line-height: 1.55; }
+.login-forgot-title { font-weight: 700; color: var(--text); font-size: 12.5px; margin-bottom: 6px; }
+.login-forgot ol { margin: 6px 0 10px; padding-left: 18px; }
+.login-forgot li { margin-bottom: 3px; }
+.login-forgot b { color: var(--text); }
 .error-text { color: var(--danger); font-size: 12px; margin-top: 8px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; color: var(--text-faint); text-align: center; gap: 6px; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--gold); animation: spin .7s linear infinite; }
