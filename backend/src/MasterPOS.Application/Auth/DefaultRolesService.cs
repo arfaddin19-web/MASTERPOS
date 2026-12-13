@@ -236,6 +236,7 @@ public static class DefaultRolesService
             PermissionFeature.HotelGuestCategory, PermissionFeature.HotelCurrency, PermissionFeature.HotelCancellationPolicy,
             PermissionFeature.HotelGuest, PermissionFeature.HotelReservation, PermissionFeature.HotelFrontDesk,
             PermissionFeature.HotelHousekeeping, PermissionFeature.HotelNightAudit,
+            PermissionFeature.HotelBanquet,
         };
 
         var admins = await db.Roles

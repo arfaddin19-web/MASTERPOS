@@ -1021,3 +1021,118 @@ export async function addCityLedgerReceipt(
   const { data } = await apiClient.post<CityLedgerRowDto>(`/hotel/city-ledger/${partyId}/receipts`, body);
   return data;
 }
+
+// ---- Banquet (halls, packages, event bookings) ---------------------------
+export interface BanquetHallDto {
+  id: string;
+  name: string;
+  capacity: number;
+  location: string | null;
+  notes: string | null;
+  isActive: boolean;
+}
+export interface UpsertBanquetHallRequest {
+  name: string;
+  capacity: number;
+  location?: string | null;
+  notes?: string | null;
+  isActive: boolean;
+}
+export interface BanquetPackageDto {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  isActive: boolean;
+}
+export interface UpsertBanquetPackageRequest {
+  name: string;
+  description?: string | null;
+  price: number;
+  isActive: boolean;
+}
+export interface BanquetBookingDto {
+  id: string;
+  banquetHallId: string;
+  hallName: string;
+  banquetPackageId: string | null;
+  packageName: string | null;
+  eventName: string;
+  customerName: string;
+  phone: string;
+  partyId: string | null;
+  eventDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  expectedPax: number;
+  status: 'Booked' | 'Confirmed' | 'Completed' | 'Cancelled';
+  rate: number;
+  advanceAmount: number;
+  notes: string | null;
+  createdAtUtc: string;
+}
+export interface UpsertBanquetBookingRequest {
+  banquethallId?: never;
+  banquetHallId: string;
+  banquetPackageId?: string | null;
+  eventName: string;
+  customerName: string;
+  phone: string;
+  partyId?: string | null;
+  eventDate: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  expectedPax: number;
+  rate: number;
+  advanceAmount: number;
+  notes?: string | null;
+}
+
+export async function listBanquetHalls(activeOnly = true) {
+  const { data } = await apiClient.get<BanquetHallDto[]>('/hotel/banquet/halls', { params: { activeOnly } });
+  return data;
+}
+export async function createBanquetHall(body: UpsertBanquetHallRequest) {
+  const { data } = await apiClient.post<BanquetHallDto>('/hotel/banquet/halls', body);
+  return data;
+}
+export async function updateBanquetHall(id: string, body: UpsertBanquetHallRequest) {
+  const { data } = await apiClient.put<BanquetHallDto>(`/hotel/banquet/halls/${id}`, body);
+  return data;
+}
+export async function setBanquetHallActive(id: string, isActive: boolean) {
+  const { data } = await apiClient.patch<BanquetHallDto>(`/hotel/banquet/halls/${id}/active`, { isActive });
+  return data;
+}
+export async function listBanquetPackages(activeOnly = true) {
+  const { data } = await apiClient.get<BanquetPackageDto[]>('/hotel/banquet/packages', { params: { activeOnly } });
+  return data;
+}
+export async function createBanquetPackage(body: UpsertBanquetPackageRequest) {
+  const { data } = await apiClient.post<BanquetPackageDto>('/hotel/banquet/packages', body);
+  return data;
+}
+export async function updateBanquetPackage(id: string, body: UpsertBanquetPackageRequest) {
+  const { data } = await apiClient.put<BanquetPackageDto>(`/hotel/banquet/packages/${id}`, body);
+  return data;
+}
+export async function setBanquetPackageActive(id: string, isActive: boolean) {
+  const { data } = await apiClient.patch<BanquetPackageDto>(`/hotel/banquet/packages/${id}/active`, { isActive });
+  return data;
+}
+export async function listBanquetBookings(params?: { from?: string; to?: string; status?: string }) {
+  const { data } = await apiClient.get<BanquetBookingDto[]>('/hotel/banquet/bookings', { params });
+  return data;
+}
+export async function createBanquetBooking(body: UpsertBanquetBookingRequest) {
+  const { data } = await apiClient.post<BanquetBookingDto>('/hotel/banquet/bookings', body);
+  return data;
+}
+export async function updateBanquetBooking(id: string, body: UpsertBanquetBookingRequest) {
+  const { data } = await apiClient.put<BanquetBookingDto>(`/hotel/banquet/bookings/${id}`, body);
+  return data;
+}
+export async function setBanquetBookingStatus(id: string, status: string) {
+  const { data } = await apiClient.patch<BanquetBookingDto>(`/hotel/banquet/bookings/${id}/status`, { status });
+  return data;
+}

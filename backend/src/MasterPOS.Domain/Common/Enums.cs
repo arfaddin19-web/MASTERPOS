@@ -39,9 +39,16 @@ public enum PermissionFeature
     // Hotel (HMS) Phase 2 — Front Desk
     HotelGuest = 45, HotelReservation = 46, HotelFrontDesk = 47,
     HotelHousekeeping = 48, HotelNightAudit = 49,
+    // Hotel (HMS) Banquet — halls, packages, event bookings
+    HotelBanquet = 53,
     // Appointments (barber/salon booking)
     Appointment = 51,
 }
+
+/// <summary>Where an event booking stands: Booked (taken, awaiting
+/// confirmation) → Confirmed → Completed, with Cancelled reachable from the
+/// first two. Completed/Cancelled are terminal.</summary>
+public enum BanquetBookingStatus { Booked, Confirmed, Completed, Cancelled }
 
 public enum OrderType { DineIn, Takeaway, Delivery, Counter }
 

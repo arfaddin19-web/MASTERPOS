@@ -892,6 +892,7 @@ export const PERMISSION_FEATURES: PermissionFeatureInfo[] = [
   { feature: 'HotelFrontDesk', module: 'Hotel', label: 'Front Desk' },
   { feature: 'HotelHousekeeping', module: 'Hotel', label: 'Housekeeping' },
   { feature: 'HotelNightAudit', module: 'Hotel', label: 'Night Audit' },
+  { feature: 'HotelBanquet', module: 'Hotel', label: 'Banquet' },
   // Settings
   { feature: 'User', module: 'Settings', label: 'Users & Roles' },
   { feature: 'Utility', module: 'Settings', label: 'Utilities' },

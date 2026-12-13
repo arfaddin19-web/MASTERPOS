@@ -192,6 +192,32 @@ A **Hotel billing** block appears at the bottom of Settings → Modules:
 
 Both are company-wide and saved with **Save Modules**.
 
+### 2.12 Online booking page — `/book` (public)
+The hotel's own booking page, no sign-in needed — share the URL
+`http://<server>:5285/book` (or the LAN IP) on Google/social media.
+
+- **Disabled until enabled:** the page and its API answer *not found* until
+  the operator sets `"BookingEngine": { "Enabled": true }` in
+  `appsettings.Local.json` and restarts the API.
+- **Price the default rate plan first** (§2.9): the page offers only the room
+  types that plan has a rate for — an unpriced type is simply not listed.
+- Guests pick dates → see each type's **rate and worst-night availability**
+  (the same numbers the front desk sees) → enter name + phone →
+  **Confirm booking**. It lands as a normal **Confirmed / Online**
+  reservation in the arrivals list; nothing is charged online, and the phone
+  matches repeat bookers to the same guest record.
+- Limits enforced by the server: 1–5 rooms, arrival from today up to 366
+  days ahead, and the availability gate refuses overbooking.
+
+### 2.13 Banquet setup — `Hotel → Banquet`
+The masters behind `Front Desk → Banquet`:
+
+- **Halls** — name (unique), capacity, optional location/notes. Deactivate a
+  hall you no longer rent out (existing bookings keep it).
+- **Packages** — name, list price, description (e.g. "Wedding Pack A —
+  decor + dinner"). The list price is a reference: **every booking carries
+  its own negotiated rate**.
+
 > **Setup checklist:** Currencies ✓ → Exchange rate ✓ → Floors ✓ → Amenities ✓
 > → Room Types ✓ → Rooms ✓ → Guest Categories ✓ → Cancellation Policies ✓
 > → Rate Plans ✓. Then you are ready to take bookings.
@@ -490,7 +516,25 @@ While the bill is **Open**, the Guest Bill header carries two actions:
   guest actually leaves**, so reports count only the nights kept (a same-day
   in-out keeps the earliest legal date: departure = arrival + 1).
 
-### 6.7 City Ledger — `Front Desk → City Ledger`
+### 6.7 Banquet — `Front Desk → Banquet`
+Event bookings against the halls/packages from §2.13:
+
+- **Date range + status pills** (All / Booked / Confirmed / Completed /
+  Cancelled) filter the list; each row shows date, time, event, hall,
+  customer, pax, rate and status.
+- **+ New booking** opens the form: event, hall (required), optional
+  package, date, optional start/end times, expected guests, **rate**,
+  **advance** (the agreed terms — the desk collects the money outside the
+  folio flow), customer, phone, notes.
+- **The hall can only hold one live booking per date** — the server refuses
+  a double-book with the existing event's name; cancelling a booking frees
+  the date again.
+- **Status flow:** Booked → **Confirm** → **Complete** (after the event), or
+  **Cancel** from either of the first two (with a confirmation). Finished and
+  cancelled bookings are terminal — edit is refused, create a new one instead.
+- The advance can never exceed the rate; end time must be after start time.
+
+### 6.8 City Ledger — `Front Desk → City Ledger`
 The corporate-account side of **"Credit to company"**:
 
 - **Charging a company:** on a guest bill, pick the **Company** payment
@@ -647,6 +691,7 @@ Hotel features are granted **per role** in `Settings → Roles` (section
 | Front Desk | Room Board, Check-in, Check-out, Guest Bills, **Reports** |
 | Housekeeping | Housekeeping screen |
 | Night Audit | Night Audit screen |
+| Banquet | Banquet Setup (halls & packages) + Front Desk → Banquet |
 
 Notes:
 - After a role change, **the user must sign out and back in** to see the new
@@ -702,8 +747,10 @@ Notes:
 | Guest Bills (list) | `/front-desk/folios` |
 | Guest Bill (detail) | `/front-desk/folio/:stayId` |
 | City Ledger | `/front-desk/city-ledger` |
+| Online Booking (public) | `/book` |
 | Housekeeping | `/front-desk/housekeeping` |
 | Night Audit | `/front-desk/night-audit` |
+| Banquet | `/front-desk/banquet` |
 | Reports | `/hotel/reports/:reportId?` |
 
 **Hotel setup**
@@ -719,6 +766,7 @@ Notes:
 | Currencies | `/hotel/currencies` |
 | Exchange Rates | `/hotel/exchange-rates` |
 | Cancellation Policies | `/hotel/cancellation-policies` |
+| Banquet (halls & packages) | `/hotel/banquet` |
 
 ## Appendix B — Status vocabulary
 

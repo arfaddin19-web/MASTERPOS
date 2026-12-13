@@ -38,6 +38,8 @@ import { NewBookingPage } from './pages/frontdesk/NewBookingPage';
 import { HousekeepingPage } from './pages/frontdesk/HousekeepingPage';
 import { NightAuditPage } from './pages/frontdesk/NightAuditPage';
 import { CityLedgerPage } from './pages/frontdesk/CityLedgerPage';
+import { BanquetPage } from './pages/frontdesk/BanquetPage';
+import { BookingPage } from './pages/booking/BookingPage';
 import { ReservationEditPage } from './pages/frontdesk/ReservationEditPage';
 import { CheckOutPage } from './pages/frontdesk/CheckOutPage';
 import { FolioPage } from './pages/frontdesk/FolioPage';
@@ -126,6 +128,9 @@ export default function App() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
+      {/* Public booking page — no sign-in; the server answers 404 until the
+          operator turns BookingEngine:Enabled on. */}
+      <Route path="/book" element={<BookingPage />} />
 
       {/* Legacy aggregate routes (kept for deep links / bookmarks) */}
       <Route path="/dashboard" element={<RequireAuth feature="Dashboard"><DashboardPage /></RequireAuth>} />
@@ -192,6 +197,7 @@ export default function App() {
       <Route path="/front-desk/housekeeping" element={<RequireAuth feature="HotelHousekeeping"><HousekeepingPage /></RequireAuth>} />
       <Route path="/front-desk/night-audit" element={<RequireAuth feature="HotelNightAudit"><NightAuditPage /></RequireAuth>} />
       <Route path="/front-desk/city-ledger" element={<RequireAuth feature="HotelFrontDesk"><CityLedgerPage /></RequireAuth>} />
+      <Route path="/front-desk/banquet" element={<RequireAuth feature="HotelBanquet"><BanquetPage /></RequireAuth>} />
 
       {/* Transactions */}
       <Route path="/transactions/purchase" element={<RequireAuth feature="Purchase"><TransactionsPurchasePage /></RequireAuth>} />

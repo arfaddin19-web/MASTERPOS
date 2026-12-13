@@ -76,6 +76,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'New Booking', to: '/front-desk/new-booking', feature: 'HotelReservation' },
       { label: 'Housekeeping', to: '/front-desk/housekeeping', feature: 'HotelHousekeeping' },
       { label: 'Night Audit', to: '/front-desk/night-audit', feature: 'HotelNightAudit' },
+      { label: 'Banquet', to: '/front-desk/banquet', feature: 'HotelBanquet' },
+      { label: 'Online Booking', to: '/book', feature: 'HotelFrontDesk' },
       { label: 'Reports', to: '/hotel/reports', feature: 'HotelFrontDesk' },
     ],
   },
@@ -93,6 +95,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Currencies', to: '/hotel/currencies', feature: 'HotelCurrency' },
       { label: 'Exchange Rates', to: '/hotel/exchange-rates', feature: 'HotelCurrency' },
       { label: 'Cancellation Policies', to: '/hotel/cancellation-policies', feature: 'HotelCancellationPolicy' },
+      { label: 'Banquet Setup', to: '/hotel/banquet', feature: 'HotelBanquet' },
     ],
   },
   {

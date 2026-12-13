@@ -27,6 +27,8 @@ public class HotelPermissionCoverageTests
         typeof(HotelFrontDeskController),
         typeof(HotelFolioController),
         typeof(HotelReportsController),
+        typeof(HotelBanquetController),
+        typeof(HotelCityLedgerController),
     ];
 
     [Fact]
@@ -91,7 +93,7 @@ public class HotelPermissionCoverageTests
                      "currencies", "exchange-rates", "room-types", "amenities", "floor-blocks", "rooms",
                      "guest-categories", "cancellation-policies", "rate-plans",
                      "guests", "reservations", "front-desk", "housekeeping", "night-audit",
-                     "folios", "reports",
+                     "folios", "reports", "city-ledger", "banquet",
                  })
         {
             Assert.True(mapped.ContainsKey(segment), $"'{segment}' is missing from the hotel route table.");

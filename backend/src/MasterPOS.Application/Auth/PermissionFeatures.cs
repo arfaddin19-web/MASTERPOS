@@ -71,6 +71,8 @@ public static class PermissionFeatures
             [PermissionFeature.HotelFrontDesk] = "Hotel",
             [PermissionFeature.HotelHousekeeping] = "Hotel",
             [PermissionFeature.HotelNightAudit] = "Hotel",
+            // Hotel (HMS) Banquet
+            [PermissionFeature.HotelBanquet] = "Hotel",
             // Appointments (barber/salon booking)
             [PermissionFeature.Appointment] = "Appointments",
         };

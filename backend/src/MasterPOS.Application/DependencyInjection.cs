@@ -125,6 +125,7 @@ public static class DependencyInjection
         services.AddScoped<IHotelHousekeepingService, HotelHousekeepingService>();
         services.AddScoped<IHotelNightAuditService, HotelNightAuditService>();
         services.AddScoped<IHotelCityLedgerService, HotelCityLedgerService>();
+        services.AddScoped<IHotelBanquetService, HotelBanquetService>();
 
         // Hotel / HMS — Reports
         services.AddScoped<IHotelReportService, HotelReportService>();

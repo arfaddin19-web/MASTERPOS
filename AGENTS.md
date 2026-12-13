@@ -355,6 +355,16 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
   stale and must be tightened. Keep AGENTS.md's "13" and the script's `$KnownFailures` in sync.
   The same run gave the verified baseline: **13 failed / 139 passed / 152 total** (the +1 is
   `TenantAuditTests`).
+- **Mass `ObjectDisposedException` cascade (seen 12/13/2026):** a run where ~115 tests fail with
+  `Cannot access a disposed object. Object name: 'IServiceProvider'/'TestServer'` starting MID-suite
+  means the collection fixture was torn down early — the FIRST non-baseline failure names the
+  trigger (that run: a 500 on agent-enroll, during a second session's concurrent work on this box).
+  The cascade itself is TRANSIENT (an immediate re-run was clean) BUT it crashes the dying classes'
+  `Dispose()` cleanup, which leaves residue — e.g. `PrintAgentTests`' `ZZ agent`/`ZZ label` rows and
+  marker `PrintJobs` in `MasterPOSTests*`, which then fail `Status_lists_only_live_agents` on the
+  NEXT run as an apparent 14th failure. Remedy: delete the leftover rows
+  (`Masters.DeviceBindings`/`[Print].[PrintAgentEnrollments]`/`PrintJobs` by the ZZ markers), re-run,
+  and only then trust the classifier. Recognise it by the signature — do NOT add it to the baseline.
 - **MSB3094 publish trap (11/24/2026):** `dotnet publish` FAILS on this machine with
   `MSB3094: "DestinationFiles" refers to 1 item(s), and "SourceFiles" refers to N` **whenever the
   publish OUTPUT path contains an apostrophe** — i.e. anything under `$env:TEMP`
@@ -874,6 +884,21 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
   queue binds JSON as `qrPayload` — `qr` was once sent by the frontend and
   silently bound to nothing, so the slip printed QR-free (System.Text.Json
   case-insensitivity does NOT map `qr` → `QrPayload`).
+- **Canteen slip cut short ("TOTAL" printed at the TOP of the next token,
+  12/13/2026):** the cutter blade sits further below the print head than
+  `PrintJobs:FeedLinesBeforeCut` feeds, so the blade severs the last ~3 rows
+  of every slip — they stay on the roll and come out at the head of the NEXT
+  one (each torn piece = the previous slip's tail + the blank feed + this
+  slip minus its own tail; `EsccPos.Compose`'s cut comment documents the
+  failure mode). The shared template ships **2** (right for restaurant
+  printers); the Seto Line canteen counter needs ~6+. Fix on a live box:
+  `tools\set-print-feed.ps1 [-FeedLines 8]` — writes the value into
+  `appsettings.Local.json` (outranks the shipped file, so a reinstall keeps
+  it) and restarts the API. New installs get it from
+  `MasterPOS-Canteen.iss`'s `-FeedLines 8` → `provision.ps1`; the old
+  "hand-edit `stage\api\appsettings.json`" rebuild step is GONE, because
+  that manual edit was exactly what drifted. Verify with a test slip: the
+  closing `====` must be the LAST printed row.
 - Never run the installer on this dev machine (it would stop/repoint the
   live API on 5285/443).
 

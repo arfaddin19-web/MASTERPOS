@@ -10,6 +10,7 @@ import { RoomsTab } from './RoomsTab';
 import { GuestCategoriesTab } from './GuestCategoriesTab';
 import { GuestsTab } from './GuestsTab';
 import { CancellationPoliciesTab } from './CancellationPoliciesTab';
+import { BanquetTab } from './BanquetTab';
 import { RatePlansTab } from './RatePlansTab';
 
 interface HotelTab {
@@ -30,6 +31,7 @@ const ALL_TABS: HotelTab[] = [
   { label: 'Guests', slug: 'guests', feature: 'HotelGuest', render: () => <GuestsTab /> },
   { label: 'Rate Plans', slug: 'rate-plans', feature: 'HotelRatePlan', render: () => <RatePlansTab /> },
   { label: 'Cancellation Policies', slug: 'cancellation-policies', feature: 'HotelCancellationPolicy', render: () => <CancellationPoliciesTab /> },
+  { label: 'Banquet', slug: 'banquet', feature: 'HotelBanquet', render: () => <BanquetTab /> },
 ];
 
 export function HotelPage() {

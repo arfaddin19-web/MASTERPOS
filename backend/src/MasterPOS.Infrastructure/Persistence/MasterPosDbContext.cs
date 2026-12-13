@@ -173,6 +173,12 @@ public DbSet<AttendanceFinalization> AttendanceFinalizations => Set<AttendanceFi
 
     public DbSet<CityLedgerReceipt> CityLedgerReceipts => Set<CityLedgerReceipt>();
 
+    public DbSet<BanquetHall> BanquetHalls => Set<BanquetHall>();
+    public DbSet<BanquetPackage> BanquetPackages => Set<BanquetPackage>();
+    public DbSet<BanquetBooking> BanquetBookings => Set<BanquetBooking>();
+
+    public DbSet<HotelNotification> Notifications => Set<HotelNotification>();
+
     // Appointments (barber/salon booking)
     public DbSet<Appointment> Appointments => Set<Appointment>();
 

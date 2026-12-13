@@ -92,8 +92,38 @@ booking engine → banquet → notifications**. Status:
   Ledger** screen + the Company chip's party picker on the bill.
   Pinned by `HotelCityLedgerTests` (1). **Deferred (needs an account-mapping
   decision):** journal posting to the GL (which revenue/debtor accounts).
-- ⬜ Booking engine — self-hosted public availability + booking page.
-- ⬜ Banquet module — halls/packages/bookings (the dropped tables rebuilt).
+- ⬜ **Booking engine — SHIPPED 12/13:** public `GET/POST /api/booking/*`
+  behind `BookingEngine:Enabled` (default false → 404; optional
+  Company/Branch pins mirror WebOrders) + `[EnableRateLimiting("weborders")]`
+  on the write. `BookingIngestService` resolves the tenant server-side,
+  runs the REAL `GetAvailabilityAsync` + `ReservationService.CreateAsync`
+  under the shared service principal (extracted from WebOrderIngestService
+  into **`ServicePrincipal`** — both surfaces now use one implementation;
+  WebOrderTests gate the refactor), prices from the DEFAULT plan (unpriced
+  types are not offered), matches the guest by phone, and gates against
+  worst-night availability. Frontend: public **`/book`** page (dates →
+  priced/available types → form → confirmation number) + an "Online
+  Booking" nav link. Pinned by `BookingEngineTests` (3). Operator enables it
+  in `appsettings.Local.json`.
+- ⬜ **Banquet — SHIPPED 12/13:** the dropped `dbo.Banquet*` tables rebuilt
+  properly in the **Hotel** schema (`BanquetHalls` / `BanquetPackages` /
+  `BanquetBookings`, migration `20261213165620_AddBanquetModule` applied to
+  BOTH live DBs). New permission feature **`HotelBanquet = 53`** (all four
+  places: Enums, PermissionFeatures "Hotel" section, DefaultRoles seeding,
+  frontend PERMISSION_FEATURES), one route segment `banquet` in
+  `HotelRouteFeatures`, and the coverage test now reflects over **six**
+  controllers (banquet + city-ledger included). Service: masters CRUD with
+  unique-name/validation guards, **one live booking per hall per date**
+  (the conflict guard; cancelled bookings free the slot), status flow
+  Booked → Confirmed → Completed / Cancelled with terminal states, advance
+  ≤ rate. UI: **Hotel → Banquet** setup tab (halls + packages) and
+  **Front Desk → Banquet** (range/status filters, booking form, status
+  actions). Pinned by `HotelBanquetTests` (2). **Incidental fix while
+  gating:** `ContraVoucherService` + four `ReportService` listings ordered
+  vouchers by `JournalNumber` as a STRING — once the counter hit 4 digits
+  (JE-1000+) every new voucher sorted below the old ones and fell out of
+  `Take(n)`; all five now order by `CreatedAtUtc` (pinned by the existing
+  `ContraVoucherTests`, which had become permanently red).
 - ⬜ Notifications + ops polish — in-app centre (SMS/WhatsApp needs a gateway
   provider decision).
 - Still out of scope (need external accounts/credentials): payment gateway
