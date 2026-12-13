@@ -883,7 +883,12 @@ packing) so `js/config.js` `apiBase` stays `''` — no CORS anywhere.
 run `powershell -File deploy\deploy-local.ps1` (local 5285) **and**
 `powershell -File deploy\deploy-cloud.ps1` (VPS). Both scripts encode the steps below and end
 with a health check + an SPA-hash match against the fresh dist (a mismatch = stale frontend,
-which the manual steps exist to prevent). The manual sequence below remains the reference for
+which the manual steps exist to prevent).
+**UPDATE (12/13/2026): the trial VPS at 163.47.151.148 EXPIRED and was reclaimed by the
+provider** (its SSH host key changed and `/api/health` 404s — do NOT trust the old
+`known_hosts` entry or attempt `deploy-cloud.ps1` against that IP). **Ship LOCAL only**
+(`deploy-local.ps1`) until a new cloud target exists; `docs/CLOUD-RUNBOOK.md` describes the
+old box and will need re-baselining when cloud returns. The manual sequence below remains the reference for
 when a script can't be used.
 
 **Deploy-swap trap pinned (11/24/2026):** the cloud swap replaces the whole

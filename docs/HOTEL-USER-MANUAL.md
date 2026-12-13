@@ -529,13 +529,16 @@ the room is bookable again.
 | **Arrivals and departures** | Who arrived / left on given dates, with statuses | Yes |
 | **In-house guests** | Who is in which room right now | No |
 | **Foreign guest register** | Passport & visa details of guests on file (any guest with a passport or visa recorded) | No — a standing list, not a per-date register of stays |
-| **Revenue by department** | **Rooms + Restaurant & Bar** — net, VAT, gross | Yes |
+| **Revenue by department** | **Rooms + Restaurant & Bar + guest-folio charges** — each folio charge type that moved money (Laundry, Service, Other, manual Restaurant) shows as its own `(folio)` row — net, VAT, gross | Yes |
 | **Cancellations and no-shows** | Lost business, with fees charged | Yes |
-| **VAT summary** | **Rooms + Restaurant & Bar** net sales and VAT (IRD filing) | Yes |
+| **VAT summary** | **Rooms + Restaurant & Bar + Guest folio charges** net sales and VAT (IRD filing) | Yes |
 
-- **Coverage note:** manual folio charges (Laundry / Service / Other) appear
-  on the guest's bill but are **not included in Revenue by Department or the
-  VAT summary** — account for them separately when filing VAT.
+- **Coverage note:** manual folio charges (Laundry / Service / Other /
+  Restaurant billed to the room) are included in both reports above — as
+  `(folio)` rows in Revenue by Department and as the *Guest folio charges*
+  line in the VAT summary. A POS "Charge to room" sale counts **once**, as
+  the Restaurant & Bar sale it already is — never twice. Room revenue stays
+  on the Rooms row (accrued from reservations).
 - **Run report** re-fetches; **Export** downloads
   `daily-occupancy-and-revenue.csv` etc.
 - Status pills everywhere: Tentative (grey), Confirmed (amber), CheckedIn

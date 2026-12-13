@@ -779,6 +779,8 @@ export interface HotelVatSummaryDto {
   roomVat: number;
   restaurantNet: number;
   restaurantVat: number;
+  folioNet: number;
+  folioVat: number;
   totalNet: number;
   totalVat: number;
 }

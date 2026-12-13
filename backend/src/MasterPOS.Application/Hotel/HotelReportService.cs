@@ -137,12 +137,24 @@ public class HotelReportService : IHotelReportService
         var sales = await _reports.GetSalesSummaryAsync(from, to, null, ct);
         var restaurantNet = sales.SubTotal - sales.Discount;
         var restaurantGross = restaurantNet + sales.Vat;
+        var folio = await FolioOtherRevenueAsync(from, to, ct);
 
         var rows = new List<DepartmentRevenueRowDto>
         {
             new("Rooms", roomRevenue, roomVat, roomRevenue + roomVat),
             new("Restaurant & Bar", restaurantNet, sales.Vat, restaurantGross),
         };
+
+        // One row per folio charge type that actually moved money in the
+        // period — laundry/service/other/manual-restaurant billed to the room
+        // used to appear in NO report (review F6 / 1.7). Zero types are
+        // omitted so a hotel without laundry sees no laundry row.
+        foreach (var type in FolioRowOrder)
+        {
+            if (!folio.TryGetValue(type, out var net) || net == 0m) continue;
+            var vat = Math.Round(net * vatRate / 100m, 2);
+            rows.Add(new DepartmentRevenueRowDto($"{type} (folio)", net, vat, net + vat));
+        }
 
         return new RevenueDepartmentReportDto(from, to, vatRate,
             rows.Sum(r => r.NetRevenue), rows.Sum(r => r.Vat), rows.Sum(r => r.GrossRevenue), rows);
@@ -174,13 +186,48 @@ public class HotelReportService : IHotelReportService
         var roomVat = Math.Round(roomNet * vatRate / 100m, 2);
         var sales = await _reports.GetSalesSummaryAsync(from, to, null, ct);
         var restaurantNet = sales.SubTotal - sales.Discount;
+        var folio = await FolioOtherRevenueAsync(from, to, ct);
+        var folioNet = Math.Round(folio.Values.Sum(), 2);
+        var folioVat = Math.Round(folioNet * vatRate / 100m, 2);
 
         return new HotelVatSummaryDto(from, to, vatRate,
             roomNet, roomVat, restaurantNet, sales.Vat,
-            roomNet + restaurantNet, roomVat + sales.Vat);
+            folioNet, folioVat,
+            roomNet + restaurantNet + folioNet, roomVat + sales.Vat + folioVat);
     }
 
     // ---- helpers ----------------------------------------------------------
+
+    /// <summary>Display order for the folio rows in Revenue by Department.</summary>
+    private static readonly FolioChargeType[] FolioRowOrder =
+        { FolioChargeType.Laundry, FolioChargeType.Service, FolioChargeType.Restaurant, FolioChargeType.Other };
+
+    /// <summary>Manual guest-folio charges (Laundry / Service / Other /
+    /// Restaurant posted on the bill) for the period — revenue that appeared
+    /// in NO report before (review F6 / Round-1 1.7: the VAT summary and
+    /// Revenue by Department both under-reported for IRD filing).
+    ///
+    /// Two exclusions keep every rupee counted exactly once:
+    /// <c>SourceOrderId != null</c> charges ARE the POS sale already counted
+    /// in "Restaurant & Bar" (the room-charge mirror), and Room charges are
+    /// already the Rooms row (room revenue accrues from reservations).
+    /// Negatives (voids / reversals) count too, so the figure is the true net
+    /// posted in the period. <c>PostedAtUtc</c> is the only date these rows
+    /// reliably carry — the Add-charge form does not set BusinessDate.</summary>
+    private async Task<Dictionary<FolioChargeType, decimal>> FolioOtherRevenueAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var lo = from.ToDateTime(TimeOnly.MinValue);
+        var hi = to.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var charges = await _db.FolioCharges
+            .Where(c => c.CompanyId == _currentUser.CompanyId && !c.IsDeleted
+                && c.SourceOrderId == null
+                && c.ChargeType != FolioChargeType.Room
+                && c.PostedAtUtc >= lo && c.PostedAtUtc < hi)
+            .GroupBy(c => c.ChargeType)
+            .Select(g => new { Type = g.Key, Net = g.Sum(c => c.Amount) })
+            .ToListAsync(ct);
+        return charges.ToDictionary(x => x.Type, x => x.Net);
+    }
 
     private (DateOnly From, DateOnly To) Normalize(DateOnly from, DateOnly to)
     {

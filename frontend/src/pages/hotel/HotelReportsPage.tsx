@@ -33,7 +33,7 @@ const REPORTS: HotelReport[] = [
   { id: 'foreign-guests', title: 'Foreign guest register', hint: 'Passport and visa details', ranged: false },
   { id: 'revenue-department', title: 'Revenue by department', hint: 'Rooms, restaurant, laundry', ranged: true },
   { id: 'cancellations', title: 'Cancellations and no-shows', hint: 'With charges', ranged: true },
-  { id: 'vat', title: 'VAT summary', hint: 'Room and restaurant sales', ranged: true },
+  { id: 'vat', title: 'VAT summary', hint: 'Room, restaurant and folio sales', ranged: true },
 ];
 
 type ReportData =
@@ -108,6 +108,7 @@ function exportReport(result: ReportData, title: string) {
       rows.push(['Department', 'Net sales', `VAT ${result.data.vatRate}%`]);
       rows.push(['Rooms', result.data.roomNet, result.data.roomVat]);
       rows.push(['Restaurant & Bar', result.data.restaurantNet, result.data.restaurantVat]);
+      rows.push(['Guest folio charges', result.data.folioNet, result.data.folioVat]);
       rows.push(['Total', result.data.totalNet, result.data.totalVat]);
       break;
   }
@@ -434,6 +435,7 @@ function VatView({ data }: { data: HotelVatSummaryDto }) {
   const rows = [
     { label: 'Rooms', net: data.roomNet, vat: data.roomVat },
     { label: 'Restaurant & Bar', net: data.restaurantNet, vat: data.restaurantVat },
+    { label: 'Guest folio charges', net: data.folioNet, vat: data.folioVat },
   ];
   return (
     <div className="cd">

@@ -103,5 +103,7 @@ public record HotelVatSummaryDto(
     decimal RoomVat,
     decimal RestaurantNet,
     decimal RestaurantVat,
+    decimal FolioNet,
+    decimal FolioVat,
     decimal TotalNet,
     decimal TotalVat);
