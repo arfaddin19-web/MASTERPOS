@@ -1617,7 +1617,10 @@ public class ReportService : IReportService
                 && l.JournalEntry.Status == DocumentStatus.Posted
                 && l.JournalEntry.EntryDate <= toDate
                 && queryIds.Contains(l.AccountId))
-            .OrderBy(l => l.JournalEntry.EntryDate).ThenBy(l => l.JournalEntry.JournalNumber)
+            .OrderBy(l => l.JournalEntry.EntryDate)
+            // CreatedAtUtc, NOT JournalNumber: JE-999 → JE-1000 breaks the
+            // STRING sort (a later voucher would list before an earlier one).
+            .ThenBy(l => l.JournalEntry.CreatedAtUtc)
             .Select(l => new
             {
                 l.AccountId,
@@ -2094,7 +2097,9 @@ public class ReportService : IReportService
         var entries = await query
             .Include(e => e.Lines).ThenInclude(l => l.Account)
             .OrderByDescending(e => e.EntryDate)
-            .ThenByDescending(e => e.JournalNumber)
+            // CreatedAtUtc, NOT JournalNumber — the four-digit string-sort
+            // trap, see ContraVoucherService.ListAsync.
+            .ThenByDescending(e => e.CreatedAtUtc)
             .ToListAsync(ct);
 
         var rows = entries.Select(e =>
@@ -2129,7 +2134,10 @@ public class ReportService : IReportService
                 && l.JournalEntry.EntryDate >= fromDate && l.JournalEntry.EntryDate <= toDate
                 && (accountIds == null || accountIds.Length == 0 || accountIds.Contains(l.AccountId)))
             .ForActiveBranch(_currentUser.BranchId)
-            .OrderBy(l => l.JournalEntry.EntryDate).ThenBy(l => l.JournalEntry.JournalNumber)
+            .OrderBy(l => l.JournalEntry.EntryDate)
+            // CreatedAtUtc, NOT JournalNumber: JE-999 → JE-1000 breaks the
+            // STRING sort (a later voucher would list before an earlier one).
+            .ThenBy(l => l.JournalEntry.CreatedAtUtc)
             .Select(l => new JournalRegisterRowDto(l.Id, l.JournalEntryId, l.JournalEntry.EntryDate,
                 l.JournalEntry.JournalNumber, l.Account.Name, l.DebitAmount, l.CreditAmount,
                 l.LineNarration ?? l.JournalEntry.Narration))
@@ -2156,7 +2164,10 @@ public class ReportService : IReportService
             .Where(l => l.JournalEntry.CompanyId == _currentUser.CompanyId
                 && l.JournalEntry.Status == DocumentStatus.Posted && l.JournalEntry.EntryDate <= toDate
                 && l.AccountId == account.Id)
-            .OrderBy(l => l.JournalEntry.EntryDate).ThenBy(l => l.JournalEntry.JournalNumber)
+            .OrderBy(l => l.JournalEntry.EntryDate)
+            // CreatedAtUtc, NOT JournalNumber: JE-999 → JE-1000 breaks the
+            // STRING sort (a later voucher would list before an earlier one).
+            .ThenBy(l => l.JournalEntry.CreatedAtUtc)
             .Select(l => new
             {
                 l.Id,

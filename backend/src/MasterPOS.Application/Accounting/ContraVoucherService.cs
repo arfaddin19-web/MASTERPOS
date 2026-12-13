@@ -95,7 +95,12 @@ public class ContraVoucherService : IContraVoucherService
                 && e.VoucherType == VoucherTypes.Contra)
             .ForActiveBranch(_currentUser.BranchId)
             .OrderByDescending(e => e.EntryDate)
-            .ThenByDescending(e => e.JournalNumber)
+            // CreatedAtUtc, NOT JournalNumber: JE numbers are strings and go
+            // JE-999 → JE-1000, at which point a STRING descending sort puts
+            // every new voucher BELOW the old ones and Take() drops it (the
+            // recent list stopped showing new contras once the counter hit
+            // four digits, 12/13/2026).
+            .ThenByDescending(e => e.CreatedAtUtc)
             .Take(Math.Clamp(take, 1, 500))
             .ToListAsync(ct);
 
