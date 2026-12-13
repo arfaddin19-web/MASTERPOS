@@ -150,9 +150,13 @@ Frontend:
 
 ## 7. PUNCH LIST (priority order — this is the finish plan)
 
-> **SHIPPED 12/2–3/2026** — **everything except the hotel installer build**
-> (P3 22's last clause) is done and verified (full suite green against the
-> 13-failure baseline, classifier exit 0; 23 hotel tests).
+> **SHIPPED 12/2–3/2026, FINISHED 12/13/2026** — **the whole punch list is
+> done**, including the hotel installer build (`publish.ps1 -Edition hotel` +
+> `MasterPOS-Hotel.iss`, compiled to `MasterPOS-Hotel-Setup.exe`; install QA
+> on a test PC still pending). The 12/13 finish work (process-review fixes,
+> decisions, user manual) is tracked in `HOTEL-KNOWN-ISSUES.md` and
+> `HOTEL-USER-MANUAL.md`; full suite green against the 13-failure baseline,
+> classifier exit 0.
 > New since the audit: `RequireHotelPermissionAttribute` + coverage test,
 > `/hotel/reports/:reportId?` route + nav, setup seeding
 > (`SetupService.SeedHotelDefaultsAsync`), **`PaymentMode.RoomCharge`** (POS bill
@@ -276,7 +280,11 @@ Frontend:
     Night Audit screen. Pinned by `HotelNightAuditReopenTests` (2, each on its
     own throwaway database — the audit is company-wide state, so sharing the
     fixture DB would make them order-dependent).
-    **Still open:** a hotel edition in `installer\publish.ps1`.
+    **Hotel installer: SHIPPED 12/13/2026** — `publish.ps1 -Edition hotel`
+    (vite `--mode hotel`, default `pos` unchanged) + `MasterPOS-Hotel.iss`
+    (identity-only variant of MasterPOS.iss, same AppId/install slot),
+    compiled clean to `Output\MasterPOS-Hotel-Setup.exe`. Install QA on a
+    test PC still pending (cannot run on this machine).
 
 ---
 

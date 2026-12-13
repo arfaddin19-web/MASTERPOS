@@ -34,9 +34,19 @@
 
 .PARAMETER Configuration
   Release (default) or Debug.
+
+.PARAMETER Edition
+  pos (default), hotel or canteen -- which frontend edition to build into
+  wwwroot. The backend/migrator/agent staging is identical for all three;
+  only `npx vite build --mode <edition>` differs (pos builds plain, which is
+  the blessed path -- `npm run build` runs `tsc -b` with its pre-existing
+  baseline errors). Compile the matching Inno script afterwards:
+  MasterPOS.iss / MasterPOS-Hotel.iss / MasterPOS-Canteen.iss.
 #>
 param(
-    [string]$Configuration = "Release"
+    [string]$Configuration = "Release",
+    [ValidateSet("pos", "hotel", "canteen")]
+    [string]$Edition = "pos"
 )
 
 $ErrorActionPreference = "Stop"
@@ -49,9 +59,13 @@ $agentProject = Join-Path $backend "src\MasterPOS.PrintAgent\MasterPOS.PrintAgen
 $wwwroot = Join-Path $backend "src\MasterPOS.Api\wwwroot"
 $stage = Join-Path $PSScriptRoot "stage"
 
-Write-Host "==> 1/6 Building the frontend..." -ForegroundColor Cyan
+Write-Host "==> 1/6 Building the frontend ($Edition edition)..." -ForegroundColor Cyan
 Push-Location $frontend
-& npx vite build
+if ($Edition -eq "pos") {
+    & npx vite build
+} else {
+    & npx vite build --mode $Edition
+}
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "vite build failed." }
 Pop-Location
 
@@ -115,5 +129,6 @@ Copy-Item (Join-Path $PSScriptRoot "tools\*") $toolsOut -Recurse
 Copy-Item (Join-Path $PSScriptRoot "CONFIGURATION-GUIDE.md") $stage -Force
 
 Write-Host ""
-Write-Host "Done. Staged at $stage" -ForegroundColor Green
-Write-Host "Next: ISCC.exe MasterPOS.iss (or open it in the Inno Setup Compiler)." -ForegroundColor Green
+Write-Host "Done. Staged at $stage (edition: $Edition)" -ForegroundColor Green
+$iss = if ($Edition -eq "hotel") { "MasterPOS-Hotel.iss" } elseif ($Edition -eq "canteen") { "MasterPOS-Canteen.iss" } else { "MasterPOS.iss" }
+Write-Host "Next: ISCC.exe $iss (or open it in the Inno Setup Compiler)." -ForegroundColor Green

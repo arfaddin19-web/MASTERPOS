@@ -98,6 +98,38 @@ public class HotelFolioCorrectionTests(ApiTestFixture fixture)
     }
 
     [Fact]
+    public async Task Refunding_the_excess_pays_back_only_the_surplus()
+    {
+        var (_, folioId) = await OpenFolioAsync();
+        await PostChargeAsync(folioId, 1000m, "Room service");
+
+        // Guest hands over 1500 against a 1000 bill → 500 of credit (D4).
+        var pay = await Client.PostJsonAsync($"/api/hotel/folios/{folioId}/payments",
+            new { paymentMode = "Cash", amount = 1500m });
+        Assert.Equal(HttpStatusCode.OK, pay.StatusCode);
+
+        // Reason mandatory.
+        var noReason = await Client.PostJsonAsync($"/api/hotel/folios/{folioId}/refund-excess", new { reason = " " });
+        Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+        Assert.Contains("reason", await noReason.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        var refunded = await (await Client.PostJsonAsync($"/api/hotel/folios/{folioId}/refund-excess",
+            new { reason = "Guest overpaid", paymentMode = "Cash" })).ReadAsAsync<FolioDto>();
+        Assert.Equal(0m, refunded.Balance);
+        Assert.Equal(1000m, refunded.PaymentsTotal); // 1500 in, 500 back
+        var back = Assert.Single(refunded.Payments!, p => p.Amount < 0);
+        Assert.Equal(-500m, back.Amount);
+        Assert.Contains("Excess refunded", back.Notes);
+        Assert.Contains("Guest overpaid", back.Notes);
+
+        // Nothing left to refund.
+        var again = await Client.PostJsonAsync($"/api/hotel/folios/{folioId}/refund-excess",
+            new { reason = "again", paymentMode = "Cash" });
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        Assert.Contains("no excess", await again.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Voiding_a_charge_posts_a_linked_reversal_and_drops_the_balance()
     {
         var (_, folioId) = await OpenFolioAsync();

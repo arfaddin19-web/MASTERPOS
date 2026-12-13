@@ -11,6 +11,7 @@ import {
   voidFolioCharge,
   refundFolioPayment,
   voidFolio,
+  refundFolioExcess,
   FOLIO_CHARGE_TYPES,
   FOLIO_PAYMENT_MODES,
   FOLIO_PAYMENT_MODE_LABELS,
@@ -106,6 +107,12 @@ export function FolioPage() {
   const voidBill = useMutation({
     mutationFn: (reason: string) => voidFolio(folio!.id, reason),
     onSuccess: () => { invalidate(); succeed('Folio voided.'); },
+    onError: fail,
+  });
+
+  const refundExcess = useMutation({
+    mutationFn: (reason: string) => refundFolioExcess(folio!.id, reason, payMode),
+    onSuccess: () => { invalidate(); succeed('Excess refunded.'); },
     onError: fail,
   });
 
@@ -211,6 +218,28 @@ export function FolioPage() {
                 <div className="tot"><span>Advance</span><span>{money(folio.advanceAmount)}</span></div>
                 <div className="tot"><span>Payments</span><span>{money(folio.paymentsTotal)}</span></div>
                 <div className="tot bal"><span>Balance due</span><span>{money(folio.balance)}</span></div>
+                {open && folio.balance < 0 ? (
+                  <div className="tot" style={{ alignItems: 'center' }}>
+                    <span>
+                      Excess credit
+                      <small style={{ display: 'block', color: '#8a817a' }}>overpaid — refundable</small>
+                    </span>
+                    <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span className="mono">{money(-folio.balance)}</span>
+                      <button
+                        className="bt bo"
+                        title={`Refund in the selected tender (${payMode})`}
+                        disabled={refundExcess.isPending}
+                        onClick={() => {
+                          const reason = askReason('Reason for refunding the excess credit?');
+                          if (reason) refundExcess.mutate(reason);
+                        }}
+                      >
+                        Refund excess
+                      </button>
+                    </span>
+                  </div>
+                ) : null}
 
                 {folio.payments.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

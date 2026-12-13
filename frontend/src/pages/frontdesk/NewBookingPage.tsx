@@ -148,7 +148,10 @@ export function NewBookingPage() {
     onSuccess: (r) => {
       succeed(`Reservation ${r.reservationNumber} created.`);
       queryClient.invalidateQueries({ queryKey: ['frontdesk-reservations'] });
-      navigate('/front-desk/reservations');
+      // Same-day booking: go straight to check-in with it preselected — the
+      // walk-in flow no longer hops New Booking → list → check-in (F17).
+      if (r.arrivalDate === arrivalDate) navigate(`/front-desk/check-in?reservation=${r.id}`);
+      else navigate('/front-desk/reservations');
     },
     onError: fail,
   });

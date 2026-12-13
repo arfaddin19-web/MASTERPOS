@@ -234,7 +234,9 @@ Room Board / Reservations screens).
 > (worst night — green/amber/red, with any out-of-order rooms noted).
 > **Confirm booking** and **Save as hold** are disabled when fewer rooms are
 > free than requested — including holds, so two holds can never claim the same
-> room. Shortages surface HERE, not at check-in.
+> room. Shortages surface HERE, not at check-in. Holds count against
+> availability until their arrival date passes — the night audit then marks
+> them NoShow automatically (§7), freeing the rooms.
 
 ---
 
@@ -399,6 +401,11 @@ lines (reversals) show red.
   already zero — settle with any amount and it records nothing; the prepaid
   surplus stays as credit on the bill (advances can only be reversed on the
   booking screen before check-in — §4.3).
+- **Excess credit refund:** when the balance goes **negative** (overpaid), an
+  **Excess credit** row appears with a **Refund excess** button — the reason
+  is mandatory and the money goes back in the tender currently selected on
+  the payment-mode chips (default Cash). The bill returns to zero and the
+  refund shows as a negative row, like every other correction.
 - **Print bill** (any time) — browser print of the guest's bill.
 
 **Corrections (open folios only):**
@@ -463,7 +470,7 @@ midnight), before the new day's work begins.
 
 | Item | Pill when pending | What happens if you run anyway |
 |---|---|---|
-| **Arrivals not checked in** | `Resolve first` (red) | Arrivals whose date is **before** the business date (yesterday or earlier, still Tentative/Confirmed) are **automatically marked NoShow — with the policy's no-show fee priced**, exactly like the manual No-show button (a policy of *None* charges nothing). Arrivals dated **today** are left untouched; they become overdue tomorrow. |
+| **Arrivals not checked in** | `Resolve first` (red) | Arrivals whose date is **before** the business date (yesterday or earlier, still Tentative/Confirmed) are **automatically marked NoShow** — a **Confirmed** booking gets the policy's no-show fee priced exactly like the manual button (policy *None* = free), an expired **Tentative** hold flips **free** (§4.4). Arrivals dated **today** are left untouched; they become overdue tomorrow. |
 | **Departures not checked out** | `Resolve first` (red) | Not checked out and not blocked — their room nights still post and they remain in-house. Settle them first for a clean close. |
 | **Exchange rate** | `Needs entry` (amber) | Nothing — the audit does not use exchange rates. Enter the rate for today's foreign check-ins instead (§2.2). |
 | **Dirty rooms** | `Note` (amber) | Nothing — housekeeping catches up. |

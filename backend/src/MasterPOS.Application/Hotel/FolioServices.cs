@@ -27,6 +27,11 @@ public interface IHotelFolioService
     Task<FolioDto> RefundPaymentAsync(Guid folioId, Guid paymentId, string reason, CancellationToken ct = default);
     Task<FolioDto> VoidAsync(Guid folioId, string reason, CancellationToken ct = default);
 
+    /// <summary>Pays back a bill's EXCESS credit (paid &gt; charged) with a
+    /// linked negative payment — reason mandatory, tender chosen by the caller
+    /// (review D4). Only while the folio is open; a settled bill is closed.</summary>
+    Task<FolioDto> RefundExcessAsync(Guid folioId, string reason, string? paymentMode, CancellationToken ct = default);
+
     /// <summary>Posts the room-night charges for every in-house folio up to and
     /// including the business date being closed. Idempotent per night; called
     /// by the night audit. Returns how many room-night charges were added.</summary>
@@ -424,6 +429,37 @@ public class HotelFolioService : IHotelFolioService
         folio.Status = FolioStatus.Void;
         folio.SettledAtUtc = DateTime.UtcNow;
         folio.Notes = Truncate(string.IsNullOrWhiteSpace(folio.Notes) ? $"Voided: {why}" : $"{folio.Notes} · Voided: {why}", 500);
+        await _db.SaveChangesAsync(ct);
+        return await BuildDtoAsync(folio.Id, ct);
+    }
+
+    /// <summary>Pays back the surplus when a bill is overpaid (review D4): the
+    /// credit is computed live (paid − charged), ONE negative payment for exactly
+    /// that amount lands on the bill in the tender the caller names, and the
+    /// balance returns to zero — the drawer's cash-out and the folio agree.
+    /// Reason is mandatory like every other correction; only an OPEN folio can
+    /// be corrected (a settled bill is closed history).</summary>
+    public async Task<FolioDto> RefundExcessAsync(Guid folioId, string reason, string? paymentMode, CancellationToken ct = default)
+    {
+        var why = RequireReason(reason);
+        var folio = await OwnedAsync(folioId, ct);
+        if (folio.Status != FolioStatus.Open) throw new AppException("This folio is closed.");
+
+        var charged = await _db.FolioCharges.Where(c => c.FolioId == folio.Id && !c.IsDeleted).SumAsync(c => c.Amount, ct);
+        var paid = folio.AdvanceAmount + await _db.FolioPayments.Where(p => p.FolioId == folio.Id && !p.IsDeleted).SumAsync(p => p.Amount, ct);
+        var credit = paid - charged;
+        if (credit <= Tolerance) throw new AppException("This bill has no excess to refund.");
+
+        _db.FolioPayments.Add(new FolioPayment
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            FolioId = folio.Id,
+            PaymentMode = ResolveMode(paymentMode),
+            Amount = -credit,
+            Notes = Truncate($"Excess refunded: {why}", 250),
+            ReceivedAtUtc = DateTime.UtcNow,
+        });
         await _db.SaveChangesAsync(ct);
         return await BuildDtoAsync(folio.Id, ct);
     }

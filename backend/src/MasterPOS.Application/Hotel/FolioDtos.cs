@@ -39,6 +39,14 @@ public class FolioCorrectionRequest
     public string Reason { get; set; } = "";
 }
 
+/// <summary>Pays back a bill's excess credit (review D4) — reason mandatory,
+/// the tender to refund in optional (defaults to Cash).</summary>
+public class RefundExcessRequest
+{
+    public string Reason { get; set; } = "";
+    public string? PaymentMode { get; set; }
+}
+
 public class FolioDto
 {
     public Guid Id { get; set; }

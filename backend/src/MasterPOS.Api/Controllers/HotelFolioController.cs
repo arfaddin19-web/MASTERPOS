@@ -79,4 +79,14 @@ public class HotelFolioController : ControllerBase
         try { return Ok(await _folios.VoidAsync(id, request?.Reason ?? "", ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
+
+    /// <summary>Pays back a bill's excess credit (review D4) — reason
+    /// mandatory; POST so it rides the front-desk Create permission like the
+    /// other money-taking routes.</summary>
+    [HttpPost("folios/{id:guid}/refund-excess")]
+    public async Task<ActionResult<FolioDto>> RefundExcess(Guid id, [FromBody] RefundExcessRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _folios.RefundExcessAsync(id, request?.Reason ?? "", request?.PaymentMode, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 }

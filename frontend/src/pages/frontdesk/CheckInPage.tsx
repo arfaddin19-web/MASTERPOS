@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/AppShell';
 import { Banner, useBanner } from '../../components/Shared';
@@ -26,6 +26,16 @@ export function CheckInPage() {
 
   const selected: ReservationDto | null = arrivals.find((a) => a.id === selectedId) ?? null;
 
+  // F17 — arriving from a just-created same-day booking (?reservation=id):
+  // preselect it so the walk-in flow is New Booking → Check-in, no list hop.
+  // Ignored silently when the id isn't in today's arrivals (e.g. the business
+  // date differs) — the page then behaves exactly as before.
+  const [searchParams] = useSearchParams();
+  const preselectId = searchParams.get('reservation');
+  useEffect(() => {
+    if (preselectId && arrivals.some((a) => a.id === preselectId)) setSelectedId(preselectId);
+  }, [preselectId, arrivals]);
+
   const guestQuery = useQuery({
     queryKey: ['frontdesk-guest', selected?.guestId],
     queryFn: () => getGuest(selected!.guestId),
@@ -33,6 +43,10 @@ export function CheckInPage() {
   });
   const guest = guestQuery.data;
   const foreignPending = !!guest && !!guest.nationality && !guest.idNumber && !guest.visaNumber;
+  // F15 — a guest with NO id on file at all (the foreign chip already covers
+  // nationality-filled guests; this catches everyone else, e.g. quick-created
+  // domestic guests). Warning only, never blocking.
+  const idMissing = !!guest && !guest.idNumber && !foreignPending;
 
   // F9 — FX staleness: check-in silently applies the latest rate on or before
   // the arrival date, so a months-old rate converts the whole stay without a
@@ -186,6 +200,7 @@ export function CheckInPage() {
                 <div className="tbs">
                   <span className="pl" style={{ marginTop: 0 }}>{selected ? selected.reservationNumber : 'No guest selected'}</span>
                   {foreignPending ? <span className="pl am" style={{ marginTop: 0 }}>Foreign registration pending</span> : null}
+                  {idMissing ? <span className="pl am" style={{ marginTop: 0 }}>ID not on file</span> : null}
                   {isForeignStay && selected ? (
                     currencyRates.length === 0 ? (
                       <span className="pl rd" style={{ marginTop: 0 }}>No exchange rate — check-in will be refused</span>

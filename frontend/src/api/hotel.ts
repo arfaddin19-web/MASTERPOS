@@ -961,3 +961,8 @@ export async function voidFolio(folioId: string, reason: string) {
   const { data } = await apiClient.post<FolioDto>(`/hotel/folios/${folioId}/void`, { reason });
   return data;
 }
+/** Pays back a bill's excess credit (paid > charged) — reason mandatory. */
+export async function refundFolioExcess(folioId: string, reason: string, paymentMode?: string) {
+  const { data } = await apiClient.post<FolioDto>(`/hotel/folios/${folioId}/refund-excess`, { reason, paymentMode });
+  return data;
+}
