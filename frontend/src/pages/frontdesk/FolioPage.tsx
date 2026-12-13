@@ -5,6 +5,7 @@ import { AppShell } from '../../components/AppShell';
 import { Banner, useBanner } from '../../components/Shared';
 import {
   getFolioForStay,
+  getRoomBoard,
   postFolioCharge,
   addFolioPayment,
   settleFolio,
@@ -12,6 +13,8 @@ import {
   refundFolioPayment,
   voidFolio,
   refundFolioExcess,
+  extendRoomStay,
+  moveRoomStay,
   FOLIO_CHARGE_TYPES,
   FOLIO_PAYMENT_MODES,
   FOLIO_PAYMENT_MODE_LABELS,
@@ -48,6 +51,11 @@ export function FolioPage() {
   const [payMode, setPayMode] = useState('Cash');
   const [payAmount, setPayAmount] = useState('');
   const [payRef, setPayRef] = useState('');
+  const [moveMode, setMoveMode] = useState(false);
+
+  // Vacant rooms for the move picker — only fetched while picking.
+  const boardQuery = useQuery({ queryKey: ['frontdesk-room-board'], queryFn: getRoomBoard, enabled: moveMode });
+  const vacantRooms = (boardQuery.data ?? []).filter((r) => r.occupancy === 'Vacant' && r.roomNumber !== folio?.roomNumber);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['folio-stay', stayId] });
@@ -116,6 +124,20 @@ export function FolioPage() {
     onError: fail,
   });
 
+  // Stay changes (extend / move room) — the third leg of the stay lifecycle
+  // alongside check-in and settle & check out.
+  const extendStay = useMutation({
+    mutationFn: (expectedCheckOut: string) => extendRoomStay(stayId!, expectedCheckOut),
+    onSuccess: () => { invalidate(); succeed('Stay extended.'); },
+    onError: fail,
+  });
+
+  const moveStay = useMutation({
+    mutationFn: (roomId: string) => moveRoomStay(stayId!, roomId),
+    onSuccess: () => { invalidate(); succeed('Guest moved.'); setMoveMode(false); },
+    onError: fail,
+  });
+
   return (
     <AppShell title="Guest Bill" subtitle="Front desk — folio and settlement">
       <div className="hms-page">
@@ -137,6 +159,36 @@ export function FolioPage() {
                     <span className="pl">{day(folio.checkInDate)} – {day(folio.expectedCheckOut)}</span>
                   ) : null}
                   {folio.nightlyRate > 0 ? <span className="pl">{money(folio.nightlyRate)} per night</span> : null}
+                  {open ? (
+                    <>
+                      <button
+                        className="bt bo"
+                        title="Change the expected check-out date"
+                        disabled={extendStay.isPending}
+                        onClick={() => {
+                          const next = window.prompt('New expected check-out (yyyy-mm-dd):', folio.expectedCheckOut ?? '');
+                          if (next === null) return;
+                          if (!/^\d{4}-\d{2}-\d{2}$/.test(next.trim())) { fail(new Error('Use the format yyyy-mm-dd.')); return; }
+                          extendStay.mutate(next.trim());
+                        }}
+                      >
+                        Extend stay
+                      </button>
+                      {moveMode ? (
+                        <>
+                          {vacantRooms.length === 0 ? <span className="pl">No vacant rooms</span> : null}
+                          {vacantRooms.map((r) => (
+                            <button key={r.roomId} className="rm" title={`Move to ${r.roomNumber}`} onClick={() => moveStay.mutate(r.roomId)}>
+                              → {r.roomNumber}
+                            </button>
+                          ))}
+                          <button className="bt bo" onClick={() => setMoveMode(false)}>Cancel</button>
+                        </>
+                      ) : (
+                        <button className="bt bo" title="Move this guest to another room" onClick={() => setMoveMode(true)}>Move room</button>
+                      )}
+                    </>
+                  ) : null}
                 </div>
               </div>
 

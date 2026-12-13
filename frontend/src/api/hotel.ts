@@ -803,6 +803,16 @@ export async function getRoomTypeAvailability(from: string, to: string) {
   const { data } = await apiClient.get<RoomTypeAvailabilityDto[]>('/hotel/front-desk/availability', { params: { from, to } });
   return data;
 }
+/** Stay change: push the expected check-out out (keeps the booking in step). */
+export async function extendRoomStay(stayId: string, expectedCheckOut: string) {
+  const { data } = await apiClient.post<RoomStayDto>(`/hotel/front-desk/stays/${stayId}/extend`, { expectedCheckOut });
+  return data;
+}
+/** Stay change: move the in-house guest to another vacant, clean room. */
+export async function moveRoomStay(stayId: string, roomId: string) {
+  const { data } = await apiClient.post<RoomStayDto>(`/hotel/front-desk/stays/${stayId}/move`, { roomId });
+  return data;
+}
 
 export async function getOccupancyReport(from: string, to: string) {
   const { data } = await apiClient.get<OccupancyReportDto>('/hotel/reports/occupancy', { params: { from, to } });

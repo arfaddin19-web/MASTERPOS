@@ -454,6 +454,23 @@ refused with a clear message, because a settled bill is permanent.
   clean/dirty pill after clearing.
 - Every change toasts `Room updated.`
 
+### 6.6 Stay changes (extend / move / end early)
+While the bill is **Open**, the Guest Bill header carries two actions:
+
+- **Extend stay** — prompts for a new expected check-out (`yyyy-mm-dd`; must
+  be later than the current date and in the future). It moves the stay **and
+  the booking's departure together**, so availability and the occupancy
+  reports follow the new date.
+- **Move room** — shows the **vacant, clean** rooms as chips; click one to
+  move the guest. The bill follows (its room number changes), the old room
+  becomes **Vacant + Dirty** for housekeeping, the new room becomes
+  **Occupied**. Occupied rooms and rooms not yet cleaned are refused, as is
+  moving to the room the guest is already in.
+- **End stay early** — just settle at the bill (§6.3) or check out (§8)
+  before the expected date; the booking's departure **closes to the day the
+  guest actually leaves**, so reports count only the nights kept (a same-day
+  in-out keeps the earliest legal date: departure = arrival + 1).
+
 ---
 
 ## 7. Night audit — closing the business day
@@ -540,6 +557,10 @@ The header pill reads **"N item(s) to resolve"** (amber) or
 **After departure:** the room shows as **Vacant dirty** on the Room Board →
 housekeeping **Mark clean** (→ Vacant clean) → optionally **Mark inspected** →
 the room is bookable again.
+
+**Leaving early?** Settle here before the expected date — the booking's
+departure closes to the day the guest actually leaves (§6.6), so occupancy
+and revenue count only the nights kept.
 
 ---
 

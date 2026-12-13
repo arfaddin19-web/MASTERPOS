@@ -140,6 +140,18 @@ public class WaiveCancellationFeeRequest
     public string Reason { get; set; } = null!;
 }
 
+/// <summary>Stay change: push the expected check-out out (extend).</summary>
+public class ExtendStayRequest
+{
+    public DateOnly ExpectedCheckOut { get; set; }
+}
+
+/// <summary>Stay change: move the in-house guest to another room.</summary>
+public class MoveStayRequest
+{
+    public Guid RoomId { get; set; }
+}
+
 /// <summary>Room-type availability over a date range — the WORST night's
 /// demand (in-house stays + Tentative/Confirmed reservations) against the
 /// type's active rooms, minus out-of-order ones. Bookings used to discover

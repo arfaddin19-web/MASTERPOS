@@ -56,17 +56,27 @@ that verification pass.
 | D3 | **Advance on cancel/no-show — CONFIRMED 12/13: keep current flows.** The fee stays a recorded amount on the booking (shown as `Fee …` + in the Cancellations report), collected manually via the advance flow (§4.3) and waivable with a reason (F8). No auto-deduction from advances. |
 | D4 | ~~Overpayment/change~~ **FIXED 12/13** | Settle records only the balance and shows **Change due** (F10), and the new **Refund excess** action pays back a negative balance: `POST folios/{id}/refund-excess` (reason mandatory, tender from the UI's payment-mode chips) posts ONE negative payment for exactly the credit, balance → 0; refuses on closed folios or when there's no excess. UI: **Excess credit / Refund excess** row on the bill. Pinned by `HotelFolioCorrectionTests.Refunding_the_excess_pays_back_only_the_surplus`. Remaining half: advance refunds are still pre-check-in only (documented in manual §6.3). |
 
-## 3. Feature requests — not built at all (Round-1 section 3, grep-verified absent)
+## 3. Feature tier — build order (user-selected 12/13, in progress)
 
-Master folio (one folio per room / pointer) · service-charge setting ·
-minibar check at check-out · city-ledger invoicing for "Credit to company" ·
-stay changes (extend / move room — early end exists via Settle) · guest
-category presets + nationality→category mapping (SAARC) · housekeeping staff
-app / check-out notification · (from competitive benchmark §8: channel
-manager, booking engine, payment gateway, e-check-in, staff mobile apps,
-banquet, automated notifications).
+Selected order: **stay changes → billing completeness → city ledger →
+booking engine → banquet → notifications**. Status:
 
-These are a separate product tier — scope separately from the finish push.
+- **✅ Stay changes — SHIPPED 12/13:** extend (stay + booking departure
+  together), move room (folio's denormalised number, board statuses,
+  vacant+clean target guard) and end-early (check-out closes the booking's
+  departure to today, clamped by `CK_Reservations_Dates`). UI: Guest Bill
+  header buttons. Pinned by `HotelStayChangeTests` (3).
+- ⬜ Billing completeness — service-charge setting + minibar check at check-out.
+- ⬜ City ledger — "Credit to company" → per-stay invoice on the company account.
+- ⬜ Booking engine — self-hosted public availability + booking page.
+- ⬜ Banquet module — halls/packages/bookings (the dropped tables rebuilt).
+- ⬜ Notifications + ops polish — in-app centre (SMS/WhatsApp needs a gateway
+  provider decision).
+- Still out of scope (need external accounts/credentials): payment gateway
+  (eSewa/Khalti merchant), channel manager (OTA partner APIs), true e-check-in
+  (hardware/QR kiosk), staff mobile apps.
+- Also parked: master folio · guest-category presets/nationality mapping
+  (SAARC) · housekeeping staff app.
 
 ## 4. Verified code facts (the "could not be checked here" of Round 2)
 

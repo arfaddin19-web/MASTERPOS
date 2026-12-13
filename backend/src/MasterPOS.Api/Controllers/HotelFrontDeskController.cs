@@ -127,6 +127,21 @@ public class HotelFrontDeskController : ControllerBase
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    // ---- Stay changes (extend / move room / end early = settle & check out)
+    [HttpPost("front-desk/stays/{stayId:guid}/extend")]
+    public async Task<ActionResult<RoomStayDto>> ExtendStay(Guid stayId, [FromBody] ExtendStayRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _frontDesk.ExtendStayAsync(stayId, request.ExpectedCheckOut, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("front-desk/stays/{stayId:guid}/move")]
+    public async Task<ActionResult<RoomStayDto>> MoveRoom(Guid stayId, [FromBody] MoveStayRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _frontDesk.MoveRoomAsync(stayId, request.RoomId, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     // ---- Advances (money taken against a booking before arrival) ----------
     [HttpGet("reservations/{id:guid}/advances")]
     public async Task<ActionResult<IReadOnlyList<ReservationPaymentDto>>> ListReservationAdvances(Guid id, CancellationToken ct = default)

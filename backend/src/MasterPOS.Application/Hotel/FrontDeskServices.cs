@@ -610,6 +610,15 @@ public interface IHotelFrontDeskService
     /// counts so two holds can't both sell the same room) against the type's
     /// ACTIVE rooms, minus out-of-order ones (review F11).</summary>
     Task<IReadOnlyList<RoomTypeAvailabilityDto>> GetAvailabilityAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>Stay change — push the expected check-out out. Keeps the
+    /// booking's departure in step (occupancy reads Reservation.DepartureDate).</summary>
+    Task<RoomStayDto> ExtendStayAsync(Guid stayId, DateOnly expectedCheckOut, CancellationToken ct = default);
+
+    /// <summary>Stay change — move the in-house guest to another vacant, clean
+    /// room. The folio follows (its room number is denormalised), the old room
+    /// becomes Vacant + Dirty, the booking's room line follows when set.</summary>
+    Task<RoomStayDto> MoveRoomAsync(Guid stayId, Guid roomId, CancellationToken ct = default);
 }
 
 public class HotelFrontDeskService : IHotelFrontDeskService
@@ -884,7 +893,21 @@ public class HotelFrontDeskService : IHotelFrontDeskService
             if (!stillInHouse)
             {
                 var reservation = await _db.Reservations.FirstOrDefaultAsync(r => r.Id == stay.ReservationId && r.CompanyId == _currentUser.CompanyId && !r.IsDeleted, ct);
-                if (reservation != null) reservation.Status = ReservationStatus.CheckedOut;
+                if (reservation != null)
+                {
+                    reservation.Status = ReservationStatus.CheckedOut;
+                    // Ending the stay EARLY (or on time) closes the booking's
+                    // departure to today: occupancy and revenue then count only
+                    // the nights actually kept — the audit never posted the
+                    // unused ones. A LATE departure keeps its original date
+                    // (those nights were never posted either, so reports stay
+                    // aligned with the charges on the bill).
+                    // CK_Reservations_Dates demands Departure > Arrival, so a
+                    // same-day in-out clamps to the earliest legal date.
+                    var today = DateOnly.FromDateTime(DateTime.Today);
+                    var closedTo = today > reservation.ArrivalDate ? today : reservation.ArrivalDate.AddDays(1);
+                    if (reservation.DepartureDate > closedTo) reservation.DepartureDate = closedTo;
+                }
             }
         }
 
@@ -966,6 +989,100 @@ public class HotelFrontDeskService : IHotelFrontDeskService
             });
         }
         return result;
+    }
+
+    public async Task<RoomStayDto> ExtendStayAsync(Guid stayId, DateOnly expectedCheckOut, CancellationToken ct = default)
+    {
+        var stay = await _db.RoomStays
+            .FirstOrDefaultAsync(st => st.Id == stayId && st.CompanyId == _currentUser.CompanyId && !st.IsDeleted, ct)
+            ?? throw new AppException("Stay not found.");
+        if (stay.Status != RoomStayStatus.InHouse) throw new AppException("Only an in-house stay can be extended.");
+        if (expectedCheckOut <= stay.ExpectedCheckOut)
+            throw new AppException("The new check-out date must be after the current one.");
+        if (expectedCheckOut <= DateOnly.FromDateTime(DateTime.Today))
+            throw new AppException("The new check-out date must be in the future.");
+
+        stay.ExpectedCheckOut = expectedCheckOut;
+
+        // Keep the booking in step: occupancy and revenue read
+        // Reservation.DepartureDate, not the stay. Never SHORTEN it — a booking
+        // that already runs later than the stay stays as it is.
+        if (stay.ReservationId.HasValue)
+        {
+            var reservation = await _db.Reservations.FirstOrDefaultAsync(
+                r => r.Id == stay.ReservationId.Value && r.CompanyId == _currentUser.CompanyId && !r.IsDeleted, ct);
+            if (reservation != null && reservation.DepartureDate < expectedCheckOut)
+                reservation.DepartureDate = expectedCheckOut;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        var roomNumber = await _db.Rooms.Where(r => r.Id == stay.RoomId).Select(r => r.RoomNumber).FirstOrDefaultAsync(ct) ?? "";
+        return ToStayDto(stay, roomNumber);
+    }
+
+    public async Task<RoomStayDto> MoveRoomAsync(Guid stayId, Guid roomId, CancellationToken ct = default)
+    {
+        var stay = await _db.RoomStays
+            .FirstOrDefaultAsync(st => st.Id == stayId && st.CompanyId == _currentUser.CompanyId && !st.IsDeleted, ct)
+            ?? throw new AppException("Stay not found.");
+        if (stay.Status != RoomStayStatus.InHouse) throw new AppException("Only an in-house guest can be moved.");
+        if (roomId == stay.RoomId) throw new AppException("The guest is already in that room.");
+
+        var target = await _db.Rooms.FirstOrDefaultAsync(
+                r => r.Id == roomId && r.CompanyId == _currentUser.CompanyId && !r.IsDeleted && r.IsActive, ct)
+            ?? throw new AppException("Room not found.");
+
+        var targetStatus = await _db.RoomStatuses.FirstOrDefaultAsync(
+            s => s.RoomId == roomId && s.CompanyId == _currentUser.CompanyId && !s.IsDeleted, ct);
+        if (targetStatus != null && targetStatus.Occupancy != RoomOccupancyStatus.Vacant)
+            throw new AppException("That room is not vacant.");
+        if (targetStatus != null && targetStatus.Housekeeping == RoomHousekeepingStatus.Dirty)
+            throw new AppException("That room has not been cleaned yet.");
+
+        var oldRoomId = stay.RoomId;
+        stay.RoomId = target.Id;
+
+        // The folio's room number is denormalised — the bill must follow the
+        // guest, or it would keep printing the old room forever.
+        var folio = await _db.Folios.FirstOrDefaultAsync(
+            f => f.RoomStayId == stay.Id && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct);
+        if (folio != null) folio.RoomNumber = target.RoomNumber;
+
+        // The booking's room line follows too, when check-in assigned one.
+        if (stay.ReservationId.HasValue)
+        {
+            var line = await _db.ReservationRooms.FirstOrDefaultAsync(
+                rr => rr.ReservationId == stay.ReservationId.Value && rr.RoomId == oldRoomId
+                    && rr.CompanyId == _currentUser.CompanyId && !rr.IsDeleted, ct);
+            if (line != null) line.RoomId = target.Id;
+        }
+
+        // Old room: free + needs cleaning (the guest's things just left it).
+        var oldStatus = await _db.RoomStatuses.FirstOrDefaultAsync(
+            s => s.RoomId == oldRoomId && s.CompanyId == _currentUser.CompanyId && !s.IsDeleted, ct);
+        if (oldStatus != null)
+        {
+            oldStatus.Occupancy = RoomOccupancyStatus.Vacant;
+            oldStatus.Housekeeping = RoomHousekeepingStatus.Dirty;
+            oldStatus.CurrentStayId = null;
+        }
+
+        // New room: occupied by this stay.
+        if (targetStatus == null)
+        {
+            targetStatus = new RoomStatus
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = _currentUser.CompanyId,
+                RoomId = target.Id,
+            };
+            _db.RoomStatuses.Add(targetStatus);
+        }
+        targetStatus.Occupancy = RoomOccupancyStatus.Occupied;
+        targetStatus.CurrentStayId = stay.Id;
+
+        await _db.SaveChangesAsync(ct);
+        return ToStayDto(stay, target.RoomNumber);
     }
 
     private async Task<RoomStatus> GetOrCreateStatusAsync(Guid roomId, CancellationToken ct)
