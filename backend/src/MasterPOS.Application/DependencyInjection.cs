@@ -36,6 +36,11 @@ public static class DependencyInjection
         services.AddScoped<ISetupService, SetupService>();
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IUserService, UserService>();
+        // Self-service password reset by emailed OTP (anonymous endpoint).
+        // SmtpOptions and the sender are singletons -- both wrap configuration,
+        // not per-request state.
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
 
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IProductCategoryService, ProductCategoryService>();
@@ -124,6 +129,7 @@ public static class DependencyInjection
         services.AddScoped<IHotelFrontDeskService, HotelFrontDeskService>();
         services.AddScoped<IHotelHousekeepingService, HotelHousekeepingService>();
         services.AddScoped<IHotelNightAuditService, HotelNightAuditService>();
+        services.AddScoped<IHotelCityLedgerService, HotelCityLedgerService>();
 
         // Hotel / HMS — Reports
         services.AddScoped<IHotelReportService, HotelReportService>();

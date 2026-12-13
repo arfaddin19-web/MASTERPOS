@@ -1220,6 +1220,71 @@ namespace MasterPOS.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MasterPOS.Domain.Hotel.CityLedgerReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("ModifiedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PaymentMode")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "PartyId")
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("CityLedgerReceipts", "Hotel", t =>
+                        {
+                            t.HasCheckConstraint("CK_CityLedgerReceipts_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_CityLedgerReceipts_Mode", "[PaymentMode] IN (N'Cash', N'Card', N'Qr', N'Company', N'Bank', N'Other')");
+                        });
+                });
+
             modelBuilder.Entity("MasterPOS.Domain.Hotel.Currency", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1611,6 +1676,9 @@ namespace MasterPOS.Infrastructure.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CompanyPartyId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -8229,6 +8297,15 @@ namespace MasterPOS.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("MasterPOS.Domain.Hotel.CancellationPolicy", b =>
+                {
+                    b.HasOne("MasterPOS.Domain.Core.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MasterPOS.Domain.Hotel.CityLedgerReceipt", b =>
                 {
                     b.HasOne("MasterPOS.Domain.Core.Company", null)
                         .WithMany()

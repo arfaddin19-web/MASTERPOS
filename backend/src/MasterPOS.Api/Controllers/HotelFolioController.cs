@@ -86,7 +86,7 @@ public class HotelFolioController : ControllerBase
     [HttpPost("folios/{id:guid}/refund-excess")]
     public async Task<ActionResult<FolioDto>> RefundExcess(Guid id, [FromBody] RefundExcessRequest request, CancellationToken ct = default)
     {
-        try { return Ok(await _folios.RefundExcessAsync(id, request?.Reason ?? "", request?.PaymentMode, ct)); }
+        try { return Ok(await _folios.RefundExcessAsync(id, request?.Reason ?? "", request?.PaymentMode, request?.CompanyPartyId, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 }

@@ -45,6 +45,8 @@ public class RefundExcessRequest
 {
     public string Reason { get; set; } = "";
     public string? PaymentMode { get; set; }
+    /// <summary>Required when PaymentMode is "Company".</summary>
+    public Guid? CompanyPartyId { get; set; }
 }
 
 public class FolioDto
@@ -108,6 +110,9 @@ public class AddFolioPaymentRequest
     public decimal Amount { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Required when PaymentMode is "Company" — the corporate account
+    /// the charge goes to (city ledger).</summary>
+    public Guid? CompanyPartyId { get; set; }
 }
 
 public class SettleFolioRequest
@@ -118,4 +123,7 @@ public class SettleFolioRequest
     public string? Notes { get; set; }
     /// <summary>Required when the company has MinibarCheckRequired on.</summary>
     public bool MinibarChecked { get; set; }
+    /// <summary>Required when PaymentMode is "Company" — the city-ledger
+    /// account the settlement is charged to.</summary>
+    public Guid? CompanyPartyId { get; set; }
 }

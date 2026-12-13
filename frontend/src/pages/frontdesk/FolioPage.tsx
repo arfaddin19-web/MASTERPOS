@@ -19,6 +19,7 @@ import {
   FOLIO_PAYMENT_MODES,
   FOLIO_PAYMENT_MODE_LABELS,
 } from '../../api/hotel';
+import { listParties } from '../../api/masters';
 
 function money(n: number) {
   return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,7 +52,17 @@ export function FolioPage() {
   const [payMode, setPayMode] = useState('Cash');
   const [payAmount, setPayAmount] = useState('');
   const [payRef, setPayRef] = useState('');
+  const [companyPartyId, setCompanyPartyId] = useState('');
   const [moveMode, setMoveMode] = useState(false);
+
+  // The city-ledger account for a "Company" tender — fetched only when the
+  // chip is picked.
+  const companiesQuery = useQuery({
+    queryKey: ['parties-customer'],
+    queryFn: () => listParties({ partyType: 'Customer', activeOnly: true }),
+    enabled: !!folio && open && payMode === 'Company',
+  });
+  const companyTenderNeedsParty = payMode === 'Company' && !companyPartyId;
 
   // Vacant rooms for the move picker — only fetched while picking.
   const boardQuery = useQuery({ queryKey: ['frontdesk-room-board'], queryFn: getRoomBoard, enabled: moveMode });
@@ -80,6 +91,7 @@ export function FolioPage() {
       paymentMode: payMode,
       amount: Number(payAmount) || 0,
       reference: payRef.trim() || null,
+      companyPartyId: payMode === 'Company' ? companyPartyId || null : null,
     }),
     onSuccess: () => { invalidate(); succeed('Payment recorded.'); setPayAmount(''); setPayRef(''); },
     onError: fail,
@@ -91,6 +103,7 @@ export function FolioPage() {
       amount: Number(payAmount) || 0,
       reference: payRef.trim() || null,
       minibarChecked: folio!.minibarCheckRequired,
+      companyPartyId: payMode === 'Company' ? companyPartyId || null : null,
     }),
     onSuccess: () => { invalidate(); succeed('Bill settled and guest checked out.'); navigate('/front-desk/check-out'); },
     onError: fail,
@@ -124,7 +137,8 @@ export function FolioPage() {
   });
 
   const refundExcess = useMutation({
-    mutationFn: (reason: string) => refundFolioExcess(folio!.id, reason, payMode),
+    mutationFn: (reason: string) => refundFolioExcess(
+      folio!.id, reason, payMode, payMode === 'Company' ? companyPartyId || null : null),
     onSuccess: () => { invalidate(); succeed('Excess refunded.'); },
     onError: fail,
   });
@@ -356,6 +370,20 @@ export function FolioPage() {
                       <label>Amount</label>
                       <input className="input" type="number" min={0} value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
                     </div>
+                    {payMode === 'Company' ? (
+                      <div className="field">
+                        <label>Company (city ledger)</label>
+                        <select className="input" value={companyPartyId} onChange={(e) => setCompanyPartyId(e.target.value)}>
+                          <option value="">— select company —</option>
+                          {(companiesQuery.data ?? []).map((p) => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                        <small className="muted" style={{ fontSize: 11 }}>
+                          Charged to this company's city-ledger account and collected later from the City Ledger screen.
+                        </small>
+                      </div>
+                    ) : null}
                     <div className="field">
                       <label>Reference (optional)</label>
                       <input className="input" value={payRef} onChange={(e) => setPayRef(e.target.value)} />
@@ -366,12 +394,16 @@ export function FolioPage() {
                         <span className="mono">{money((Number(payAmount) || 0) - folio.balance)}</span>
                       </div>
                     ) : null}
-                    <button className={`bt${(Number(payAmount) || 0) > 0 ? '' : ' dis'}`} disabled={(Number(payAmount) || 0) <= 0 || addPayment.isPending} onClick={() => addPayment.mutate()}>
+                    <button
+                      className={`bt${(Number(payAmount) || 0) > 0 && !companyTenderNeedsParty ? '' : ' dis'}`}
+                      disabled={(Number(payAmount) || 0) <= 0 || addPayment.isPending || companyTenderNeedsParty}
+                      onClick={() => addPayment.mutate()}
+                    >
                       {addPayment.isPending ? 'Saving…' : 'Add payment'}
                     </button>
                     <button
                       className="bt bo"
-                      disabled={(Number(payAmount) || 0) < folio.balance || settle.isPending}
+                      disabled={(Number(payAmount) || 0) < folio.balance || settle.isPending || companyTenderNeedsParty}
                       onClick={() => {
                         // Hotel billing gate: the company can require a minibar
                         // check before any bill settles (enforced server-side

@@ -30,7 +30,7 @@ public interface IHotelFolioService
     /// <summary>Pays back a bill's EXCESS credit (paid &gt; charged) with a
     /// linked negative payment — reason mandatory, tender chosen by the caller
     /// (review D4). Only while the folio is open; a settled bill is closed.</summary>
-    Task<FolioDto> RefundExcessAsync(Guid folioId, string reason, string? paymentMode, CancellationToken ct = default);
+    Task<FolioDto> RefundExcessAsync(Guid folioId, string reason, string? paymentMode, Guid? companyPartyId, CancellationToken ct = default);
 
     /// <summary>Posts the room-night charges for every in-house folio up to and
     /// including the business date being closed. Idempotent per night; called
@@ -253,12 +253,16 @@ public class HotelFolioService : IHotelFolioService
         if (folio.Status != FolioStatus.Open) throw new AppException("This folio is closed.");
         if (request.Amount <= 0) throw new AppException("Payment amount must be greater than zero.");
 
+        var mode = ResolveMode(request.PaymentMode);
+        var companyPartyId = await ResolveCompanyPartyAsync(mode, request.CompanyPartyId, ct);
+
         _db.FolioPayments.Add(new FolioPayment
         {
             Id = Guid.NewGuid(),
             CompanyId = _currentUser.CompanyId,
             FolioId = folio.Id,
-            PaymentMode = ResolveMode(request.PaymentMode),
+            PaymentMode = mode,
+            CompanyPartyId = companyPartyId,
             Amount = request.Amount,
             Reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim(),
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
@@ -300,12 +304,15 @@ public class HotelFolioService : IHotelFolioService
         if (request.Amount > 0 && balance > Tolerance)
         {
             applied = Math.Min(request.Amount, balance);
+            var settleMode = ResolveMode(request.PaymentMode);
+            var settleParty = await ResolveCompanyPartyAsync(settleMode, request.CompanyPartyId, ct);
             _db.FolioPayments.Add(new FolioPayment
             {
                 Id = Guid.NewGuid(),
                 CompanyId = _currentUser.CompanyId,
                 FolioId = folio.Id,
-                PaymentMode = ResolveMode(request.PaymentMode),
+                PaymentMode = settleMode,
+                CompanyPartyId = settleParty,
                 Amount = applied,
                 Reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim(),
                 Notes = "Settlement",
@@ -387,6 +394,20 @@ public class HotelFolioService : IHotelFolioService
 
     private static FolioPaymentMode ResolveMode(string? mode)
         => string.IsNullOrWhiteSpace(mode) ? FolioPaymentMode.Cash : HotelEnum.Parse<FolioPaymentMode>(mode, "payment mode");
+
+    /// <summary>A Company-mode payment must name the corporate account it is
+    /// charged to (the city ledger sums per party); every other mode ignores
+    /// the field.</summary>
+    private async Task<Guid?> ResolveCompanyPartyAsync(FolioPaymentMode mode, Guid? partyId, CancellationToken ct)
+    {
+        if (mode != FolioPaymentMode.Company) return null;
+        if (partyId is null)
+            throw new AppException("Choose the company this bill is being charged to.");
+        var exists = await _db.Parties.AnyAsync(
+            p => p.Id == partyId && p.CompanyId == _currentUser.CompanyId && !p.IsDeleted, ct);
+        if (!exists) throw new AppException("Company not found.");
+        return partyId;
+    }
 
     private async Task<Folio> OwnedAsync(Guid folioId, CancellationToken ct)
         => await _db.Folios.FirstOrDefaultAsync(f => f.Id == folioId && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct)
@@ -485,6 +506,7 @@ public class HotelFolioService : IHotelFolioService
             CompanyId = _currentUser.CompanyId,
             FolioId = folio.Id,
             PaymentMode = payment.PaymentMode,
+            CompanyPartyId = payment.CompanyPartyId,
             Amount = -payment.Amount,
             Reference = payment.Reference,
             Notes = Truncate(why, 250),
@@ -516,7 +538,7 @@ public class HotelFolioService : IHotelFolioService
     /// balance returns to zero — the drawer's cash-out and the folio agree.
     /// Reason is mandatory like every other correction; only an OPEN folio can
     /// be corrected (a settled bill is closed history).</summary>
-    public async Task<FolioDto> RefundExcessAsync(Guid folioId, string reason, string? paymentMode, CancellationToken ct = default)
+    public async Task<FolioDto> RefundExcessAsync(Guid folioId, string reason, string? paymentMode, Guid? companyPartyId, CancellationToken ct = default)
     {
         var why = RequireReason(reason);
         var folio = await OwnedAsync(folioId, ct);
@@ -531,12 +553,15 @@ public class HotelFolioService : IHotelFolioService
         var credit = paid - charged;
         if (credit <= Tolerance) throw new AppException("This bill has no excess to refund.");
 
+        var refundMode = ResolveMode(paymentMode);
+        var refundParty = await ResolveCompanyPartyAsync(refundMode, companyPartyId, ct);
         _db.FolioPayments.Add(new FolioPayment
         {
             Id = Guid.NewGuid(),
             CompanyId = _currentUser.CompanyId,
             FolioId = folio.Id,
-            PaymentMode = ResolveMode(paymentMode),
+            PaymentMode = refundMode,
+            CompanyPartyId = refundParty,
             Amount = -credit,
             Notes = Truncate($"Excess refunded: {why}", 250),
             ReceivedAtUtc = DateTime.UtcNow,

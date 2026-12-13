@@ -37,6 +37,7 @@ import { CheckInPage } from './pages/frontdesk/CheckInPage';
 import { NewBookingPage } from './pages/frontdesk/NewBookingPage';
 import { HousekeepingPage } from './pages/frontdesk/HousekeepingPage';
 import { NightAuditPage } from './pages/frontdesk/NightAuditPage';
+import { CityLedgerPage } from './pages/frontdesk/CityLedgerPage';
 import { ReservationEditPage } from './pages/frontdesk/ReservationEditPage';
 import { CheckOutPage } from './pages/frontdesk/CheckOutPage';
 import { FolioPage } from './pages/frontdesk/FolioPage';
@@ -190,6 +191,7 @@ export default function App() {
       <Route path="/front-desk/new-booking" element={<RequireAuth feature="HotelReservation"><NewBookingPage /></RequireAuth>} />
       <Route path="/front-desk/housekeeping" element={<RequireAuth feature="HotelHousekeeping"><HousekeepingPage /></RequireAuth>} />
       <Route path="/front-desk/night-audit" element={<RequireAuth feature="HotelNightAudit"><NightAuditPage /></RequireAuth>} />
+      <Route path="/front-desk/city-ledger" element={<RequireAuth feature="HotelFrontDesk"><CityLedgerPage /></RequireAuth>} />
 
       {/* Transactions */}
       <Route path="/transactions/purchase" element={<RequireAuth feature="Purchase"><TransactionsPurchasePage /></RequireAuth>} />

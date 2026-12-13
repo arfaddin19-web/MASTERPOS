@@ -70,6 +70,13 @@ public class FolioPayment : CompanyOwnedEntity
     public DateTime ReceivedAtUtc { get; set; } = DateTime.UtcNow;
     public string? Notes { get; set; }
 
+    /// <summary>The corporate account this payment is charged to — set (and
+    /// required) only for <see cref="FolioPaymentMode.Company"/> payments;
+    /// it is what the city ledger sums per party. Soft link on purpose: a
+    /// party can be renamed without breaking the ledger, and the sum never
+    /// depends on the party row still existing.</summary>
+    public Guid? CompanyPartyId { get; set; }
+
     /// <summary>The payment this row refunds — a refund is a NEGATIVE payment
     /// against the same folio, linked to its original so a payment can only be
     /// refunded once.</summary>

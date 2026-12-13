@@ -490,6 +490,24 @@ While the bill is **Open**, the Guest Bill header carries two actions:
   guest actually leaves**, so reports count only the nights kept (a same-day
   in-out keeps the earliest legal date: departure = arrival + 1).
 
+### 6.7 City Ledger — `Front Desk → City Ledger`
+The corporate-account side of **"Credit to company"**:
+
+- **Charging a company:** on a guest bill, pick the **Company** payment
+  chip — a **Company (city ledger)** dropdown appears and is required.
+  Choose the company; the payment is charged to that company's account
+  instead of being treated as money in hand.
+- **The ledger screen** lists every company with activity:
+  **Charged · Received · Outstanding** (most-owed first). **Open** a company
+  to see its entries: each *Charged* line is a guest bill (with its room),
+  each *Received* line a receipt.
+- **Recording a receipt:** when the company actually pays (cash, bank
+  transfer, QR…), enter the amount and tender on the open company's panel →
+  **Record receipt**. The receipt cannot exceed the outstanding balance, and
+  cannot be taken in *Company* mode (that would cancel itself out).
+- Deleting a company does not erase its debt — it stays as
+  *(removed company)* until settled.
+
 ---
 
 ## 7. Night audit — closing the business day
@@ -683,6 +701,7 @@ Notes:
 | Check-out | `/front-desk/check-out` |
 | Guest Bills (list) | `/front-desk/folios` |
 | Guest Bill (detail) | `/front-desk/folio/:stayId` |
+| City Ledger | `/front-desk/city-ledger` |
 | Housekeeping | `/front-desk/housekeeping` |
 | Night Audit | `/front-desk/night-audit` |
 | Reports | `/hotel/reports/:reportId?` |

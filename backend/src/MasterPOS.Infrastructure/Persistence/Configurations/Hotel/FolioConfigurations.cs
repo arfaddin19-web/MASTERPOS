@@ -98,3 +98,27 @@ public class FolioPaymentConfiguration : IEntityTypeConfiguration<FolioPayment>
         b.HasIndex(e => e.FolioId);
     }
 }
+
+public class CityLedgerReceiptConfiguration : IEntityTypeConfiguration<CityLedgerReceipt>
+{
+    public void Configure(EntityTypeBuilder<CityLedgerReceipt> b)
+    {
+        b.ToTable("CityLedgerReceipts", "Hotel", t =>
+        {
+            t.HasCheckConstraint("CK_CityLedgerReceipts_Mode",
+                "[PaymentMode] IN (N'Cash', N'Card', N'Qr', N'Company', N'Bank', N'Other')");
+            t.HasCheckConstraint("CK_CityLedgerReceipts_Amount", "[Amount] > 0");
+        });
+        b.HasKey(e => e.Id);
+        b.Property(e => e.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.Property(e => e.PaymentMode).HasConversion<string>().HasMaxLength(15).IsRequired();
+        b.Property(e => e.Reference).HasMaxLength(100);
+        b.Property(e => e.ReceivedAtUtc).HasColumnType("datetime2(3)");
+        b.Property(e => e.Notes).HasMaxLength(250);
+        HotelConfigHelpers.ApplyAudit(b);
+
+        b.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.CompanyId, e.PartyId }).HasFilter("[IsDeleted] = 0");
+    }
+}

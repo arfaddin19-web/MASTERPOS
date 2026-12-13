@@ -936,6 +936,8 @@ export interface AddFolioPaymentRequest {
   amount: number;
   reference?: string | null;
   notes?: string | null;
+  /** Required when paymentMode is "Company" — the city-ledger account. */
+  companyPartyId?: string | null;
 }
 export interface SettleFolioRequest {
   paymentMode?: string | null;
@@ -944,6 +946,8 @@ export interface SettleFolioRequest {
   notes?: string | null;
   /** Required when the company has the minibar check on. */
   minibarChecked?: boolean;
+  /** Required when paymentMode is "Company" — the city-ledger account. */
+  companyPartyId?: string | null;
 }
 
 export async function listFolios(status?: string) {
@@ -981,7 +985,39 @@ export async function voidFolio(folioId: string, reason: string) {
   return data;
 }
 /** Pays back a bill's excess credit (paid > charged) — reason mandatory. */
-export async function refundFolioExcess(folioId: string, reason: string, paymentMode?: string) {
-  const { data } = await apiClient.post<FolioDto>(`/hotel/folios/${folioId}/refund-excess`, { reason, paymentMode });
+export async function refundFolioExcess(folioId: string, reason: string, paymentMode?: string, companyPartyId?: string | null) {
+  const { data } = await apiClient.post<FolioDto>(`/hotel/folios/${folioId}/refund-excess`, { reason, paymentMode, companyPartyId });
+  return data;
+}
+
+// ---- City ledger (corporate accounts) -------------------------------------
+export interface CityLedgerRowDto {
+  partyId: string;
+  partyName: string;
+  charged: number;
+  received: number;
+  outstanding: number;
+}
+export interface CityLedgerEntryDto {
+  atUtc: string;
+  kind: 'Charged' | 'Received';
+  amount: number;
+  paymentMode: string | null;
+  reference: string | null;
+  roomNumber: string | null;
+}
+export async function getCityLedger() {
+  const { data } = await apiClient.get<CityLedgerRowDto[]>('/hotel/city-ledger');
+  return data;
+}
+export async function getCityLedgerEntries(partyId: string) {
+  const { data } = await apiClient.get<CityLedgerEntryDto[]>(`/hotel/city-ledger/${partyId}/entries`);
+  return data;
+}
+export async function addCityLedgerReceipt(
+  partyId: string,
+  body: { amount: number; paymentMode: string; reference?: string | null; notes?: string | null },
+) {
+  const { data } = await apiClient.post<CityLedgerRowDto>(`/hotel/city-ledger/${partyId}/receipts`, body);
   return data;
 }

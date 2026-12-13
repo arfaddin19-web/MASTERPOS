@@ -79,7 +79,19 @@ booking engine → banquet → notifications**. Status:
   `MinibarChecked` on settle + staff confirm prompt). UI: Settings → Modules
   → Hotel billing (IS_HOTEL), service row + prompt on the bill. Pinned by
   `HotelBillingSettingsTests` (2, throwaway DBs — settings are company-wide).
-- ⬜ City ledger — "Credit to company" → per-stay invoice on the company account.
+- ⬜ **City ledger — SHIPPED 12/13:** `Hotel.FolioPayments.CompanyPartyId`
+  (required for Company-mode tenders, validated against the party master) +
+  new `Hotel.CityLedgerReceipts` (migration `20261213150425_AddCityLedger`,
+  string-enum + CHECK per hotel convention, applied to BOTH live DBs — first
+  attempt created the table in `dbo` because the entity had no configuration;
+  repaired by dropping it, adding `CityLedgerReceiptConfiguration`
+  (`ToTable(…, "Hotel")` + Company FK + PartyId index) and regenerating).
+  Endpoints `api/hotel/city-ledger` (list / entries / receipts; segment
+  mapped to HotelFrontDesk in `HotelRouteFeatures`), receipt capped at the
+  outstanding balance and refused in Company mode. UI: **Front Desk → City
+  Ledger** screen + the Company chip's party picker on the bill.
+  Pinned by `HotelCityLedgerTests` (1). **Deferred (needs an account-mapping
+  decision):** journal posting to the GL (which revenue/debtor accounts).
 - ⬜ Booking engine — self-hosted public availability + booking page.
 - ⬜ Banquet module — halls/packages/bookings (the dropped tables rebuilt).
 - ⬜ Notifications + ops polish — in-app centre (SMS/WhatsApp needs a gateway
