@@ -470,6 +470,16 @@ td { padding: 11px 12px; font-size: 13px; color: var(--text-dim); border-top: 1p
 .bill-summary .srow.total { border-top: 1px dashed var(--border-soft); margin-top: 2px; padding-top: 4px; }
 .bill-summary .srow.total span:first-child { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; }
 .bill-summary .srow.total .val { font-size: 16px; color: var(--gold-bright); font-weight: 800; }
+/* Billing page amounts -- "Amount Due" and the "Total Payable" total -- render
+   BLACK instead of gold (request 12/13/2026).
+   Scoped twice on purpose:
+   - to .bill-panel: that is the POS billing page only. The generic
+     .srow.total .val rule above is shared by purchases, purchase returns,
+     stock transfers, settlements and sales returns, which must stay gold.
+   - to the light theme (the default): the dark theme's surface is near-black,
+     where pure black would be invisible, so dark keeps the gold accent. */
+:root[data-theme='light'] .bill-panel .bill-due-num { color: #000; }
+:root[data-theme='light'] .bill-panel .bill-summary .srow.total .val { color: #000; }
 .seg { display: flex; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; padding: 3px; }
 .seg-btn { padding: 6px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 600; color: var(--text-faint); background: none; border: none; }
 .seg-btn.on { background: var(--gold); color: var(--ink); }
