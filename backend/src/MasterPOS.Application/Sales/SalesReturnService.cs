@@ -121,6 +121,17 @@ public class SalesReturnService : ISalesReturnService
 
         var ret = new SalesReturn
         {
+            // Assigned HERE, not by the database. Id is store-generated
+            // (NEWSEQUENTIALID, see SalesConfigurations) with no CLR
+            // initializer, so ret.Id is Guid.Empty until SaveChanges runs --
+            // yet BuildInwardEntriesAsync below reads it to stamp the ledger
+            // rows' ReferenceId. Reading it before the save wrote Guid.Empty
+            // into every SalesReturn ledger row (all 32 historical ones), which
+            // is why the Stock Ledger could never resolve their credit-note
+            // number. Minting it here keeps BOTH invariants this method is
+            // built around: warehouses are still validated before anything is
+            // written, and everything still commits in ONE SaveChanges.
+            Id = Guid.NewGuid(),
             CompanyId = _currentUser.CompanyId,
             BranchId = _currentUser.BranchId ?? order.BranchId,
             CreditNoteNumber = $"CN-{counter.LastSerial}-{fy.Label}",
