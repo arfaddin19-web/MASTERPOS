@@ -269,18 +269,6 @@ td { padding: 11px 12px; font-size: 13px; color: var(--text-dim); border-top: 1p
 .input-affix .input { padding-right: 40px; }
 .input-affix-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; border: none; background: none; color: var(--text-faint); padding: 6px; border-radius: 6px; line-height: 0; cursor: pointer; }
 .input-affix-btn:hover { color: var(--text); background: var(--surface2); }
-/* Login: "Forgot password?" and the panel that explains who actually resets it. */
-.login-forgot-row { display: flex; justify-content: flex-end; margin-top: 7px; }
-.login-forgot-link { border: none; background: none; color: var(--gold); font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 0; font-family: var(--font-body); }
-.login-forgot-link:hover { color: var(--gold-bright); text-decoration: underline; }
-.login-forgot { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 12.5px; color: var(--text-dim); line-height: 1.55; }
-.login-forgot-title { font-weight: 700; color: var(--text); font-size: 12.5px; margin-bottom: 6px; }
-.login-forgot-lede { color: var(--text-dim); margin-bottom: 10px; }
-.login-forgot-ok { background: var(--success-soft, var(--surface2)); color: var(--success-ink, var(--text)); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 12.5px; }
-.login-forgot-alt { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; }
-.login-forgot ol { margin: 6px 0 10px; padding-left: 18px; }
-.login-forgot li { margin-bottom: 3px; }
-.login-forgot b { color: var(--text); }
 .error-text { color: var(--danger); font-size: 12px; margin-top: 8px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; color: var(--text-faint); text-align: center; gap: 6px; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--gold); animation: spin .7s linear infinite; }

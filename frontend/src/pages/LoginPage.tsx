@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { sessionCanView, useAuth } from '../auth/AuthContext';
-import { requestPasswordReset, resetPasswordWithCode } from '../api/auth';
 import { apiErrorMessage } from '../api/client';
 import { getAppInfo } from '../api/appInfo';
 import { getLicense, type LicenseState } from '../api/license';
@@ -40,21 +39,6 @@ export function LoginPage() {
   // Reveal the password while typing (a long random password is easy to get
   // wrong on the first try and there is no "confirm" field to catch it).
   const [showPassword, setShowPassword] = useState(false);
-  // Self-service recovery: ask for an emailed code, then trade it for a new
-  // password. 'admin' is the fallback section -- the reset that needs no email
-  // at all -- and 'done' is the confirmation. Only usable once Auth:Smtp is
-  // configured; until then the server answers with one uniform "not
-  // configured" error, which is exactly why the admin fallback is one tap away.
-  const [showForgot, setShowForgot] = useState(false);
-  const [forgotStep, setForgotStep] = useState<'request' | 'verify' | 'done'>('request');
-  const [forgotAdmin, setForgotAdmin] = useState(false);
-  const [resetUsername, setResetUsername] = useState('');
-  const [resetCode, setResetCode] = useState('');
-  const [resetNew, setResetNew] = useState('');
-  const [resetConfirm, setResetConfirm] = useState('');
-  const [resetMsg, setResetMsg] = useState<string | null>(null);
-  const [resetErr, setResetErr] = useState<string | null>(null);
-  const [resetBusy, setResetBusy] = useState(false);
   const [license, setLicense] = useState<LicenseState | null>(null);
   // THERE IS NO ORGANISATION-CODE FIELD ANY MORE (owner decision 2026-12-06,
   // superseding the D4 "show it on both hosts" approach).
@@ -153,57 +137,6 @@ export function LoginPage() {
       setError(apiErrorMessage(err));
     } finally {
       setLoading(false);
-    }
-  }
-
-  function openForgot() {
-    setShowForgot(true);
-    setForgotStep('request');
-    setForgotAdmin(false);
-    setResetMsg(null);
-    setResetErr(null);
-    setResetCode('');
-    setResetNew('');
-    setResetConfirm('');
-    // Start from whatever is already typed in the sign-in form.
-    if (!resetUsername.trim()) setResetUsername(username.trim());
-  }
-
-  // NOTE: these steps use a <div> + onClick rather than a <form onSubmit>.
-  // The panel renders INSIDE the sign-in card, which is itself a <form> -- a
-  // nested <form> is invalid HTML, and the browser then performs a NATIVE
-  // submission (a bare GET back to /login?) instead of running the handler,
-  // which reloaded the page and threw the panel away. Enter still submits via
-  // the keydown handlers on the inputs below.
-  async function handleRequestCode() {
-    setResetErr(null);
-    setResetMsg(null);
-    setResetBusy(true);
-    try {
-      setResetMsg(await requestPasswordReset(resetUsername, hostOrg?.slug));
-      setForgotStep('verify');
-    } catch (err) {
-      setResetErr(apiErrorMessage(err));
-    } finally {
-      setResetBusy(false);
-    }
-  }
-
-  async function handleVerifyReset() {
-    setResetErr(null);
-    setResetMsg(null);
-    if (resetNew !== resetConfirm) {
-      setResetErr('The two new passwords do not match.');
-      return;
-    }
-    setResetBusy(true);
-    try {
-      setResetMsg(await resetPasswordWithCode(resetUsername, resetCode, resetNew, hostOrg?.slug));
-      setForgotStep('done');
-    } catch (err) {
-      setResetErr(apiErrorMessage(err));
-    } finally {
-      setResetBusy(false);
     }
   }
 
@@ -326,147 +259,7 @@ export function LoginPage() {
                 {showPassword ? EYE_OFF_SVG : EYE_SVG}
               </button>
             </div>
-            <div className="login-forgot-row">
-              <button type="button" className="login-forgot-link" onClick={openForgot}>
-                Forgot password?
-              </button>
-            </div>
           </div>
-
-          {showForgot && (
-            <div className="login-forgot" role="note">
-              <div className="login-forgot-title">
-                {forgotStep === 'done'
-                  ? 'Password updated'
-                  : forgotAdmin
-                    ? 'Reset with an administrator'
-                    : forgotStep === 'request'
-                      ? 'Reset your password'
-                      : 'Enter your code'}
-              </div>
-
-              {forgotAdmin ? (
-                <>
-                  <div className="login-forgot-lede">
-                    No email needed: an administrator can set a new password for you.
-                  </div>
-                  <ol>
-                    <li>Ask an administrator to sign in.</li>
-                    <li>
-                      Open the <b>Users</b> section in the top navigation, then <b>Users</b>.
-                    </li>
-                    <li>
-                      Select your account, type a new password under <b>Reset password</b>, then
-                      press <b>Reset</b>.
-                    </li>
-                  </ol>
-                  <button type="button" className="btn btn-ghost" onClick={() => setForgotAdmin(false)}>
-                    Back
-                  </button>
-                </>
-              ) : forgotStep === 'request' ? (
-                <div>
-                  <div className="login-forgot-lede">
-                    We&rsquo;ll email a code to the address on your user profile.
-                  </div>
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <label htmlFor="reset-username">Username</label>
-                    <input
-                      id="reset-username"
-                      className="input"
-                      value={resetUsername}
-                      onChange={(e) => setResetUsername(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleRequestCode(); } }}
-                      autoComplete="username"
-                      required
-                    />
-                  </div>
-                  {resetErr && <div className="error-text">{resetErr}</div>}
-                  <button type="button" className="btn btn-primary btn-block" onClick={handleRequestCode} disabled={resetBusy}>
-                    {resetBusy ? <span className="spinner" /> : 'Email me a code'}
-                  </button>
-                  <div className="login-forgot-alt">
-                    <button type="button" className="login-forgot-link" onClick={() => { setForgotAdmin(true); setResetErr(null); }}>
-                      Use an administrator reset instead
-                    </button>
-                    <button type="button" className="login-forgot-link" onClick={() => setShowForgot(false)}>
-                      Close
-                    </button>
-                  </div>
-                </div>
-              ) : forgotStep === 'verify' ? (
-                <div>
-                  {resetMsg && <div className="login-forgot-ok">{resetMsg}</div>}
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <label htmlFor="reset-code">Code from your email</label>
-                    <input
-                      id="reset-code"
-                      className="input"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      value={resetCode}
-                      onChange={(e) => setResetCode(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleVerifyReset(); } }}
-                      required
-                    />
-                  </div>
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <label htmlFor="reset-new">New password</label>
-                    <input
-                      id="reset-new"
-                      type="password"
-                      className="input"
-                      value={resetNew}
-                      onChange={(e) => setResetNew(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleVerifyReset(); } }}
-                      autoComplete="new-password"
-                      required
-                    />
-                  </div>
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <label htmlFor="reset-confirm">Repeat new password</label>
-                    <input
-                      id="reset-confirm"
-                      type="password"
-                      className="input"
-                      value={resetConfirm}
-                      onChange={(e) => setResetConfirm(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleVerifyReset(); } }}
-                      autoComplete="new-password"
-                      required
-                    />
-                  </div>
-                  {resetErr && <div className="error-text">{resetErr}</div>}
-                  <button type="button" className="btn btn-primary btn-block" onClick={handleVerifyReset} disabled={resetBusy}>
-                    {resetBusy ? <span className="spinner" /> : 'Set new password'}
-                  </button>
-                  <div className="login-forgot-alt">
-                    <button
-                      type="button"
-                      className="login-forgot-link"
-                      onClick={() => { setForgotStep('request'); setResetErr(null); setResetMsg(null); }}
-                    >
-                      Back
-                    </button>
-                    <button type="button" className="login-forgot-link" onClick={() => setShowForgot(false)}>
-                      Close
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="login-forgot-ok">{resetMsg}</div>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-block"
-                    onClick={() => { setShowForgot(false); setPassword(''); setResetCode(''); setResetNew(''); setResetConfirm(''); }}
-                  >
-                    Back to sign in
-                  </button>
-                </>
-              )}
-            </div>
-          )}
 
           {error && <div className="error-text">{error}</div>}
 
