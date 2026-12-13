@@ -50,10 +50,6 @@ public sealed record PublishedImage(string FullPath, string ContentType);
 /// </summary>
 public sealed class WebOrderIngestService
 {
-    private const string ServiceUsername = "website";
-    private const string ServiceRoleName = "Website";
-    private const string ServiceFullName = "Website Orders";
-
     private const int MaxItems = 30;
     private const decimal MaxQuantity = 99m;
     private const int MaxNoteLength = 300;      // Order.Note
@@ -953,86 +949,19 @@ public sealed class WebOrderIngestService
         return branches[0].Id;
     }
 
-    /// <summary>
-    /// The dedicated "website" service user. Created once, on the first
-    /// website order, so every bill and audit row carries a real FK-able user
-    /// (<c>Order.CashierUserId</c> is non-null — a synthetic id fails the save)
-    /// that a human never signs in as: its password is a random hash with no
-    /// known plaintext, so the login form cannot reach it even by guessing.
-    /// </summary>
-    private async Task<Guid> EnsureWebsiteUserAsync(Guid companyId, Guid branchId, CancellationToken ct)
-    {
-        var existing = await _db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.CompanyId == companyId && !u.IsDeleted && u.Username == ServiceUsername, ct);
-        if (existing != null)
-        {
-            if (!existing.IsActive || existing.DefaultBranchId != branchId)
-            {
-                var toFix = await _db.Users.FirstAsync(
-                    u => u.Id == existing.Id && !u.IsDeleted, ct);
-                toFix.IsActive = true;
-                toFix.DefaultBranchId = branchId;
-                await _db.SaveChangesAsync(ct);
-            }
-            return existing.Id;
-        }
-
-        var role = await _db.Roles.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.CompanyId == companyId && !r.IsDeleted && r.Name == ServiceRoleName, ct);
-        if (role == null)
-        {
-            // Deliberately a role with NO permissions: nothing in the request
-            // pipeline asks this user for permission (there is no [Authorize]),
-            // and if somebody ever did sign in as "website" they would be able
-            // to do nothing. DefaultRolesService backfills the explicit
-            // no-access rows when the roles screen next opens.
-            role = new Role { CompanyId = companyId, Name = ServiceRoleName, IsSystemRole = false };
-            _db.Roles.Add(role);
-            await _db.SaveChangesAsync(ct);
-        }
-
-        var user = new User
-        {
-            CompanyId = companyId,
-            RoleId = role.Id,
-            FullName = ServiceFullName,
-            Username = ServiceUsername,
-            // Real Identity-format hash of a 32-byte random value: no one
-            // knows the plaintext, so the stored hash is valid but useless.
-            PasswordHash = _passwordHasher.HashPassword(
-                new User { Username = ServiceUsername },
-                Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
-            DefaultBranchId = branchId,
-            IsActive = true,
-        };
-        _db.Users.Add(user);
-        await _db.SaveChangesAsync(ct);
-        return user.Id;
-    }
+    /// <summary>The dedicated "website" service user — shared with the
+    /// booking engine, see <see cref="ServicePrincipal"/>.</summary>
+    private Task<Guid> EnsureWebsiteUserAsync(Guid companyId, Guid branchId, CancellationToken ct)
+        => ServicePrincipal.EnsureServiceUserAsync(_db, _passwordHasher, companyId, branchId, ct);
 
     /// <summary>
-    /// Builds the website principal on the CURRENT request. Called only after
+    /// Builds the website principal on the CURRENT request — shared with the
+    /// booking engine, see <see cref="ServicePrincipal"/>. Called only after
     /// the company/branch/service user have been resolved from configuration —
     /// none of it comes from the caller.
     /// </summary>
     private void Impersonate(Guid companyId, Guid branchId, Guid userId)
-    {
-        var http = HttpContextOrThrow();
-
-        var identity = new ClaimsIdentity(new[]
-        {
-            new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
-            new Claim("companyId", companyId.ToString()),
-            new Claim("branchId", branchId.ToString()),
-            new Claim("typ", "web"),
-            new Claim("role", "Web"),
-        }, authenticationType: "WebOrders");
-
-        http.User = new ClaimsPrincipal(identity);
-        // The branch memo (HttpCurrentUserContext) may already hold a value
-        // from an earlier read on this request — clear it so the claims win.
-        http.Items.Remove("masterpos.resolvedBranchId");
-    }
+        => ServicePrincipal.Impersonate(HttpContextOrThrow(), companyId, branchId, userId);
 
     // ------------------------------------------------------------------
     // Customer (Party) and tracking code

@@ -119,6 +119,7 @@ builder.Services.AddScoped<IDeviceContext, HttpDeviceContext>();
 // service principal PER REQUEST, so nothing about the caller can leak between
 // concurrent orders.
 builder.Services.AddScoped<WebOrderIngestService>();
+builder.Services.AddScoped<BookingIngestService>();
 
 // Direct-to-printer slip delivery: the POS posts plain text slips to a
 // persisted SQL Server queue (PrintJobs) and a background service drains it,
@@ -206,6 +207,12 @@ builder.Services.AddHostedService<StaleOpenOrderCleanupService>();
 // and the /api/web controller both read this one instance.
 var webOrderOptions = WebOrderOptions.Load(builder.Configuration);
 builder.Services.AddSingleton(webOrderOptions);
+
+// BOOKING ENGINE options, loaded ONCE at boot for the same reason
+// WebOrderOptions is: whether the public /book page exists is configuration,
+// not per-request state. Disabled (the default) → 404 on /api/booking/*.
+var bookingEngineOptions = BookingEngineOptions.Load(builder.Configuration);
+builder.Services.AddSingleton(bookingEngineOptions);
 
 builder.Services.AddRateLimiter(options =>
 {
