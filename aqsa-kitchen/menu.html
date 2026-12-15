@@ -183,6 +183,11 @@
 
     <!-- View 2 — the customer's details -->
     <form class="cart-view" id="order-form" hidden novalidate>
+      <!-- What is actually in the basket -- every dish, its quantity and its
+           rate -- so the shopper can re-check before handing over a name and
+           phone number. Rendered by updateSummary() each time this view opens. -->
+      <table class="order-review" id="order-review"></table>
+
       <div class="field">
         <label for="cust-name">Your name</label>
         <input id="cust-name" name="customerName" type="text" autocomplete="name">

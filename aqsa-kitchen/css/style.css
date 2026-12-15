@@ -1046,6 +1046,36 @@ body.cart-open .cart-peek { display: none; }
 #order-form { display: grid; gap: 14px; }
 #order-form .btn { margin-top: 2px; }
 
+/* The basket as a list while checking out, so quantities and rates can be
+   re-checked without backing out to the drawer. Right-aligned numeric columns
+   use tabular figures so the amounts line up down the column. */
+.order-review {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .93rem;
+  margin-bottom: 2px;
+}
+.order-review th {
+  text-align: left;
+  font-size: .76rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--ink-soft);
+  font-weight: 700;
+  padding: 0 0 6px;
+  border-bottom: 1.5px solid var(--line);
+}
+.order-review td {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+  color: var(--ink);
+}
+.order-review tr:last-child td { border-bottom: none; }
+.order-review .num { text-align: right; font-variant-numeric: tabular-nums; }
+.order-review th:first-child, .order-review td:first-child { width: 46px; }
+.order-review th:nth-child(3), .order-review td:nth-child(3) { width: 74px; padding-right: 14px; }
+.order-review th:last-child, .order-review td:last-child { width: 84px; }
+
 .choice-group { border: none; padding: 0; margin: 0; }
 .choice-group legend {
   font-size: .88rem;

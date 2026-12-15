@@ -368,6 +368,11 @@
       : name === 'form' ? 'Your details'
       : name === 'pay' ? 'Pay now'
       : 'Order received';
+    // Recompute the item list and totals EVERY time the details view opens.
+    // It used to run only when the fulfilment radio changed, so a basket
+    // grown after that showed a stale figure -- reported as "5 items Rs 620
+    // in the bar but Rs 280 at checkout".
+    if (name === 'form') { updateSummary(); }
     if (name !== 'pay') stopPaymentPolling();
   }
 
@@ -606,6 +611,23 @@
     els.sumTotal.textContent = money(subtotal + fee);
     els.summary.hidden = false;
 
+    // The basket as a list -- dish, quantity, rate, line amount -- so the
+    // shopper can re-check every line here instead of backing out to the
+    // drawer. Built from the SAME cart the drawer edits, so the list and the
+    // totals above it can never disagree.
+    if (els.review) {
+      els.review.innerHTML =
+        '<thead><tr><th class="num">Qty</th><th>Item</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>' +
+        '<tbody>' + cart.map(function (line) {
+          return '<tr>' +
+            '<td class="num">' + line.quantity + '</td>' +
+            '<td>' + esc(line.name) + '</td>' +
+            '<td class="num">' + money(line.price) + '</td>' +
+            '<td class="num">' + money(line.price * line.quantity) + '</td>' +
+          '</tr>';
+        }).join('') + '</tbody>';
+    }
+
     // Say it BEFORE the server rejects it: each area can carry a minimum,
     // and a customer who only learns at submit time has wasted a form.
     if (els.minOrderNote) {
@@ -791,6 +813,7 @@
       areaSelect: $('#order-area'),
       paymentMethods: $('#payment-methods'),
       summary: $('#order-summary'),
+      review: $('#order-review'),
       sumItems: $('#sum-items'),
       sumFeeRow: $('#sum-fee-row'),
       sumFee: $('#sum-fee'),
