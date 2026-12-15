@@ -152,8 +152,9 @@ Frontend:
 
 > **SHIPPED 12/2–3/2026, FINISHED 12/13/2026** — **the whole punch list is
 > done**, including the hotel installer build (`publish.ps1 -Edition hotel` +
-> `MasterPOS-Hotel.iss`, compiled to `MasterPOS-Hotel-Setup.exe`; install QA
-> on a test PC still pending). The 12/13 finish work (process-review fixes,
+> `MasterPOS-Hotel.iss`, compiled to `MasterPOS-Hotel-Setup.exe`; rebuilt
+> 12/15 from `4d1d615`, QA checklist in `HOTEL-INSTALLER-QA.md`, the run
+> itself on a test PC). The 12/13 finish work (process-review fixes,
 > decisions, user manual) is tracked in `HOTEL-KNOWN-ISSUES.md` and
 > `HOTEL-USER-MANUAL.md`; full suite green against the 13-failure baseline,
 > classifier exit 0.
@@ -286,8 +287,11 @@ Frontend:
     **Hotel installer: SHIPPED 12/13/2026** — `publish.ps1 -Edition hotel`
     (vite `--mode hotel`, default `pos` unchanged) + `MasterPOS-Hotel.iss`
     (identity-only variant of MasterPOS.iss, same AppId/install slot),
-    compiled clean to `Output\MasterPOS-Hotel-Setup.exe`. Install QA on a
-    test PC still pending (cannot run on this machine).
+    compiled clean to `Output\MasterPOS-Hotel-Setup.exe`. **Rebuilt 12/15
+    from `4d1d615`** (bundles every 12/15 feature + migration; SHA256 in the
+    checklist) with a step-by-step test-PC checklist:
+    **`docs/HOTEL-INSTALLER-QA.md`** — the run itself still needs a test PC
+    (cannot run on this machine).
 
 ---
 

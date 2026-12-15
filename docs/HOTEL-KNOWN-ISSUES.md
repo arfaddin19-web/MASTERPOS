@@ -19,14 +19,19 @@ that verification pass.
   ship LOCAL.)
 - **CLOSED BY DECISION (12/13, keep-as-is):** F12, F13, F16, D1 margin
   direction, D3 manual fee collection, F15C warning-only check-in.
-- **HOTEL INSTALLER: SHIPPED 12/13** — `publish.ps1 -Edition hotel` +
-  `MasterPOS-Hotel.iss` (compiled to `Output\MasterPOS-Hotel-Setup.exe`;
-  install QA on a test PC still pending — cannot run on this machine).
+- **HOTEL INSTALLER: SHIPPED 12/13, ARTIFACT REFRESHED 12/15** —
+  `publish.ps1 -Edition hotel` + `MasterPOS-Hotel.iss` →
+  `Output\MasterPOS-Hotel-Setup.exe`, rebuilt 12/15 from `4d1d615` so it
+  bundles every 12/15 feature and migration (the 12/13 exe predated them).
+  **QA checklist: `HOTEL-INSTALLER-QA.md`** (hash, fresh install, 12/15
+  feature smoke incl. both bug fixes, reinstall, reboot, uninstall) — the
+  run itself needs a test PC and cannot happen on this machine.
 - **STILL OPEN:** from the section-3 tier only what needs **external
   accounts/credentials/decisions** remains — channel manager (OTA partner
   APIs), payment gateway (eSewa/Khalti merchant), true e-check-in
-  (hardware/QR kiosk), staff mobile apps — **plus install QA for the hotel
-  installer on a test PC.** (Booking engine, banquet and notifications
+  (hardware/QR kiosk), staff mobile apps — **plus running the hotel
+  installer QA on a test PC (checklist ready: `HOTEL-INSTALLER-QA.md`,
+  artifact rebuilt 12/15 from `4d1d615`).** (Booking engine, banquet and notifications
   shipped as section-3 slices 4–6; stay changes, billing completeness and
   city ledger as slices 1–3; the three parked items shipped 12/15.)
   **Every decision (D1–D4) and every fix (F1–F17) is now closed.**
