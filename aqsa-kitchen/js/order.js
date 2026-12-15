@@ -368,14 +368,28 @@
 
   // ------------------------------------------------------------ panel UI ---
   function showView(name) {
+    var checkout = name === 'form' || name === 'pay' || name === 'done';
+
     els.viewList.hidden = name !== 'list';
     els.viewForm.hidden = name !== 'form';
     els.viewPay.hidden = name !== 'pay';
     els.viewDone.hidden = name !== 'done';
-    els.title.textContent = name === 'list' ? 'Your basket'
-      : name === 'form' ? 'Your details'
-      : name === 'pay' ? 'Pay now'
-      : 'Order received';
+
+    // Swap SURFACES, not just contents: the basket stays in the side drawer
+    // and every checkout step opens the popup. Going back to the basket closes
+    // the popup; it does not reopen the drawer by itself (Back to basket and
+    // the header toggle do that explicitly, so closing checkout never leaves
+    // an empty drawer in the shopper's face).
+    if (checkout) {
+      closeCart();
+      openCheckout();
+      els.title.textContent = name === 'form' ? 'Your details'
+        : name === 'pay' ? 'Pay now'
+        : 'Order received';
+    } else {
+      closeCheckout();
+    }
+
     // Recompute the item list and totals EVERY time the details view opens.
     // It used to run only when the fulfilment radio changed, so a basket
     // grown after that showed a stale figure -- reported as "5 items Rs 620
@@ -396,6 +410,21 @@
     els.scrim.hidden = true;
     els.toggle.setAttribute('aria-expanded', 'false');
     document.body.classList.remove('cart-open');
+  }
+
+  // Checkout is a POPUP, not a second view in the drawer: the basket and the
+  // payment flow are separate surfaces, so reviewing the order never means
+  // losing sight of the menu, and paying happens in one focused place.
+  function openCheckout() {
+    els.checkoutScrim.hidden = false;
+    els.checkoutModal.hidden = false;
+    document.body.classList.add('checkout-open');
+  }
+
+  function closeCheckout() {
+    els.checkoutScrim.hidden = true;
+    els.checkoutModal.hidden = true;
+    document.body.classList.remove('checkout-open');
   }
 
   function showFieldError(name, show) {
@@ -794,7 +823,12 @@
       panel: $('#cart-panel'),
       scrim: $('#cart-scrim'),
       close: $('#cart-close'),
-      title: $('#cart-title'),
+      // The popup's title, not the drawer's -- the drawer's heading is the
+      // static "Your basket" now that checkout lives elsewhere.
+      title: $('#checkout-title'),
+      checkoutModal: $('#checkout-modal'),
+      checkoutScrim: $('#checkout-scrim'),
+      checkoutClose: $('#checkout-close'),
       viewList: $('#cart-view-list'),
       viewForm: $('#order-form'),
       viewDone: $('#cart-view-done'),
@@ -857,8 +891,14 @@
     });
     els.close.addEventListener('click', closeCart);
     els.scrim.addEventListener('click', closeCart);
+    els.checkoutClose.addEventListener('click', closeCheckout);
+    els.checkoutScrim.addEventListener('click', closeCheckout);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !els.panel.hidden) closeCart();
+      if (e.key !== 'Escape') return;
+      // Close whichever surface is up; checkout sits above the drawer, so it
+      // goes first rather than both closing at once.
+      if (!els.checkoutModal.hidden) { closeCheckout(); return; }
+      if (!els.panel.hidden) closeCart();
     });
 
     // Add buttons (live menu) + quantity controls (basket) — both delegated.
@@ -896,14 +936,21 @@
     if (els.peekCheckout) {
       els.peekCheckout.addEventListener('click', function () {
         if (cart.length === 0) return;
-        openCart();
+        // showView('form') opens the checkout popup and closes the drawer, so
+        // there is nothing to open here first.
         showView('form');
         els.form.customerName.focus();
       });
     }
 
     els.form.addEventListener('submit', submitOrder);
-    $all('[data-back]').forEach(function (btn) {
+    // Back out of checkout: "Back to basket" reopens the drawer, "Back to the
+    // menu" only closes the popup -- the basket survives either way, so the
+    // empty drawer is never flashed at someone who just ordered.
+    $all('[data-back-basket]').forEach(function (btn) {
+      btn.addEventListener('click', function () { showView('list'); openCart(); });
+    });
+    $all('[data-back-menu]').forEach(function (btn) {
       btn.addEventListener('click', function () { showView('list'); });
     });
 

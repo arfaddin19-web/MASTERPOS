@@ -161,7 +161,7 @@
 
   <aside class="cart-panel" id="cart-panel" hidden aria-label="Your basket">
     <header class="cart-panel__head">
-      <h2 id="cart-title">Your basket</h2>
+      <h2>Your basket</h2>
       <button type="button" class="cart-panel__close" id="cart-close" aria-label="Close basket">✕</button>
     </header>
 
@@ -180,6 +180,19 @@
         <button type="button" class="btn btn--primary btn--block" id="go-checkout">Checkout</button>
       </footer>
     </div>
+  </aside>
+
+  <!-- CHECKOUT gets its OWN popup rather than becoming a second view inside
+       the side drawer: reviewing what was ordered and paying for it are two
+       different jobs, so they get two different surfaces. The basket stays
+       in the drawer; everything from "Your details" onwards lives here. -->
+  <div class="cart-scrim checkout-scrim" id="checkout-scrim" hidden></div>
+  <div class="checkout-modal" id="checkout-modal" hidden role="dialog"
+       aria-modal="true" aria-labelledby="checkout-title">
+    <header class="cart-panel__head">
+      <h2 id="checkout-title">Your details</h2>
+      <button type="button" class="cart-panel__close" id="checkout-close" aria-label="Close checkout">✕</button>
+    </header>
 
     <!-- View 2 — the customer's details -->
     <form class="cart-view" id="order-form" hidden novalidate>
@@ -252,7 +265,7 @@
       <p class="field__error" id="submit-error" hidden></p>
 
       <button type="submit" class="btn btn--primary btn--block" id="place-order">Place order</button>
-      <button type="button" class="btn btn--ghost btn--block" data-back>Back to basket</button>
+      <button type="button" class="btn btn--ghost btn--block" data-back-basket>Back to basket</button>
     </form>
 
     <!-- View 2b — paying online (Fonepay QR / eSewa page) -->
@@ -280,10 +293,10 @@
         <p class="done__tracking">Tracking code <strong id="done-tracking"></strong></p>
         <p class="done__when" id="done-when"></p>
         <a class="btn btn--dark btn--block" id="done-track" href="#">Track this order</a>
-        <button type="button" class="btn btn--ghost btn--block" data-back>Back to the menu</button>
+        <button type="button" class="btn btn--ghost btn--block" data-back-menu>Back to the menu</button>
       </div>
     </div>
-  </aside>
+  </div>
 
   <script src="js/main.js"></script>
   <script src="js/config.js"></script>

@@ -1042,6 +1042,32 @@ body.cart-open .cart-peek { display: none; }
 }
 .cart-total strong { font-family: var(--font-display); font-size: 1.5rem; color: var(--brand-dark); }
 
+/* ---------- Checkout popup ---------- */
+/* Separate from the side drawer: the basket and the payment flow are two
+   surfaces, so reviewing the order never hides the menu and paying happens
+   in one focused place. Centred, scrollable, modal (the scrim blocks the
+   page while money is in play). */
+.checkout-scrim { position: fixed; inset: 0; background: rgba(15, 61, 30, .45); z-index: 60; }
+.checkout-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 32px));
+  max-height: min(88vh, 900px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(15, 61, 30, .35);
+  z-index: 61;
+}
+/* Square off the sticky dark header against the modal's rounded top. */
+.checkout-modal .cart-panel__head { border-radius: 18px 18px 0 0; }
+body.checkout-open { overflow: hidden; }
+/* Never let the summary bar peek out from under the popup's scrim. */
+body.checkout-open .cart-peek { display: none; }
+
 /* ---------- Checkout form ---------- */
 #order-form { display: grid; gap: 14px; }
 #order-form .btn { margin-top: 2px; }
