@@ -345,6 +345,22 @@ public class HotelReservationService : IHotelReservationService
             GuestName = guest.GuestName,
         };
         ApplyHeader(e, request);
+
+        // Nationality → preset category (parked item, decided 12/15/2026):
+        // only when the desk left the category BLANK — an explicit choice
+        // always wins. The lookup only finds a category the company actually
+        // has (Add presets stamps the Code), so installs without presets —
+        // or with a blank nationality — behave exactly as before.
+        if (e.GuestCategoryId is null)
+        {
+            var code = NationalityCategory.ResolveCode(guest.Nationality);
+            if (code is not null)
+                e.GuestCategoryId = await _db.GuestCategories
+                    .Where(g => g.CompanyId == _currentUser.CompanyId && !g.IsDeleted && g.IsActive && g.Code == code)
+                    .Select(g => (Guid?)g.Id)
+                    .FirstOrDefaultAsync(ct);
+        }
+
         ApplyRooms(e, request.Rooms);
 
         // Race-safe numbering: two counters can compute the same free number,

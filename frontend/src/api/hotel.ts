@@ -122,12 +122,16 @@ export interface GenerateRoomsRequest {
 export interface GuestCategoryDto {
   id: string;
   name: string;
+  /** Preset code (DOMESTIC / SAARC / INTERNATIONAL) or null for hand-made. */
+  code: string | null;
   currencyId: string;
   currencyCode: string;
   isActive: boolean;
 }
 export interface UpsertGuestCategoryRequest {
   name: string;
+  /** Optional preset code — normally left null; presets stamps it. */
+  code?: string | null;
   currencyId: string;
   isActive: boolean;
 }
@@ -329,6 +333,11 @@ export async function updateGuestCategory(id: string, body: UpsertGuestCategoryR
 }
 export async function setGuestCategoryActive(id: string, isActive: boolean) {
   const { data } = await apiClient.patch<GuestCategoryDto>(`/hotel/guest-categories/${id}/active`, { isActive });
+  return data;
+}
+/** Seeds DOMESTIC/SAARC/INTERNATIONAL idempotently; returns the full list. */
+export async function createGuestCategoryPresets() {
+  const { data } = await apiClient.post<GuestCategoryDto[]>('/hotel/guest-categories/presets');
   return data;
 }
 

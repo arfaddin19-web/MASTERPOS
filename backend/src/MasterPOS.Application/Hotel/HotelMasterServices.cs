@@ -573,6 +573,12 @@ public interface IHotelGuestCategoryService
     Task<GuestCategoryDto> CreateAsync(UpsertGuestCategoryRequest request, CancellationToken ct = default);
     Task<GuestCategoryDto> UpdateAsync(Guid id, UpsertGuestCategoryRequest request, CancellationToken ct = default);
     Task<GuestCategoryDto> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default);
+
+    /// <summary>Seeds the three nationality presets idempotently by Code —
+    /// DOMESTIC (NPR), SAARC (NPR), INTERNATIONAL (USD, currency created if
+    /// absent). Running it twice never duplicates; returns the full category
+    /// list afterwards.</summary>
+    Task<IReadOnlyList<GuestCategoryDto>> CreatePresetsAsync(CancellationToken ct = default);
 }
 
 public class HotelGuestCategoryService : IHotelGuestCategoryService
@@ -593,10 +599,13 @@ public class HotelGuestCategoryService : IHotelGuestCategoryService
     {
         var name = (request.Name ?? "").Trim();
         if (name.Length == 0) throw new AppException("Category name is required.");
+        var code = NormCode(request.Code);
         await EnsureCurrencyAsync(request.CurrencyId, ct);
         if (await _db.GuestCategories.AnyAsync(g => g.CompanyId == _currentUser.CompanyId && g.Name == name && !g.IsDeleted, ct))
             throw new AppException($"A guest category named '{name}' already exists.");
-        var e = new GuestCategory { CompanyId = _currentUser.CompanyId, Name = name, CurrencyId = request.CurrencyId, IsActive = request.IsActive };
+        if (code is not null && await _db.GuestCategories.AnyAsync(g => g.CompanyId == _currentUser.CompanyId && g.Code == code && !g.IsDeleted, ct))
+            throw new AppException($"A guest category with code '{code}' already exists.");
+        var e = new GuestCategory { CompanyId = _currentUser.CompanyId, Name = name, Code = code, CurrencyId = request.CurrencyId, IsActive = request.IsActive };
         _db.GuestCategories.Add(e);
         await _db.SaveChangesAsync(ct);
         e.Currency = await _db.HotelCurrencies.FirstAsync(c => c.Id == e.CurrencyId, ct);
@@ -610,10 +619,13 @@ public class HotelGuestCategoryService : IHotelGuestCategoryService
             ?? throw new AppException("Guest category not found.");
         var name = (request.Name ?? "").Trim();
         if (name.Length == 0) throw new AppException("Category name is required.");
+        var code = NormCode(request.Code);
         await EnsureCurrencyAsync(request.CurrencyId, ct);
         if (await _db.GuestCategories.AnyAsync(g => g.Id != id && g.CompanyId == _currentUser.CompanyId && g.Name == name && !g.IsDeleted, ct))
             throw new AppException($"A guest category named '{name}' already exists.");
-        e.Name = name; e.CurrencyId = request.CurrencyId; e.IsActive = request.IsActive;
+        if (code is not null && await _db.GuestCategories.AnyAsync(g => g.Id != id && g.CompanyId == _currentUser.CompanyId && g.Code == code && !g.IsDeleted, ct))
+            throw new AppException($"A guest category with code '{code}' already exists.");
+        e.Name = name; e.Code = code; e.CurrencyId = request.CurrencyId; e.IsActive = request.IsActive;
         await _db.SaveChangesAsync(ct);
         e.Currency = await _db.HotelCurrencies.FirstAsync(c => c.Id == e.CurrencyId, ct);
         return ToDto(e);
@@ -629,6 +641,82 @@ public class HotelGuestCategoryService : IHotelGuestCategoryService
         return ToDto(e);
     }
 
+    // The nationality presets (parked item, decided 12/15/2026): DOMESTIC and
+    // SAARC quote in NPR, INTERNATIONAL in USD — the currency is ensured by
+    // code, so a fresh company gets USD created on first run and a company
+    // that already has these currencies reuses them.
+    private static readonly (string Code, string Name, string CurrencyCode, string CurrencyName, string Symbol)[] PresetDefs =
+    {
+        ("DOMESTIC", "Domestic", "NPR", "Nepalese Rupee", "Rs"),
+        ("SAARC", "SAARC", "NPR", "Nepalese Rupee", "Rs"),
+        ("INTERNATIONAL", "International", "USD", "US Dollar", "$"),
+    };
+
+    public async Task<IReadOnlyList<GuestCategoryDto>> CreatePresetsAsync(CancellationToken ct = default)
+    {
+        foreach (var p in PresetDefs)
+        {
+            // Idempotent by Code: a preset that exists (or a hand-made
+            // category that already claimed the code) is left alone.
+            if (await _db.GuestCategories.AnyAsync(
+                    g => g.CompanyId == _currentUser.CompanyId && g.Code == p.Code && !g.IsDeleted, ct))
+                continue;
+
+            var currency = await EnsureCurrencyByCodeAsync(p.CurrencyCode, p.CurrencyName, p.Symbol, ct);
+
+            // The name index is per company and a hand-made category may
+            // already be called "Domestic" — never 500 on the unique index.
+            var name = p.Name;
+            if (await _db.GuestCategories.AnyAsync(g => g.CompanyId == _currentUser.CompanyId && g.Name == name && !g.IsDeleted, ct))
+                name = $"{p.Name} ({p.Code})";
+            if (await _db.GuestCategories.AnyAsync(g => g.CompanyId == _currentUser.CompanyId && g.Name == name && !g.IsDeleted, ct))
+                name = $"{p.Name} ({p.Code}) {Guid.NewGuid().ToString("N")[..4]}";
+
+            _db.GuestCategories.Add(new GuestCategory
+            {
+                CompanyId = _currentUser.CompanyId,
+                Name = name,
+                Code = p.Code,
+                CurrencyId = currency.Id,
+                IsActive = true,
+            });
+            await _db.SaveChangesAsync(ct);
+        }
+        return await ListAsync(activeOnly: false, ct);
+    }
+
+    /// <summary>Hotel currency by ISO code — created (never base) when the
+    /// company doesn't have it yet.</summary>
+    private async Task<Currency> EnsureCurrencyByCodeAsync(string code, string name, string symbol, CancellationToken ct)
+    {
+        var existing = await _db.HotelCurrencies
+            .FirstOrDefaultAsync(c => c.CompanyId == _currentUser.CompanyId && c.Code == code && !c.IsDeleted, ct);
+        if (existing is not null) return existing;
+
+        var created = new Currency
+        {
+            CompanyId = _currentUser.CompanyId,
+            Code = code,
+            Name = name,
+            Symbol = symbol,
+            DecimalPlaces = 2,
+            IsBaseCurrency = false,
+            IsActive = true,
+        };
+        _db.HotelCurrencies.Add(created);
+        await _db.SaveChangesAsync(ct);
+        return created;
+    }
+
+    /// <summary>Preset code as stored: trimmed, blank → null, upper-cased,
+    /// at most 20 chars.</summary>
+    private static string? NormCode(string? code)
+    {
+        var trimmed = code?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+        return trimmed.ToUpperInvariant()[..Math.Min(20, trimmed.Length)];
+    }
+
     private async Task EnsureCurrencyAsync(Guid currencyId, CancellationToken ct)
     {
         if (!await _db.HotelCurrencies.AnyAsync(c => c.Id == currencyId && c.CompanyId == _currentUser.CompanyId && !c.IsDeleted, ct))
@@ -636,7 +724,7 @@ public class HotelGuestCategoryService : IHotelGuestCategoryService
     }
 
     private static GuestCategoryDto ToDto(GuestCategory g) => new()
-    { Id = g.Id, Name = g.Name, CurrencyId = g.CurrencyId, CurrencyCode = g.Currency.Code, IsActive = g.IsActive };
+    { Id = g.Id, Name = g.Name, Code = g.Code, CurrencyId = g.CurrencyId, CurrencyCode = g.Currency.Code, IsActive = g.IsActive };
 }
 
 public interface IHotelCancellationPolicyService

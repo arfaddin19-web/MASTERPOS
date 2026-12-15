@@ -157,8 +157,26 @@ booking engine → banquet → notifications**. Status:
   Pinned by `HotelMasterFolioTests` (2, shape-asserted against random room
   ordering). **Deferred:** a group-level printed folio (each bill still
   prints its own).
-- Still parked: guest-category presets/nationality mapping (SAARC) ·
-  housekeeping staff app.
+- ✅ **Guest-category presets + nationality mapping — SHIPPED 12/15**
+  (parked item 2): `Hotel.GuestCategories.Code` (nullable, ≤20, filtered
+  unique per company — migration `20261215050359_AddGuestCategoryCode`,
+  applied to BOTH live DBs). **`POST guest-categories/presets`** seeds
+  DOMESTIC (NPR), SAARC (NPR) and **INTERNATIONAL (USD — currency created
+  on demand)** idempotently **by Code** (name collisions are renamed, never
+  a 500). `NationalityCategory.ResolveCode` (nepal → DOMESTIC;
+  india/banglad/sri lank/pakistan/bhutan/maldiv/afghan → SAARC; any other
+  non-blank → INTERNATIONAL) is applied in `HotelReservationService.
+  CreateAsync` **only when the booking's category is blank** — an explicit
+  choice wins, and a **blank nationality maps to null** (deliberate: never
+  price a guest as foreign because a field was left empty). UI: **Add
+  presets** button + code badge on `Hotel → Guest Categories`, plus an
+  optional Code field in the form (editing a preset keeps its code).
+  Installs that never press Add presets behave exactly as before (the
+  lookup finds no coded category). Pinned by
+  `HotelGuestCategoryPresetTests` (2 — idempotency/currency/dup-code refusal
+  + Indian→SAARC, Nepali→DOMESTIC, German→INTERNATIONAL, blank→null,
+  explicit-beats-nationality).
+- Still parked: housekeeping staff app.
 
 ## 4. Verified code facts (the "could not be checked here" of Round 2)
 

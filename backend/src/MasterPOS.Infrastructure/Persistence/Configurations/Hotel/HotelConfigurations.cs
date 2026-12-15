@@ -170,12 +170,18 @@ public class GuestCategoryConfiguration : IEntityTypeConfiguration<GuestCategory
         b.HasKey(e => e.Id);
         b.Property(e => e.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
         b.Property(e => e.Name).HasMaxLength(100).IsRequired();
+        b.Property(e => e.Code).HasMaxLength(20);
         b.Property(e => e.IsActive).HasDefaultValue(true);
         HotelConfigHelpers.ApplyAudit(b);
 
         b.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(e => e.Currency).WithMany().HasForeignKey(e => e.CurrencyId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.CompanyId, e.Name }).IsUnique().HasFilter("[IsDeleted] = 0");
+        // One category per preset code per company (filtered: SQL Server would
+        // otherwise treat the many NULL codes of hand-made categories as
+        // duplicates of each other).
+        b.HasIndex(e => new { e.CompanyId, e.Code }).IsUnique()
+            .HasFilter("[Code] IS NOT NULL AND [IsDeleted] = 0");
     }
 }
 

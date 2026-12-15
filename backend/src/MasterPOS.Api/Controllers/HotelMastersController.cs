@@ -236,6 +236,16 @@ public class HotelMastersController : ControllerBase
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    /// <summary>Seeds the three nationality presets (DOMESTIC/SAARC/
+    /// INTERNATIONAL) idempotently by code — running it twice never
+    /// duplicates. Returns the full category list afterwards.</summary>
+    [HttpPost("guest-categories/presets")]
+    public async Task<ActionResult<IReadOnlyList<GuestCategoryDto>>> CreateGuestCategoryPresets(CancellationToken ct = default)
+    {
+        try { return Ok(await _guestCategories.CreatePresetsAsync(ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPut("guest-categories/{id:guid}")]
     public async Task<ActionResult<GuestCategoryDto>> UpdateGuestCategory(Guid id, UpsertGuestCategoryRequest request, CancellationToken ct = default)
     {

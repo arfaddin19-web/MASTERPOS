@@ -8,6 +8,13 @@ namespace MasterPOS.Domain.Hotel;
 public class GuestCategory : CompanyOwnedEntity
 {
     public string Name { get; set; } = null!;
+
+    /// <summary>Optional preset code (DOMESTIC / SAARC / INTERNATIONAL) — the
+    /// key the nationality mapper looks up when a booking leaves the category
+    /// blank (parked item, decided 12/15/2026). Null for hand-made
+    /// categories; unique per company when present.</summary>
+    public string? Code { get; set; }
+
     public Guid CurrencyId { get; set; }
     public bool IsActive { get; set; } = true;
 

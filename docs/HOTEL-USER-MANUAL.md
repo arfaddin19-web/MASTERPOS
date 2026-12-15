@@ -133,9 +133,25 @@ Floors, Amenities, Cancellation Policies — can be done at any time.
 ### 2.7 Guest Categories — `Hotel → Guest Categories`
 - Categories group guests by currency for pricing, e.g. `Foreign — USD`,
   `Domestic — NPR`.
-- **New Guest Category** → Name + Currency → **Create Category**.
-- Categories are created by hand — there is no automatic nationality
-  mapping.
+- **New Guest Category** → Name + (optional) **Code** + Currency →
+  **Create Category**.
+- **Add presets** (top of the list) seeds the three nationality presets in
+  one click: **DOMESTIC** (NPR), **SAARC** (NPR) and **INTERNATIONAL**
+  (USD — the currency is created if the hotel doesn't have it yet). It is
+  **idempotent**: pressing it again never duplicates anything, so it is
+  safe even if some categories were made by hand first (a hand-made name
+  collision is renamed with the code in brackets). Preset categories show
+  their **code badge** next to the name.
+- **Nationality mapping:** when a NEW booking leaves the guest category
+  blank, the desk's guest nationality picks one — Nepali → **Domestic**;
+  Indian / Bangladeshi / Sri Lankan / Pakistani / Bhutanese / Maldivian /
+  Afghan → **SAARC**; any other nationality → **International**. A
+  category chosen explicitly on the booking always wins, and a **blank
+  nationality maps to nothing** (the booking stays uncategorised exactly
+  as before — the system never guesses "foreign" from an empty field).
+- Without presets nothing changes: the mapper only finds categories whose
+  code exists, so hotels that never press **Add presets** keep today's
+  behaviour.
 
 ### 2.8 Cancellation Policies — `Hotel → Cancellation Policies`
 - **New Policy** → Name (`Standard 24h`), **Free Cancel Unit** (Days/Hours) +

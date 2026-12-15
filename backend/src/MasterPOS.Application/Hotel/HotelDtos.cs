@@ -137,6 +137,9 @@ public class GuestCategoryDto
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = null!;
+    /// <summary>Preset code (DOMESTIC / SAARC / INTERNATIONAL) or null for a
+    /// hand-made category.</summary>
+    public string? Code { get; set; }
     public Guid CurrencyId { get; set; }
     public string CurrencyCode { get; set; } = null!;
     public bool IsActive { get; set; }
@@ -145,6 +148,9 @@ public class GuestCategoryDto
 public class UpsertGuestCategoryRequest
 {
     public string Name { get; set; } = null!;
+    /// <summary>Optional preset code — normally left null; the presets
+    /// endpoint stamps it for you.</summary>
+    public string? Code { get; set; }
     public Guid CurrencyId { get; set; }
     public bool IsActive { get; set; } = true;
 }
