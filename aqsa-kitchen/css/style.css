@@ -272,12 +272,14 @@ code {
   border: 2px dashed var(--line);
   border-radius: 50%;
 }
-.hero__plate-inner {
-  font-family: var(--font-display);
-  font-size: 4.4rem;
-  color: var(--brand-dark);
-  opacity: .9;
-}
+.hero__plate-inner { display: block; line-height: 0; }
+/* Percentage, not a fixed px: the plate itself is min(340px, 80%) and drops
+   to min(240px, 70%) on small screens, so the logo has to follow it. 68% keeps
+   it inside the dashed rim with a comfortable gap instead of crossing it. */
+/* margin-inline:auto is the point: the img is display:block, so without it a
+   block box sits at the span's LEFT edge and the logo lands ~41px off-centre
+   inside the plate (measured: gapLeft 10.8px vs gapRight 92.8px). */
+.hero__plate-inner img { display: block; width: 68%; height: auto; margin-inline: auto; }
 
 /* ---------- Sections ---------- */
 .section { padding: clamp(48px, 7vw, 88px) 0; }
@@ -648,7 +650,6 @@ code {
   .site-footer__grid { grid-template-columns: 1fr 1fr; }
   .hero__art { order: -1; }
   .hero__plate { width: min(240px, 70%); }
-  .hero__plate-inner { font-size: 3.2rem; }
 }
 
 @media (max-width: 760px) {
