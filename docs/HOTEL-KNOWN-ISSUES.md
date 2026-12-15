@@ -176,7 +176,23 @@ booking engine → banquet → notifications**. Status:
   `HotelGuestCategoryPresetTests` (2 — idempotency/currency/dup-code refusal
   + Indian→SAARC, Nepali→DOMESTIC, German→INTERNATIONAL, blank→null,
   explicit-beats-nationality).
-- Still parked: housekeeping staff app.
+- ✅ **Housekeeping app — SHIPPED 12/15** (parked item 3, last parked
+  item): (1) **check-out → bell event** — `HotelFrontDeskService.
+  CheckOutAsync` writes a `RoomNeedsCleaning` `HotelNotification` in the
+  SAME `SaveChanges` as the Vacant/Dirty flip (event can never announce a
+  room that didn't check out), covering BOTH the counter check-out and the
+  settle path; the bell's event click-through is now a **kind→link map**
+  (was hard-coded to reservations) — `RoomNeedsCleaning →
+  /front-desk/housekeeping`, `OnlineBooking → /front-desk/reservations`.
+  (2) **responsive Housekeeping screen** — the 760px media query in
+  `hms.css` now stacks every two-pane `.cols` screen (`.mainc/.sd`
+  min-widths overflowed phones) and drops a `.ck` row's third cell (the
+  actions) onto its own line; rows with fewer children are untouched, and
+  Night Audit's checklist uses the identical shape so it benefits too.
+  Pinned by the new `Checking_out_writes_a_room_needs_cleaning_event` in
+  `HotelNotificationTests` (class now 3/3).
+- **All three parked items are now shipped** (master folio · guest-category
+  presets/nationality mapping · housekeeping app).
 
 ## 4. Verified code facts (the "could not be checked here" of Round 2)
 

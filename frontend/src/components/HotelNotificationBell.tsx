@@ -14,6 +14,13 @@ const badgeStyle: CSSProperties = {
   verticalAlign: 'top',
 };
 
+/** Where each stored event takes you. Was hard-coded to the reservations
+ *  screen, which sent a "room needs cleaning" tap to the wrong place. */
+const EVENT_LINKS: Record<string, string> = {
+  OnlineBooking: '/front-desk/reservations',
+  RoomNeedsCleaning: '/front-desk/housekeeping',
+};
+
 /** The hotel header's notification bell (slice 6). Shows the computed daily
  *  alerts (arrivals due, overdue departures, audit behind) plus one-off
  *  events (an online booking arriving), refreshed every minute; "Mark all
@@ -78,7 +85,7 @@ export function HotelNotificationBell() {
                 key={e.id}
                 className="nav-dropdown-item"
                 style={{ textAlign: 'left', width: '100%', opacity: e.isRead ? 0.55 : 1 }}
-                onClick={() => go('/front-desk/reservations')}
+                onClick={() => go(EVENT_LINKS[e.kind] ?? '/front-desk/reservations')}
               >
                 <b>{e.title}</b>
                 {e.body ? <small style={{ display: 'block', opacity: 0.75 }}>{e.body}</small> : null}

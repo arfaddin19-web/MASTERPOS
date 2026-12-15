@@ -237,9 +237,11 @@ The masters behind `Front Desk → Banquet`:
 - **The bell (hotel builds):** the header's 🔔 shows what needs attention —
   computed alerts that clear themselves when the state does (**arrivals due
   today**, **overdue departures**, **night audit behind**) plus one-off
-  **events** like a new online booking, refreshed every minute. Click an item
-  to jump to its screen; **Mark all read** clears the events only. Nothing to
-  configure — alerts are derived from live data, so they can never go stale.
+  **events** like a new online booking or **a room that needs cleaning
+  after a check-out**, refreshed every minute. Each event jumps to **its own
+  screen** (a cleaning event opens the Housekeeping screen); **Mark all
+  read** clears the events only. Nothing to configure — alerts are derived
+  from live data, so they can never go stale.
 
 > **Setup checklist:** Currencies ✓ → Exchange rate ✓ → Floors ✓ → Amenities ✓
 > → Room Types ✓ → Rooms ✓ → Guest Categories ✓ → Cancellation Policies ✓
@@ -513,6 +515,10 @@ refused with a clear message, because a settled bill is permanent.
 ### 6.5 Housekeeping — `Front Desk → Housekeeping`
 - Pills: **Waiting / Clean / Occupied / Out of order.**
 - **After check-out:** rooms awaiting cleaning → **Mark clean**.
+- **The bell rings for housekeeping:** every check-out writes a
+  **"Room … needs cleaning"** notification (unread, naming the room and the
+  guest who left) — tapping it in the 🔔 opens **this screen**. It appears
+  whether the guest settled at the counter or checked out from the bill.
 - **Daily service · occupied rooms:** per-room Done/Pending status →
   **Mark clean** when serviced.
 - **Vacant · clean:** **Mark dirty**, **Mark inspected** (final QC), or
@@ -521,6 +527,8 @@ refused with a clear message, because a settled bill is permanent.
   to **Vacant** — its cleaning state is left as it was, so re-check the
   clean/dirty pill after clearing.
 - Every change toasts `Room updated.`
+- **On a phone** the two panes stack vertically (no sideways scrolling) and
+  each row's buttons drop to their own line under the room name.
 
 ### 6.6 Stay changes (extend / move / end early)
 While the bill is **Open**, the Guest Bill header carries two actions:

@@ -140,6 +140,17 @@
   .hd { padding: 10px 14px; }
   .mn { gap: 14px; display: none; }
   .us-name { display: none; }
+
+  /* two-pane screens STACK: .mainc/.sd carry min-widths (360/260px) that
+     overflow a phone viewport and force horizontal scroll */
+  .cols { display: block; }
+  .mainc, .sd { min-width: 0; }
+  .sd { margin-top: 16px; }
+
+  /* a list row's third cell (the actions) drops onto its own line —
+     rows with fewer children are untouched */
+  .ck { grid-template-columns: 1fr auto; row-gap: 8px; }
+  .ck > :nth-child(3) { grid-column: 1 / -1; justify-self: start; }
 }
 
 /* print-to-PDF: the fixed-height shell must expand and drop its chrome */

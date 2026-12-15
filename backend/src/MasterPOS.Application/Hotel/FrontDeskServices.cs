@@ -931,8 +931,21 @@ public class HotelFrontDeskService : IHotelFrontDeskService
             }
         }
 
-        await _db.SaveChangesAsync(ct);
+        // The bell's one-off event (parked item 3): this room just turned
+        // over — Vacant/Dirty is exactly what housekeeping must notice next.
+        // Added in the SAME SaveChanges as the status flip, so the event can
+        // never announce a room that didn't actually check out.
         var roomNumber = await _db.Rooms.Where(r => r.Id == stay.RoomId).Select(r => r.RoomNumber).FirstOrDefaultAsync(ct) ?? "";
+        _db.Notifications.Add(new HotelNotification
+        {
+            CompanyId = stay.CompanyId,
+            Kind = "RoomNeedsCleaning",
+            Title = $"Room {roomNumber} needs cleaning",
+            Body = $"{stay.GuestName} has left — the room is vacant and dirty.",
+            RelatedId = stay.Id,
+        });
+
+        await _db.SaveChangesAsync(ct);
         return ToStayDto(stay, roomNumber);
     }
 

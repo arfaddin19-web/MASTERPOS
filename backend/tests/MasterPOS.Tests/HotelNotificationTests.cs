@@ -190,4 +190,63 @@ public class HotelNotificationTests
         var after = await Admin.GetJsonAsync<HotelNotificationFeedDto>("/api/hotel/notifications");
         Assert.DoesNotContain(after!.Events, e => e.Kind == "OnlineBooking" && e.Title.Contains(booking.ReservationNumber) && !e.IsRead);
     }
+
+    /// <summary>Parked item 3: a check-out is the moment the room turns
+    /// Vacant/Dirty — the bell must hand housekeeping a "needs cleaning"
+    /// event carrying the room number, unread, pointing at the stay.</summary>
+    [Fact]
+    public async Task Checking_out_writes_a_room_needs_cleaning_event()
+    {
+        var roomType = await (await Admin.PostJsonAsync("/api/hotel/room-types", new
+        {
+            name = ApiTestFixture.Unique("Clean Type"),
+            shortCode = (string?)null,
+            bedType = "Double",
+            maxAdults = (byte)2,
+            maxChildren = (byte)1,
+            extraBedAllowed = false,
+            isActive = true,
+            amenityIds = Array.Empty<Guid>(),
+        })).ReadAsAsync<RoomTypeDto>();
+        var room = await (await Admin.PostJsonAsync("/api/hotel/rooms", new
+        {
+            roomNumber = ApiTestFixture.Unique("CL"),
+            roomTypeId = roomType.Id,
+            isSmoking = false,
+            isActive = true,
+        })).ReadAsAsync<RoomDto>();
+        var guest = await (await Admin.PostJsonAsync("/api/hotel/guests", new
+        {
+            guestName = ApiTestFixture.Unique("Clean Guest"),
+            phone = "9800000133",
+            isVip = false,
+            isDoNotRent = false,
+            loyaltyPoints = 0,
+            isActive = true,
+        })).ReadAsAsync<GuestDto>();
+
+        // nightlyRate 0 → the folio's balance is 0, so the check-out money
+        // guard passes without a settle (this test is about the event, not
+        // the billing path).
+        var stay = await (await Admin.PostJsonAsync("/api/hotel/front-desk/check-in", new
+        {
+            roomId = room.Id,
+            guestId = guest.Id,
+            expectedCheckOut = Day(1),
+            nightlyRate = 0m,
+        })).ReadAsAsync<RoomStayDto>();
+        Assert.Equal("InHouse", stay!.Status);
+
+        var checkedOut = await Admin.PostJsonAsync($"/api/hotel/front-desk/stays/{stay.Id}/check-out", new { });
+        Assert.Equal(HttpStatusCode.OK, checkedOut.StatusCode);
+
+        // The event: one per stay (RelatedId pins it to THIS check-out, so
+        // other tests' events in the shared feed can't satisfy or spoil the
+        // assertion), unread, naming the room.
+        var feed = await Admin.GetJsonAsync<HotelNotificationFeedDto>("/api/hotel/notifications");
+        var evt = feed!.Events.Single(e => e.Kind == "RoomNeedsCleaning" && e.RelatedId == stay.Id);
+        Assert.False(evt.IsRead);
+        Assert.Contains(room.RoomNumber, evt.Title);
+        Assert.Contains("vacant and dirty", evt.Body);
+    }
 }
