@@ -1053,7 +1053,8 @@ body.cart-open .cart-peek { display: none; }
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(560px, calc(100% - 32px));
+  /* Wide enough for two halves -- 560px forced them to stack. */
+  width: min(960px, calc(100% - 32px));
   max-height: min(88vh, 900px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1067,6 +1068,35 @@ body.cart-open .cart-peek { display: none; }
 body.checkout-open { overflow: hidden; }
 /* Never let the summary bar peek out from under the popup's scrim. */
 body.checkout-open .cart-peek { display: none; }
+
+/* Two halves: who it is for (left) and what is being ordered (right).
+   Scoped through the ID because #order-form declares gap:14px on its own and
+   would win on specificity over a bare class. */
+#order-form.checkout-split { grid-template-columns: 1.05fr 1fr; gap: 26px; align-items: start; }
+.checkout-split__col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+/* The columns already supply the spacing, so a field's own 18px bottom
+   margin would stack on top of it and double every gap. */
+.checkout-split__col .field { margin-bottom: 0; }
+.checkout-split__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin: 0;
+  color: var(--ink);
+}
+/* The order side reads as a docket: dashed rule, own background, so the two
+   halves stay visually separate rather than one long form. */
+.checkout-split__order {
+  border: 1.5px dashed var(--brand-dark);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  background: var(--white);
+}
+.checkout-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) {
+  #order-form.checkout-split { grid-template-columns: 1fr; }
+}
 
 /* ---------- Checkout form ---------- */
 #order-form { display: grid; gap: 14px; }

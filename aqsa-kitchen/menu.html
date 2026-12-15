@@ -195,77 +195,87 @@
     </header>
 
     <!-- View 2 — the customer's details -->
-    <form class="cart-view" id="order-form" hidden novalidate>
-      <!-- What is actually in the basket -- every dish, its quantity and its
-           rate -- so the shopper can re-check before handing over a name and
-           phone number. Rendered by updateSummary() each time this view opens. -->
-      <table class="order-review" id="order-review"></table>
+    <form class="cart-view checkout-split" id="order-form" hidden novalidate>
+      <!-- LEFT HALF -- who it is for and how it arrives. -->
+      <section class="checkout-split__col">
+        <h3 class="checkout-split__title">Billing details</h3>
 
-      <!-- Totals directly under the item list, so what is being bought and
-           what it comes to are read together. -->
-      <div class="cart-summary" id="order-summary" hidden>
-        <div><span>Items</span><strong id="sum-items">Rs 0</strong></div>
-        <div id="sum-fee-row" hidden><span>Delivery</span><strong id="sum-fee">Rs 0</strong></div>
-        <div class="cart-summary__total"><span>Total</span> <strong id="sum-total">Rs 0</strong></div>
-      </div>
-      <p class="pay-note" id="min-order-note" hidden></p>
+        <!-- How it arrives comes FIRST: pickup needs no address, so it is
+             chosen ahead of the contact details and the address row only
+             exists once delivery makes it required. -->
+        <fieldset class="field choice-group">
+          <legend>How would you like it?</legend>
+          <label class="choice"><input type="radio" name="fulfilment" value="pickup" checked> Pickup</label>
+          <label class="choice"><input type="radio" name="fulfilment" value="delivery"> Delivery</label>
+        </fieldset>
 
-      <!-- How it arrives comes BEFORE the contact details: pickup needs no
-           address, so it is chosen first and the address only appears when
-           delivery makes it required. -->
-      <fieldset class="field choice-group">
-        <legend>How would you like it?</legend>
-        <label class="choice"><input type="radio" name="fulfilment" value="pickup" checked> Pickup</label>
-        <label class="choice"><input type="radio" name="fulfilment" value="delivery"> Delivery</label>
-      </fieldset>
+        <!-- required documents the rule for assistive tech; submitOrder() is
+             what actually enforces it, because the form carries novalidate so
+             the custom messages below are used instead of the browser's. -->
+        <div class="checkout-pair">
+          <div class="field">
+            <label for="cust-name">Your name</label>
+            <input id="cust-name" name="customerName" type="text" autocomplete="name" required>
+            <p class="field__error" data-error-for="customerName" hidden>Please tell us your name.</p>
+          </div>
 
-      <!-- required documents the rule for assistive tech; submitOrder() is
-           what actually enforces it, because the form carries novalidate so
-           the custom messages below are used instead of the browser's. -->
-      <div class="field">
-        <label for="cust-name">Your name</label>
-        <input id="cust-name" name="customerName" type="text" autocomplete="name" required>
-        <p class="field__error" data-error-for="customerName" hidden>Please tell us your name.</p>
-      </div>
+          <div class="field">
+            <label for="cust-phone">Phone number</label>
+            <input id="cust-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required>
+            <p class="field__error" data-error-for="phone" hidden>Please give a phone number we can call you on.</p>
+          </div>
+        </div>
 
-      <div class="field">
-        <label for="cust-phone">Phone number</label>
-        <input id="cust-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required>
-        <p class="field__error" data-error-for="phone" hidden>Please give a phone number we can call you on.</p>
-      </div>
+        <!-- Delivery areas and their charges come from the shop's own panel
+             (Website &rarr; Delivery areas); the server charges exactly this. -->
+        <div class="field" id="area-row" hidden>
+          <label for="order-area">Delivery area</label>
+          <select id="order-area" name="area" required></select>
+          <p class="field__error" data-error-for="area" hidden>Choose the area you are in.</p>
+        </div>
 
-      <!-- Delivery areas and their charges come from the shop's own panel
-           (Website → Delivery areas); the server charges exactly this. -->
-      <div class="field" id="area-row" hidden>
-        <label for="order-area">Delivery area</label>
-        <select id="order-area" name="area" required></select>
-        <p class="field__error" data-error-for="area" hidden>Choose the area you are in.</p>
-      </div>
+        <div class="field" id="address-row" hidden>
+          <label for="cust-address">Delivery address</label>
+          <input id="cust-address" name="address" type="text" autocomplete="street-address" placeholder="Street, tole, landmark" required>
+          <p class="field__error" data-error-for="address" hidden>Please add the delivery address.</p>
+        </div>
 
-      <div class="field" id="address-row" hidden>
-        <label for="cust-address">Delivery address</label>
-        <input id="cust-address" name="address" type="text" autocomplete="street-address" placeholder="Street, tole, landmark" required>
-        <p class="field__error" data-error-for="address" hidden>Please add the delivery address.</p>
-      </div>
+        <div class="field">
+          <label for="cust-note">Note for the kitchen <span class="optional">(optional)</span></label>
+          <textarea id="cust-note" name="note" rows="3" maxlength="500"></textarea>
+        </div>
+      </section>
 
-      <!-- Payment methods the shop actually offers (cash is always there; an
-           online method only when it is configured in Settings). Rendered
-           compact and side by side by renderPaymentMethods(). -->
-      <fieldset class="field choice-group" id="payment-group">
-        <legend>How would you like to pay?</legend>
-        <div id="payment-methods"></div>
-      </fieldset>
+      <!-- RIGHT HALF -- what is being ordered and how to pay for it. -->
+      <section class="checkout-split__col checkout-split__order">
+        <h3 class="checkout-split__title">Your order</h3>
 
-      <div class="field">
-        <label for="cust-note">Note for the kitchen <span class="optional">(optional)</span></label>
-        <textarea id="cust-note" name="note" rows="3" maxlength="500"></textarea>
-      </div>
+        <!-- Every dish, its quantity and its rate, so the shopper can
+             re-check before handing over a name and phone number. Rendered by
+             updateSummary() each time this view opens. -->
+        <table class="order-review" id="order-review"></table>
 
-      <p class="pay-note">Nothing is charged online unless you pick Fonepay or eSewa — cash is collected when your order arrives.</p>
-      <p class="field__error" id="submit-error" hidden></p>
+        <div class="cart-summary" id="order-summary" hidden>
+          <div><span>Items</span><strong id="sum-items">Rs 0</strong></div>
+          <div id="sum-fee-row" hidden><span>Delivery</span><strong id="sum-fee">Rs 0</strong></div>
+          <div class="cart-summary__total"><span>Total</span> <strong id="sum-total">Rs 0</strong></div>
+        </div>
+        <p class="pay-note" id="min-order-note" hidden></p>
 
-      <button type="submit" class="btn btn--primary btn--block" id="place-order">Place order</button>
-      <button type="button" class="btn btn--ghost btn--block" data-back-basket>Back to basket</button>
+        <!-- Payment methods the shop actually offers (cash is always there;
+             an online method only when it is configured in Settings).
+             Rendered compact and side by side by renderPaymentMethods(). -->
+        <fieldset class="field choice-group" id="payment-group">
+          <legend>How would you like to pay?</legend>
+          <div id="payment-methods"></div>
+        </fieldset>
+
+        <p class="pay-note">Nothing is charged online unless you pick Fonepay or eSewa &mdash; cash is collected when your order arrives.</p>
+        <p class="field__error" id="submit-error" hidden></p>
+
+        <button type="submit" class="btn btn--primary btn--block" id="place-order">Place order</button>
+        <button type="button" class="btn btn--ghost btn--block" data-back-basket>Back to basket</button>
+      </section>
     </form>
 
     <!-- View 2b — paying online (Fonepay QR / eSewa page) -->
