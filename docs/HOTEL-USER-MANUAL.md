@@ -251,7 +251,7 @@ The masters behind `Front Desk → Banquet`:
 
 ## 3. Booking a reservation
 
-**Path:** `Front Desk → New Booking` (or the **New booking** button on the
+**Path:** `Reservations → New booking` (the **New booking** button on the
 Room Board / Reservations screens).
 
 ### Step 1 — Guest (card "Guest")
@@ -705,7 +705,7 @@ and revenue count only the nights kept.
 
 ## 9. Reports
 
-**Path:** `Front Desk → Reports` (`/hotel/reports`). Any report can be
+**Path:** `Reports → Hotel Reports` (`/hotel/reports`). Any report can be
 **Export**ed as CSV; ranged reports default to the 1st of the month → today.
 
 | Report | What it answers | Range |

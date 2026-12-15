@@ -196,7 +196,7 @@ export function CheckInPage() {
           <div className="mainc">
             <div className="cd">
               <div className="tp">
-                <h1>{selected ? `Check-in · ${selected.guestName}` : 'Check-in'}</h1>
+                <span className="doc-sub">{selected ? `Check-in · ${selected.guestName}` : 'Check-in'}</span>
                 <div className="tbs">
                   <span className="pl" style={{ marginTop: 0 }}>{selected ? selected.reservationNumber : 'No guest selected'}</span>
                   {foreignPending ? <span className="pl am" style={{ marginTop: 0 }}>Foreign registration pending</span> : null}

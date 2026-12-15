@@ -145,7 +145,7 @@ export function GuestsTab() {
 
         <div className="mainc">
           <div className="tp">
-            <h1>{editorTitle}</h1>
+            <span className="doc-sub">{editorTitle}</span>
             <div className="tbs">
               {form.isVip && <span className="pl am" style={{ marginTop: 0 }}>VIP</span>}
               {form.isDoNotRent && <span className="pl rd" style={{ marginTop: 0 }}>Do not rent</span>}

@@ -162,7 +162,7 @@ export function RatePlansTab() {
 
         <div className="mainc">
           <div className="tp">
-            <h1>{formTitle}</h1>
+            <span className="doc-sub">{formTitle}</span>
             <div className="tbs">
               {selected && <button className="bt bo" onClick={() => copyPlan(selected)}>Copy plan</button>}
               {editingId && (

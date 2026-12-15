@@ -92,7 +92,7 @@ export function MasterFolioPage() {
           <div className="cols">
             <div className="mainc">
               <div className="tp">
-                <h1>{master.name}</h1>
+                <span className="doc-sub">{master.name}</span>
                 <div className="tbs">
                   <span className={`pl${master.allSettled ? ' gn' : ' am'}`} style={{ marginTop: 0 }}>
                     {master.allSettled ? 'Settled' : `${master.openCount} open`}

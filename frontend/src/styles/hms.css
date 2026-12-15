@@ -68,8 +68,14 @@
 .pl.rd { background: var(--danger-soft); color: var(--danger-ink); border-color: var(--danger-soft); }
 .pl.ink { background: var(--text); color: var(--bg); border-color: var(--text); }
 
-.bt { padding: 9px 18px; border-radius: 12px; border: 1px solid var(--text); background: var(--text); color: var(--bg); font-size: 14px; font-family: inherit; cursor: pointer; }
-.bt.bo { background: var(--surface); color: var(--text); }
+/* Solid action button = the THEME primary (gold gradient, same as
+   .btn-primary) -- it used to be solid var(--text) black, which read as
+   "unstyled" against the gold brand. .bt.bo stays the quiet secondary. */
+.bt { padding: 9px 18px; border-radius: 12px; border: 1px solid transparent; background: linear-gradient(155deg, var(--gold-bright), var(--gold)); color: var(--ink); font-size: 14px; font-family: inherit; cursor: pointer; }
+.bt.bo { background: var(--surface); color: var(--text); border: 1px solid var(--text); }
+/* Detail-page subject line (room / guest / document number): reads as
+   metadata UNDER the chrome title instead of a second competing title. */
+.doc-sub { font-size: 16px; font-weight: 600; color: var(--text); }
 .bt.dis { background: var(--border-soft); color: var(--text-dim); border-color: var(--border-soft); cursor: not-allowed; }
 .bt:disabled { opacity: .6; cursor: not-allowed; }
 

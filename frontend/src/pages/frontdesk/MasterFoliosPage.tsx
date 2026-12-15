@@ -49,7 +49,6 @@ export function MasterFoliosPage() {
         <Banner banner={banner} onClear={clear} />
 
         <div className="tp">
-          <h1>Group bills</h1>
           <div className="tbs">
             <button className="bt bo" onClick={() => mastersQuery.refetch()} disabled={mastersQuery.isFetching}>Refresh</button>
             <button className="bt" onClick={() => setCreating((c) => !c)}>{creating ? 'Close' : '+ New group bill'}</button>

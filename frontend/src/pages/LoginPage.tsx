@@ -7,7 +7,7 @@ import { getLicense, type LicenseState } from '../api/license';
 import { LicenseLock } from '../components/LicenseLock';
 import { LicenseWarningBanner } from '../components/LicenseWarningBanner';
 import { landingPath } from '../lib/landing';
-import { IS_CANTEEN } from '../lib/edition';
+import { IS_CANTEEN, IS_HOTEL } from '../lib/edition';
 import { DEFAULT_SERVER, getStoredServer, isNativeApp, setStoredServer } from '../lib/serverOrigin';
 
 /** Show/hide adornment for the password box. Feather-style strokes so they
@@ -168,18 +168,22 @@ export function LoginPage() {
       <LicenseWarningBanner state={license} fixed />
       <div className="login-panel-left">
         <div className="brand" style={{ position: 'relative' }}>
-          <img src="/login-banner.png" alt={IS_CANTEEN ? 'MPOS CMS — Canteen Management Software.' : 'MPOS — Smarter Management. Better Business.'} className="login-banner" draggable={false} />
+          <img src="/login-banner.png" alt={IS_CANTEEN ? 'MPOS CMS — Canteen Management Software.' : IS_HOTEL ? 'MPOS Hotel — Hotel Management Software.' : 'MPOS — Smarter Management. Better Business.'} className="login-banner" draggable={false} />
         </div>
         <div>
           <div className="login-headline">
-            Command your business —<br />
-            sales, stock &amp; <em>payroll</em>,<br />
-            in one ledger.
+            {IS_HOTEL ? (
+              <>Command your property —<br />rooms, rates &amp; <em>guests</em>,<br />in one ledger.</>
+            ) : (
+              <>Command your business —<br />sales, stock &amp; <em>payroll</em>,<br />in one ledger.</>
+            )}
           </div>
           <div className="login-lede">
             {IS_CANTEEN
               ? 'Canteen ordering, stock and counter billing built for kitchens that run tight service across every counter, every shift, every rupee.'
-              : 'Point of Sale, ERP and Workforce management built for retailers who run tight operations across every branch, every shift, every rupee.'}
+              : IS_HOTEL
+                ? 'Front desk, billing, housekeeping and reporting built for hotels that run tight operations across every desk, every stay, every rupee.'
+                : 'Point of Sale, ERP and Workforce management built for retailers who run tight operations across every branch, every shift, every rupee.'}
           </div>
         </div>
         <div className="login-stats">

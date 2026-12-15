@@ -225,6 +225,26 @@ booking engine → banquet → notifications**. Status:
   business date permanently ahead of the calendar. `RunAsync` now refuses
   any `businessDate > today` with a 400 (`…already been run for {last} —
   {next} has not started yet.`), documented in manual §7.
+- ✅ **UI arrangement pass (user-reported, 12/15) — SHIPPED:** the hotel
+  edition's five complaints, all fixed and verified in-browser on :5286:
+  **(1) branding** — top-left now reads *Hotel Management Software* (the
+  AppShell sub-line only knew POS/canteen) and the login hero copy got a
+  hotel variant ("Command your property — rooms, rates & guests…");
+  **(2) black buttons** — the solid `.bt` action was `var(--text)` black;
+  it now uses the gold gradient (same as `.btn-primary`), `.bt.bo` stays
+  the quiet secondary; **(3) reports placement** — `Front Desk → Reports`
+  moved to **`Reports → Hotel Reports`** (IS_HOTEL-gated so the POS Reports
+  dropdown stays clean); **(4) two titles per page** — every page now shows
+  ONE chrome title: exact-duplicate in-page `<h1>`s removed
+  (Housekeeping/City Ledger/New Booking/Group Bills/Night Audit) and
+  subject/editor headings demoted to a 16px `.doc-sub` line (room·guest,
+  group name, reservation number, report title, setup editors) — print
+  templates keep their `<h1>`; **(5) duplicate entry points** — the
+  `Front Desk → New Booking` nav item is gone (the **+ New booking**
+  buttons on Reservations/Room Board are the single entry), and Front Desk
+  was re-ordered (Online Booking sits with Reservations). Manual §3/§8
+  paths updated. Frontend-only: shipped via `deploy-hotel-local.ps1` +
+  `deploy-local.ps1` (no backend change, no suite needed).
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 

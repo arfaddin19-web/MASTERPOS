@@ -206,7 +206,7 @@ export function HotelReportsPage() {
 
           <div className="mainc">
             <div className="tp">
-              <h1>{current.title}</h1>
+              <span className="doc-sub">{current.title}</span>
               <div className="tbs">
                 <button className="bt bo" onClick={() => result && exportReport(result, current.title)} disabled={!result}>Export</button>
                 <button className="bt" onClick={() => query.refetch()} disabled={query.isFetching}>Run report</button>

@@ -8,7 +8,7 @@
 // matching route requires it too. A section that ends up with no visible items
 // is hidden entirely.
 
-import { IS_CANTEEN } from './lib/edition';
+import { IS_CANTEEN, IS_HOTEL } from './lib/edition';
 
 export interface NavItem {
   label: string;
@@ -69,17 +69,20 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'Room Board', to: '/front-desk/room-board', feature: 'HotelFrontDesk' },
       { label: 'Reservations', to: '/front-desk/reservations', feature: 'HotelReservation' },
+      // Creating a booking is an ACTION on the Reservations/Room Board
+      // screens (their "+ New booking" buttons) — a second nav entry for
+      // the same screen was duplication, so the standalone item is gone.
+      { label: 'Online Booking', to: '/book', feature: 'HotelFrontDesk' },
       { label: 'Check-in', to: '/front-desk/check-in', feature: 'HotelFrontDesk' },
       { label: 'Check-out', to: '/front-desk/check-out', feature: 'HotelFrontDesk' },
       { label: 'Guest Bills', to: '/front-desk/folios', feature: 'HotelFrontDesk' },
       { label: 'Group Bills', to: '/front-desk/master-folios', feature: 'HotelFrontDesk' },
       { label: 'City Ledger', to: '/front-desk/city-ledger', feature: 'HotelFrontDesk' },
-      { label: 'New Booking', to: '/front-desk/new-booking', feature: 'HotelReservation' },
       { label: 'Housekeeping', to: '/front-desk/housekeeping', feature: 'HotelHousekeeping' },
       { label: 'Night Audit', to: '/front-desk/night-audit', feature: 'HotelNightAudit' },
       { label: 'Banquet', to: '/front-desk/banquet', feature: 'HotelBanquet' },
-      { label: 'Online Booking', to: '/book', feature: 'HotelFrontDesk' },
-      { label: 'Reports', to: '/hotel/reports', feature: 'HotelFrontDesk' },
+      // "Reports" moved out: the nav has ONE Reports heading and hotel
+      // reporting is a sub-heading under it now (see the Reports section).
     ],
   },
   {
@@ -151,6 +154,13 @@ export const NAV_SECTIONS: NavSection[] = [
     name: 'Reports',
     path: '/reports',
     items: [
+      // Hotel reporting sits under the ONE Reports heading as a
+      // sub-heading (it used to live inside Front Desk, which duplicated
+      // the concept). Hotel-edition only: the route is denied in POS
+      // builds, so the item must not appear there.
+      ...(IS_HOTEL
+        ? [{ label: 'Hotel Reports', to: '/hotel/reports', feature: 'HotelFrontDesk' }]
+        : []),
       {
         label: 'Sales',
         children: [

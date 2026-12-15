@@ -64,7 +64,7 @@ export function NightAuditPage() {
         <div className="cols">
           <div className="mainc">
             <div className="tp">
-              <h1>Night audit · {fmtDate(businessDate)}</h1>
+              <span className="doc-sub">Night audit · {fmtDate(businessDate)}</span>
               <span className={`pl ${pendingItems ? 'am' : 'gn'}`}>
                 {pendingItems ? `${pendingItems} item${pendingItems === 1 ? '' : 's'} to resolve` : 'Ready to close'}
               </span>

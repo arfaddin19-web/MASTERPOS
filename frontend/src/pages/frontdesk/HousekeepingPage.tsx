@@ -58,7 +58,6 @@ export function HousekeepingPage() {
         <Banner banner={banner} onClear={clear} />
 
         <div className="tp">
-          <h1>Housekeeping</h1>
           <div className="tbs">
             <span className="pl am" style={{ marginTop: 0 }}>Waiting {groups.afterCheckout.length}</span>
             <span className="pl gn" style={{ marginTop: 0 }}>Clean {groups.vacantClean.length}</span>

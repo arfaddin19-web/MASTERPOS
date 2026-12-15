@@ -56,7 +56,6 @@ export function CityLedgerPage() {
         <Banner banner={banner} onClear={clear} />
 
         <div className="tp">
-          <h1>City ledger</h1>
           <div className="tbs">
             <span className="ch">Company-tendered bills · receipts · outstanding</span>
             <button className="bt bo" onClick={() => listQuery.refetch()} disabled={listQuery.isFetching}>Refresh</button>

@@ -151,7 +151,7 @@ export function ReservationEditPage() {
         ) : (
           <div className="cols">
             <div className="mainc">
-              <div className="tp"><h1>{r.reservationNumber}</h1><span className="pl">{r.guestName}</span></div>
+              <div className="tp"><span className="doc-sub">{r.reservationNumber}</span><span className="pl">{r.guestName}</span></div>
 
               <div className="cd">
                 <h2>Stay</h2>

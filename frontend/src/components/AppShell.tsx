@@ -287,7 +287,7 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
             <img className="brand-logo" src="/logo.png" alt={PRODUCT_NAME} draggable={false} />
             <div>
               <div className="brand-word">MPOS</div>
-              <div className="brand-sub">{IS_CANTEEN ? 'Canteen Management Software' : 'Restaurant Management Software'}</div>
+              <div className="brand-sub">{IS_CANTEEN ? 'Canteen Management Software' : IS_HOTEL ? 'Hotel Management Software' : 'Restaurant Management Software'}</div>
             </div>
           </NavLink>
         </div>

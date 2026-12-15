@@ -166,7 +166,7 @@ export function NewBookingPage() {
 
         <div className="cols">
           <div className="mainc">
-            <div className="tp"><h1>New booking</h1><span className="pl">Source: {SOURCE_LABELS[source] ?? source}</span></div>
+            <div className="tp"><span className="pl">Source: {SOURCE_LABELS[source] ?? source}</span></div>
 
             <div className="cd">
               <h2>Guest</h2>

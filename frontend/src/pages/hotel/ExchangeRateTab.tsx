@@ -114,7 +114,7 @@ export function ExchangeRateTab() {
       <div className="cols">
         <div className="mainc">
           <div className="tp">
-            <h1>Exchange rate</h1>
+            <span className="doc-sub">Exchange rate</span>
             <div className="tbs">
               <span className="pl" style={{ marginTop: 0 }}>Base currency: {base?.code ?? '—'}</span>
               <button className="bt" disabled={save.isPending || !effectiveId} onClick={() => save.mutate()}>

@@ -139,7 +139,7 @@ export function RoomTypesTab() {
 
         <div className="mainc">
           <div className="tp">
-            <h1>{title}</h1>
+            <span className="doc-sub">{title}</span>
             <div className="tbs">
               <span className={`pl ${form.isActive ? 'gn' : 'rd'}`} style={{ marginTop: 0 }}>{form.isActive ? 'Active' : 'Inactive'}</span>
               {editingId && <span className="pl" style={{ marginTop: 0 }}>{roomsOfType.length} rooms</span>}

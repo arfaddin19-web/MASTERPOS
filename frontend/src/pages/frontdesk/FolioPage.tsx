@@ -186,7 +186,7 @@ export function FolioPage() {
           <div className="cols">
             <div className="mainc">
               <div className="tp">
-                <h1>Room {folio.roomNumber} · {folio.guestName}</h1>
+                <span className="doc-sub">Room {folio.roomNumber} · {folio.guestName}</span>
                 <div className="tbs">
                   <span className={`pl${folio.status === 'Settled' ? ' gn' : open ? ' am' : ''}`}>{folio.status}</span>
                   {folio.roomTypeName ? <span className="pl">{folio.roomTypeName}</span> : null}
