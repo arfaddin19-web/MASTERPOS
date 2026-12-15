@@ -706,7 +706,12 @@ and revenue count only the nights kept.
 
 ## 9. Reports
 
-**Path:** `Reports → Hotel Reports` (`/hotel/reports`). Any report can be
+**Path:** `Reports → Hotel Reports → …` — **every report is its own
+sub-heading** in the Reports dropdown (Daily Occupancy & Revenue, Arrivals
+& Departures, In-house Guests, Foreign Guest Register, Revenue by
+Department, Cancellations & No-shows, VAT Summary), each opening that
+report directly (`/hotel/reports/{id}`); the screen keeps its side panel
+too, and `/hotel/reports` opens the hub. Any report can be
 **Export**ed as CSV; ranged reports default to the 1st of the month → today.
 
 | Report | What it answers | Range |

@@ -154,12 +154,24 @@ export const NAV_SECTIONS: NavSection[] = [
     name: 'Reports',
     path: '/reports',
     items: [
-      // Hotel reporting sits under the ONE Reports heading as a
-      // sub-heading (it used to live inside Front Desk, which duplicated
-      // the concept). Hotel-edition only: the route is denied in POS
-      // builds, so the item must not appear there.
+      // Hotel reporting sits under the ONE Reports heading as a GROUP
+      // whose children are the individual reports (sub-headings, one deep
+      // link each — they used to live only in the side panel of a single
+      // page). Hotel-edition only: the route is denied in POS builds, so
+      // the group must not appear there.
       ...(IS_HOTEL
-        ? [{ label: 'Hotel Reports', to: '/hotel/reports', feature: 'HotelFrontDesk' }]
+        ? [{
+            label: 'Hotel Reports',
+            children: [
+              { label: 'Daily Occupancy & Revenue', to: '/hotel/reports/occupancy', feature: 'HotelFrontDesk' },
+              { label: 'Arrivals & Departures', to: '/hotel/reports/arrivals', feature: 'HotelFrontDesk' },
+              { label: 'In-house Guests', to: '/hotel/reports/in-house', feature: 'HotelFrontDesk' },
+              { label: 'Foreign Guest Register', to: '/hotel/reports/foreign-guests', feature: 'HotelFrontDesk' },
+              { label: 'Revenue by Department', to: '/hotel/reports/revenue-department', feature: 'HotelFrontDesk' },
+              { label: 'Cancellations & No-shows', to: '/hotel/reports/cancellations', feature: 'HotelFrontDesk' },
+              { label: 'VAT Summary', to: '/hotel/reports/vat', feature: 'HotelFrontDesk' },
+            ],
+          }]
         : []),
       {
         label: 'Sales',

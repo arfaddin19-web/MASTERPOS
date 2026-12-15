@@ -268,6 +268,20 @@ booking engine → banquet → notifications**. Status:
   rule is `min-width: 761px`, so a wrapped title can never clip). Verified
   live: Room Board = 36, /hotel/rooms = 36, Dashboard (out of scope) =
   unchanged, titles fit, no subtitles, zero console errors.
+- ✅ **Hotel Reports as nav sub-headings (user-reported, 12/15) —
+  SHIPPED:** `Reports → Hotel Reports` is now a **group** whose children
+  are the individual reports (all seven from the page's side panel: Daily
+  Occupancy & Revenue · Arrivals & Departures · In-house Guests · Foreign
+  Guest Register · Revenue by Department · Cancellations & No-shows · VAT
+  Summary), each deep-linking to `/hotel/reports/{id}` (the in-page side
+  panel stays). Children carry `feature: HotelFrontDesk` (permission-
+  filtered like every nav child) and the group remains IS_HOTEL-gated, so
+  the POS edition's Reports dropdown is untouched. Active-state verified:
+  a deep link lights the Reports section (`NAV_ITEM_BY_PATH` indexes
+  children). Catalog reconciled against manual §9 and `HotelReportService`
+  — the seven ARE the complete hotel report set the product defines; the
+  POS groups (Sales/Purchase/VAT/KOT/Accounts/Inventory/Payroll) stay
+  after it, since this install runs the restaurant too.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 
