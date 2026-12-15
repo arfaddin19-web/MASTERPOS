@@ -258,6 +258,16 @@ booking engine → banquet → notifications**. Status:
   Invoice title spec** (19px italic display, weight 600 —
   `.page-action-title`), so one title style governs the whole app.
   Frontend-only; both instances redeployed.
+- ✅ **Compact 36px title bar on Front Desk + Hotel pages (user decision,
+  12/15) — SHIPPED:** `AppShell` now adds `topbar-compact` for any route
+  under `/front-desk` or `/hotel` (one route check, so current and future
+  pages match without remembering a prop) and hms.css sets
+  `.topbar.topbar-compact { height: 36px }` on desktop — border-box, so
+  the total is exactly the Purchase Invoice title-bar height (36px vs the
+  standard 68px). Phones keep the global auto/min-58px rule (the compact
+  rule is `min-width: 761px`, so a wrapped title can never clip). Verified
+  live: Room Board = 36, /hotel/rooms = 36, Dashboard (out of scope) =
+  unchanged, titles fit, no subtitles, zero console errors.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 

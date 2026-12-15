@@ -273,6 +273,13 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
     if (handler) handler();
   }
 
+  // Front Desk + Hotel pages get the compact 36px title bar (the Purchase
+  // Invoice title spec, user decision 12/15). Route-scoped in ONE place so
+  // every current and future page under these sections matches without
+  // remembering a prop. POS/other routes keep the standard 68px bar.
+  const compactTitle =
+    location.pathname.startsWith('/front-desk') || location.pathname.startsWith('/hotel');
+
   return (
     <div className="app">
       <header className="topbar-nav">
@@ -361,7 +368,7 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
 
       <div className="main">
         {!bare && (!noTopbar || topbarCenter || topbarExtra || topbarMiddle) && (
-          <div className={'topbar' + (topbarClass ? ' ' + topbarClass : '')}>
+          <div className={'topbar' + (compactTitle ? ' topbar-compact' : '') + (topbarClass ? ' ' + topbarClass : '')}>
             <div>
               {!noTopbar && !noTitle && <div className={'page-title' + (titleClass ? ' ' + titleClass : '')}>{title}</div>}
               {!noTopbar && subtitle && <div className="page-sub">{subtitle}</div>}
