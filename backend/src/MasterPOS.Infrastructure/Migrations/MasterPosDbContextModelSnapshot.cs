@@ -1571,7 +1571,8 @@ namespace MasterPOS.Infrastructure.Migrations
                         .HasFilter("[IsBaseCurrency] = 1 AND [IsDeleted] = 0");
 
                     b.HasIndex("CompanyId", "Code")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Currencies", "Hotel", t =>
                         {
@@ -1647,7 +1648,8 @@ namespace MasterPOS.Infrastructure.Migrations
                     b.HasIndex("CurrencyId");
 
                     b.HasIndex("CompanyId", "CurrencyId", "RateDate")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("ExchangeRates", "Hotel", t =>
                         {

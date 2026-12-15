@@ -22,10 +22,14 @@ that verification pass.
 - **HOTEL INSTALLER: SHIPPED 12/13** — `publish.ps1 -Edition hotel` +
   `MasterPOS-Hotel.iss` (compiled to `Output\MasterPOS-Hotel-Setup.exe`;
   install QA on a test PC still pending — cannot run on this machine).
-- **STILL OPEN:** only the section-3 feature tier (channel manager, booking
-  engine, payment gateway, e-check-in, staff apps, banquet, notifications) —
-  a separate product scope, plus install QA for the hotel installer on a
-  test PC. **Every decision (D1–D4) and every fix (F1–F17) is now closed.**
+- **STILL OPEN:** from the section-3 tier only what needs **external
+  accounts/credentials/decisions** remains — channel manager (OTA partner
+  APIs), payment gateway (eSewa/Khalti merchant), true e-check-in
+  (hardware/QR kiosk), staff mobile apps — **plus install QA for the hotel
+  installer on a test PC.** (Booking engine, banquet and notifications
+  shipped as section-3 slices 4–6; stay changes, billing completeness and
+  city ledger as slices 1–3; the three parked items shipped 12/15.)
+  **Every decision (D1–D4) and every fix (F1–F17) is now closed.**
 
 | # | Severity | Item | Detail / code evidence |
 |---|---|---|---|
@@ -191,6 +195,31 @@ booking engine → banquet → notifications**. Status:
   Night Audit's checklist uses the identical shape so it benefits too.
   Pinned by the new `Checking_out_writes_a_room_needs_cleaning_event` in
   `HotelNotificationTests` (class now 3/3).
+- ✅ **Test-coverage pass on the punch list's two "thin" areas — SHIPPED
+  12/15** + **two real bugs found and fixed by it**:
+  **New tests:** `HotelMastersCrudTests` (4 — floor blocks/rooms round-trip
+  + duplicate refusals, the bulk **room generator** incl. idempotent
+  re-run and its from/to/range/reference guards, amenity/room-type edit +
+  deactivate, currency edit + dup-code refusal, exchange-rate upsert-per-
+  date/base-and-number guards/**DELETE→re-enter**, policy + rate-plan
+  **default switching** with the shared default restored in `finally`) and
+  `HotelNightAuditPostingTests` (2 — room-night charge shape + notes/date
+  progression + **second-run refusal before any posting**, quiet-night
+  close; own throwaway DB like the reopen tests).
+  **Bug 1 — exchange-rate delete was a trap:** the `AuditTrailInterceptor`
+  turns `Remove()` into a soft delete (`IsDeleted = 1`), but
+  `IX_ExchangeRates_CompanyId_CurrencyId_RateDate` was the ONLY Hotel
+  unique index **without** `[IsDeleted] = 0` → re-entering a deleted date
+  hit the old row's key with a **500**. Fixed by filtering it (and the
+  latent same-pattern `IX_Currencies_CompanyId_Code`) — migration
+  `20261215092428_FilterHotelSoftDeleteUniqueIndexes`, applied to BOTH
+  live DBs. **Bug 2 — the audit's "already been run" guard was dead for
+  double-clicks:** `CurrentBusinessDateAsync` = *last closed + 1*, so an
+  immediate second run computed TOMORROW, sailed past the same-date guard,
+  **closed a future day** (posting tomorrow's night early) and pushed the
+  business date permanently ahead of the calendar. `RunAsync` now refuses
+  any `businessDate > today` with a 400 (`…already been run for {last} —
+  {next} has not started yet.`), documented in manual §7.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 

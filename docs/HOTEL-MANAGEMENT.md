@@ -181,8 +181,11 @@ Frontend:
 2. ✅ **Server-side permission enforcement** → `[RequireHotelPermission]`.
 3. ✅ **Roles editor shows Hotel features** → section-header rows, filter removed.
 4. ✅ **Zero tests** → `HotelPermissionTests` (4), `HotelRoomChargeTests` (3),
-   `HotelAdvanceTests` (4) = 11, all green. Still thin on masters CRUD and
-   night-audit posting — extend before calling the module "covered".
+   `HotelAdvanceTests` (4) = 11, all green. **The "thin" note below is now
+   CLOSED (12/15):** masters CRUD is pinned by `HotelMastersCrudTests` (4)
+   and night-audit posting by `HotelNightAuditPostingTests` (2) — the pass
+   also found and fixed the exchange-rate delete/re-enter 500 and the
+   audit's dead double-run guard (see `HOTEL-KNOWN-ISSUES.md`).
 
 ### P1 — first-run / obvious gaps ✅ DONE
 5. ✅ **No setup seeding** → `SetupService.SeedHotelDefaultsAsync` seeds NPR base

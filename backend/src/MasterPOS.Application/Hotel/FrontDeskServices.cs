@@ -1238,6 +1238,17 @@ public class HotelNightAuditService : IHotelNightAuditService
         var already = await _db.HotelDayEnds.AnyAsync(d => d.CompanyId == _currentUser.CompanyId && !d.IsDeleted && d.BusinessDate == businessDate, ct);
         if (already) throw new AppException($"The night audit has already been run for {businessDate:yyyy-MM-dd}.");
 
+        // Never close a day that has not happened yet. CurrentBusinessDateAsync
+        // is "last closed + 1", so an accidental SECOND run (double-click on
+        // Run) computes TOMORROW as the business date and sails past the guard
+        // above — it would post tomorrow's room night early and push the
+        // business date permanently a day ahead of the calendar (each further
+        // run closing an even later date). Refused as a clean 400 instead; the
+        // date catches up on its own when that day actually arrives.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (businessDate > today)
+            throw new AppException($"The night audit has already been run for {businessDate.AddDays(-1):yyyy-MM-dd} — {businessDate:yyyy-MM-dd} has not started yet.");
+
         // Overdue arrivals that never checked in become no-shows — priced with
         // the SAME policy verdict the manual No-show button applies (review F7:
         // this flip used to bypass pricing, silently leaking the fee the policy

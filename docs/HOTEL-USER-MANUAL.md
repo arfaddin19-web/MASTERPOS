@@ -643,6 +643,12 @@ The header pill reads **"N item(s) to resolve"** (amber) or
    - Marks yesterday's unchecked arrivals NoShow with the policy's no-show
      fee priced (see table) and
      advances the **business date**, locking the closed day.
+   - **Run it once per day — a second run is refused.** Because the
+     business date advances with every run, an accidental double-click
+     cannot close tomorrow early either: it comes back as
+     `The night audit has already been run for {date} — {next date} has not
+     started yet.` Nothing is posted twice; simply run again when that day
+     actually arrives.
 3. Green pill **Closed for today** appears; **Open hotel reports** jumps to
    the reports screen.
 

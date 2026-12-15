@@ -33,7 +33,11 @@ public class CurrencyConfiguration : IEntityTypeConfiguration<Currency>
         HotelConfigHelpers.ApplyAudit(b);
 
         b.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(e => new { e.CompanyId, e.Code }).IsUnique();
+        // FILTERED for the same reason as ExchangeRates: a soft-deleted
+        // currency must not keep its code occupied (no delete endpoint today,
+        // so this is latent — but the pattern matches every other Hotel index).
+        b.HasIndex(e => new { e.CompanyId, e.Code }).IsUnique()
+            .HasFilter("[IsDeleted] = 0");
         b.HasIndex(e => e.CompanyId).IsUnique().HasFilter("[IsBaseCurrency] = 1 AND [IsDeleted] = 0");
     }
 }
@@ -61,7 +65,12 @@ public class ExchangeRateConfiguration : IEntityTypeConfiguration<ExchangeRate>
         b.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Branch>().WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(e => e.Currency).WithMany().HasForeignKey(e => e.CurrencyId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(e => new { e.CompanyId, e.CurrencyId, e.RateDate }).IsUnique();
+        // FILTERED: deletes are soft (the audit interceptor converts Remove()
+        // into IsDeleted=1), so without the filter a deleted date could never
+        // be re-entered — the insert hit the old row's key with a 500. Every
+        // other Hotel unique index already carries this filter.
+        b.HasIndex(e => new { e.CompanyId, e.CurrencyId, e.RateDate }).IsUnique()
+            .HasFilter("[IsDeleted] = 0");
     }
 }
 
