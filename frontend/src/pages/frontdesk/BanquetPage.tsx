@@ -99,7 +99,7 @@ export function BanquetPage() {
   });
 
   return (
-    <AppShell title="Banquet" subtitle="Front desk — event bookings">
+    <AppShell title="Banquet">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

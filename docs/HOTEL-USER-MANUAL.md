@@ -419,9 +419,10 @@ flow, §6.3).
 - Live status pills: **All · Vacant clean · Vacant dirty · Occupied · Out of
   order** (+ **Refresh**, **New booking**).
 - Rooms grouped by floor (unassigned floors collect under *Unassigned floor*).
-- Tile states: **Out of order** (red) · guest name = **Occupied** ·
+- Tile states: **Out of order** (black) · guest name = **Occupied** (red) ·
   **Vacant dirty** (amber) · **Vacant clean** (green). Overdue guests show
-  **Due out**. Occupied tiles have an **Open Bill** shortcut.
+  **Due out**. Occupied tiles have an **Open Bill** shortcut. The status
+  pills on top use the same colours (Occupied red, Out of order black).
 - Empty board? *"Add them under Hotel → Rooms."*
 - The Housekeeping screen uses slightly different words for the same states
   (Waiting/Clean) — they describe the same rooms.

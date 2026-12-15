@@ -80,7 +80,7 @@ export function MasterFolioPage() {
   const needsMinibar = members.some((m) => m.minibarCheckRequired);
 
   return (
-    <AppShell title="Group Bill" subtitle="Front desk — one account for many rooms">
+    <AppShell title="Group Bill">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

@@ -57,7 +57,7 @@ export function NightAuditPage() {
   const ranToday = !!audit?.lastRunAtUtc && new Date(audit.lastRunAtUtc).toDateString() === new Date().toDateString();
 
   return (
-    <AppShell title="Night Audit" subtitle="Front desk — close the business day">
+    <AppShell title="Night Audit">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

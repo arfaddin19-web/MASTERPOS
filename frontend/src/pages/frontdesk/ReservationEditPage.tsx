@@ -140,7 +140,7 @@ export function ReservationEditPage() {
   const removeRoom = (index: number) => setRooms((list) => list.filter((_, i) => i !== index));
 
   return (
-    <AppShell title="Edit Reservation" subtitle="Front desk — modify a booking">
+    <AppShell title="Edit Reservation">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

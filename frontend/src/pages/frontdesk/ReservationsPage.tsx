@@ -56,7 +56,7 @@ export function ReservationsPage() {
   const canAct = (r: ReservationDto) => r.status === 'Tentative' || r.status === 'Confirmed';
 
   return (
-    <AppShell title="Reservations" subtitle="Front desk — booking calendar">
+    <AppShell title="Reservations">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
         <div className="tp">

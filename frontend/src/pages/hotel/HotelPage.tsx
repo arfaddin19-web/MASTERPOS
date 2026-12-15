@@ -41,7 +41,7 @@ export function HotelPage() {
   const allowed = ALL_TABS.filter((t) => hasPermission(t.feature, 'canView'));
   if (allowed.length === 0) {
     return (
-      <AppShell title="Hotel" subtitle="Hotel setup">
+      <AppShell title="Hotel">
         <div className="empty-state">Your role doesn&apos;t have access to any Hotel screens.</div>
       </AppShell>
     );
@@ -51,7 +51,7 @@ export function HotelPage() {
   if (current.slug !== tab) return <Navigate to={`/hotel/${current.slug}`} replace />;
 
   return (
-    <AppShell title="Hotel" subtitle="Hotel setup — rooms, rates and policies">
+    <AppShell title={current.label}>
       <div className="hms-page">{current.render()}</div>
     </AppShell>
   );

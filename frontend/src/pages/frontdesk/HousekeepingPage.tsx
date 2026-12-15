@@ -53,7 +53,7 @@ export function HousekeepingPage() {
   );
 
   return (
-    <AppShell title="Housekeeping" subtitle="Front desk — room cleaning">
+    <AppShell title="Housekeeping">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

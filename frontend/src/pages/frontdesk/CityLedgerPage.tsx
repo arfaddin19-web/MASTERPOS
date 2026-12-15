@@ -51,7 +51,7 @@ export function CityLedgerPage() {
   });
 
   return (
-    <AppShell title="City Ledger" subtitle="Front desk — corporate accounts">
+    <AppShell title="City Ledger">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

@@ -160,14 +160,12 @@ export function NewBookingPage() {
     && (!availability || availability.available >= count);
 
   return (
-    <AppShell title="New Booking" subtitle="Front desk — create a reservation">
+    <AppShell title="New Booking">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 
         <div className="cols">
           <div className="mainc">
-            <div className="tp"><span className="pl">Source: {SOURCE_LABELS[source] ?? source}</span></div>
-
             <div className="cd">
               <h2>Guest</h2>
               {guestId ? (

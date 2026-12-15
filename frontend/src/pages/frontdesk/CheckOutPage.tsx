@@ -26,7 +26,7 @@ export function CheckOutPage() {
   });
 
   return (
-    <AppShell title="Check-out" subtitle="Front desk — in-house guests">
+    <AppShell title="Check-out">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

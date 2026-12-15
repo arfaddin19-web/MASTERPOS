@@ -184,7 +184,7 @@ export function HotelReportsPage() {
   const result = query.data;
 
   return (
-    <AppShell title="Hotel Reports" subtitle="Reports — occupancy, revenue and registers">
+    <AppShell title="Hotel Reports">
       <div className="hms-page">
         <div className="cols">
           <div className="sd" style={{ maxWidth: 300 }}>

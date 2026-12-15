@@ -44,7 +44,7 @@ export function MasterFoliosPage() {
   });
 
   return (
-    <AppShell title="Group Bills" subtitle="Front desk — one account for many rooms">
+    <AppShell title="Group Bills">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

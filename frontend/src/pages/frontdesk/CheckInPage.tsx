@@ -161,7 +161,7 @@ export function CheckInPage() {
   };
 
   return (
-    <AppShell title="Check-in" subtitle="Front desk — arriving guests">
+    <AppShell title="Check-in">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 

@@ -245,6 +245,19 @@ booking engine → banquet → notifications**. Status:
   was re-ordered (Online Booking sits with Reservations). Manual §3/§8
   paths updated. Frontend-only: shipped via `deploy-hotel-local.ps1` +
   `deploy-local.ps1` (no backend change, no suite needed).
+- ✅ **UI arrangement pass 2 (user-reported, 12/15) — SHIPPED:** four more
+  fixes, verified live on :5286: **(1) room-board colours** — Occupied
+  tile/pill is now **red** (`var(--danger)`), Out of order is **black**
+  (`var(--text)`) — they were the other way round; manual §6.1 updated.
+  **(2) New Booking** — the top `Source: …` pill is gone (the form's
+  Source select stays); **(3) subtitles** — every Front Desk page lost its
+  `Front desk — …` subtitle (and Hotel Reports its own), so the chrome
+  shows one line; **(4) hotel setup titles** — `HotelPage` now titles each
+  screen with its **tab name** (Rooms, Rate Plans, …) instead of the
+  constant "Hotel", and **`.page-title` was restyled to the Purchase
+  Invoice title spec** (19px italic display, weight 600 —
+  `.page-action-title`), so one title style governs the whole app.
+  Frontend-only; both instances redeployed.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 

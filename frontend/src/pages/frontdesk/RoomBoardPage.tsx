@@ -42,15 +42,15 @@ export function RoomBoardPage() {
   }), [rows]);
 
   return (
-    <AppShell title="Room Board" subtitle="Front desk — live room status">
+    <AppShell title="Room Board">
       <div className="hms-page">
         <div className="tp">
           <div className="tbs">
             <span className="pl" style={{ marginTop: 0 }}>All {rows.length}</span>
             <span className="pl gn" style={{ marginTop: 0 }}>Vacant clean {counts.vacantClean}</span>
             <span className="pl am" style={{ marginTop: 0 }}>Vacant dirty {counts.vacantDirty}</span>
-            <span className="pl ink" style={{ marginTop: 0 }}>Occupied {counts.occupied}</span>
-            <span className="pl rd" style={{ marginTop: 0 }}>Out of order {counts.ooo}</span>
+            <span className="pl rd" style={{ marginTop: 0 }}>Occupied {counts.occupied}</span>
+            <span className="pl ink" style={{ marginTop: 0 }}>Out of order {counts.ooo}</span>
           </div>
           <div className="tbs">
             <button className="bt bo" onClick={() => boardQuery.refetch()} disabled={boardQuery.isFetching}>Refresh</button>

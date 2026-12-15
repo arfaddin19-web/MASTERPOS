@@ -24,7 +24,7 @@ export function FoliosPage() {
   const folios = foliosQuery.data ?? [];
 
   return (
-    <AppShell title="Guest Bills" subtitle="Front desk — open folios and billing history">
+    <AppShell title="Guest Bills">
       <div className="hms-page">
         <div className="tp">
           <div className="tbs">

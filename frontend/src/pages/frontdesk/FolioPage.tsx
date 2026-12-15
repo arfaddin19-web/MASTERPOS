@@ -174,7 +174,7 @@ export function FolioPage() {
   });
 
   return (
-    <AppShell title="Guest Bill" subtitle="Front desk — folio and settlement">
+    <AppShell title="Guest Bill">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
 
