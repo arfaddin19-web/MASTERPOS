@@ -140,6 +140,83 @@ public class WaiveCancellationFeeRequest
     public string Reason { get; set; } = null!;
 }
 
+// ---- Master folio (shared group bill) -------------------------------------
+
+/// <summary>The container: a named account covering several room folios.</summary>
+public class MasterFolioDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public string? CustomerName { get; set; }
+    public string? Phone { get; set; }
+    public string? Notes { get; set; }
+    public int MemberCount { get; set; }
+    public int OpenCount { get; set; }
+    public decimal TotalCharges { get; set; }
+    public decimal TotalPaid { get; set; }
+    /// <summary>Σ member balances (each projected like a normal bill, so the
+    /// pending service charge is included).</summary>
+    public decimal TotalBalance { get; set; }
+    public bool AllSettled { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+}
+
+/// <summary>One room's bill inside a master.</summary>
+public class MasterFolioMemberDto
+{
+    public Guid FolioId { get; set; }
+    public Guid RoomStayId { get; set; }
+    public string RoomNumber { get; set; } = "";
+    public string GuestName { get; set; } = "";
+    public string Status { get; set; } = "";
+    public decimal TotalCharges { get; set; }
+    public decimal TotalPaid { get; set; }
+    public decimal Balance { get; set; }
+    /// <summary>Whether settling needs the minibar confirmation (the
+    /// company-wide setting, surfaced per member for the group's prompt).</summary>
+    public bool MinibarCheckRequired { get; set; }
+}
+
+public class MasterFolioDetailDto
+{
+    public MasterFolioDto Master { get; set; } = new();
+    public List<MasterFolioMemberDto> Members { get; set; } = new();
+}
+
+public class CreateMasterFolioRequest
+{
+    public string Name { get; set; } = null!;
+    public string? CustomerName { get; set; }
+    public string? Phone { get; set; }
+    public string? Notes { get; set; }
+    public List<Guid> FolioIds { get; set; } = new();
+}
+
+public class UpdateMasterFolioRequest
+{
+    public string Name { get; set; } = null!;
+    public string? CustomerName { get; set; }
+    public string? Phone { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class LinkMasterFolioRequest
+{
+    public Guid FolioId { get; set; }
+}
+
+/// <summary>One tender against the whole group: applied to the open members
+/// in room order — a member whose share is covered settles immediately, the
+/// rest take partial payments until the money runs out.</summary>
+public class SettleMasterFolioRequest
+{
+    public string? PaymentMode { get; set; }
+    public decimal Amount { get; set; }
+    public string? Reference { get; set; }
+    public bool MinibarChecked { get; set; }
+    public Guid? CompanyPartyId { get; set; }
+}
+
 /// <summary>Stay change: push the expected check-out out (extend).</summary>
 public class ExtendStayRequest
 {

@@ -143,8 +143,22 @@ booking engine → banquet → notifications**. Status:
 - Still out of scope (need external accounts/credentials): payment gateway
   (eSewa/Khalti merchant), channel manager (OTA partner APIs), true e-check-in
   (hardware/QR kiosk), staff mobile apps.
-- Also parked: master folio · guest-category presets/nationality mapping
-  (SAARC) · housekeeping staff app.
+- ✅ **Master folio (shared group bill) — SHIPPED 12/15** (parked item,
+  decided meaning: shared group bill): `Hotel.MasterFolios` + `Folios.MasterFolioId`
+  (migration `20261215042823_AddMasterFolios`, applied to BOTH live DBs).
+  The master is a NAMED CONTAINER — member folios keep their own charges,
+  payments and settle rules; **one tender is applied to members in room
+  order** (covered members settle immediately and check out; partial
+  payments reduce the balance; surplus is NEVER recorded — F10's rule).
+  Endpoints under `folios/masters/*` (covered by the existing
+  `folios → HotelFrontDesk` mapping). UI: **Front Desk → Group Bills**
+  (create with a bill picker) + group detail (members, totals, one tender,
+  add/leave) + a **Group bill** button and group chip on the Guest Bill.
+  Pinned by `HotelMasterFolioTests` (2, shape-asserted against random room
+  ordering). **Deferred:** a group-level printed folio (each bill still
+  prints its own).
+- Still parked: guest-category presets/nationality mapping (SAARC) ·
+  housekeeping staff app.
 
 ## 4. Verified code facts (the "could not be checked here" of Round 2)
 

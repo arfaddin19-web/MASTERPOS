@@ -18,6 +18,20 @@ public interface IHotelFolioService
     Task<FolioDto> AddPaymentAsync(Guid folioId, AddFolioPaymentRequest request, CancellationToken ct = default);
     Task<FolioDto> SettleAsync(Guid folioId, SettleFolioRequest request, CancellationToken ct = default);
 
+    // ---- Master folio (shared group bill, parked item decided 12/15/2026) --
+    Task<IReadOnlyList<MasterFolioDto>> ListMastersAsync(CancellationToken ct = default);
+    Task<MasterFolioDetailDto> GetMasterAsync(Guid id, CancellationToken ct = default);
+    Task<MasterFolioDetailDto> CreateMasterAsync(CreateMasterFolioRequest request, CancellationToken ct = default);
+    Task<MasterFolioDetailDto> UpdateMasterAsync(Guid id, UpdateMasterFolioRequest request, CancellationToken ct = default);
+    Task<MasterFolioDetailDto> LinkFolioAsync(Guid masterId, Guid folioId, CancellationToken ct = default);
+    Task<MasterFolioDetailDto> UnlinkFolioAsync(Guid masterId, Guid folioId, CancellationToken ct = default);
+
+    /// <summary>One tender for the whole group: applied to the open members
+    /// in room order — a member whose share is covered settles immediately,
+    /// the rest take partial payments until the money runs out (any surplus
+    /// is NEVER recorded, exactly like a single-bill overpayment).</summary>
+    Task<MasterFolioDetailDto> SettleMasterAsync(Guid masterId, SettleMasterFolioRequest request, CancellationToken ct = default);
+
     /// <summary>Corrections. Each one posts the OPPOSITE row rather than
     /// deleting history — a voided charge becomes a negative charge linked by
     /// <see cref="FolioCharge.SourceChargeId"/>, a refunded payment a negative
@@ -163,6 +177,7 @@ public class HotelFolioService : IHotelFolioService
                 RoomNumber = f.RoomNumber,
                 GuestName = f.GuestName,
                 Status = f.Status.ToString(),
+                MasterFolioId = f.MasterFolioId,
                 TotalCharges = charged,
                 TotalPaid = paid,
                 Balance = charged - paid,
@@ -573,6 +588,241 @@ public class HotelFolioService : IHotelFolioService
     private static string Truncate(string value, int max)
         => value.Length <= max ? value : value[..max];
 
+    // ---- Master folio (shared group bill) --------------------------------
+
+    public async Task<IReadOnlyList<MasterFolioDto>> ListMastersAsync(CancellationToken ct = default)
+    {
+        var masters = await _db.MasterFolios.AsNoTracking()
+            .Where(m => m.CompanyId == _currentUser.CompanyId && !m.IsDeleted)
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .ToListAsync(ct);
+        var result = new List<MasterFolioDto>();
+        foreach (var m in masters)
+            result.Add(ToDto(m, await LoadMemberDtosAsync(m.Id, ct)));
+        return result;
+    }
+
+    public async Task<MasterFolioDetailDto> GetMasterAsync(Guid id, CancellationToken ct = default)
+    {
+        var master = await OwnedMasterAsync(id, ct);
+        var members = await LoadMemberDtosAsync(id, ct);
+        return new MasterFolioDetailDto
+        {
+            Master = ToDto(master, members),
+            Members = members.Select(ToMemberDto).ToList(),
+        };
+    }
+
+    public async Task<MasterFolioDetailDto> CreateMasterAsync(CreateMasterFolioRequest request, CancellationToken ct = default)
+    {
+        var name = RequireMasterName(request.Name);
+        var folios = await ValidateLinkableAsync(request.FolioIds, excludeMasterId: null, ct);
+
+        var master = new MasterFolio
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = _currentUser.CompanyId,
+            Name = name,
+            CustomerName = TrimOrNull(request.CustomerName, 100),
+            Phone = TrimOrNull(request.Phone, 20),
+            Notes = TrimOrNull(request.Notes, 500),
+        };
+        _db.MasterFolios.Add(master);
+        foreach (var folio in folios) folio.MasterFolioId = master.Id;
+        await _db.SaveChangesAsync(ct);
+        return await GetMasterAsync(master.Id, ct);
+    }
+
+    public async Task<MasterFolioDetailDto> UpdateMasterAsync(Guid id, UpdateMasterFolioRequest request, CancellationToken ct = default)
+    {
+        var master = await OwnedMasterAsync(id, ct);
+        master.Name = RequireMasterName(request.Name);
+        master.CustomerName = TrimOrNull(request.CustomerName, 100);
+        master.Phone = TrimOrNull(request.Phone, 20);
+        master.Notes = TrimOrNull(request.Notes, 500);
+        await _db.SaveChangesAsync(ct);
+        return await GetMasterAsync(master.Id, ct);
+    }
+
+    public async Task<MasterFolioDetailDto> LinkFolioAsync(Guid masterId, Guid folioId, CancellationToken ct = default)
+    {
+        await OwnedMasterAsync(masterId, ct);
+        var folios = await ValidateLinkableAsync(new[] { folioId }, masterId, ct);
+        folios[0].MasterFolioId = masterId;
+        await _db.SaveChangesAsync(ct);
+        return await GetMasterAsync(masterId, ct);
+    }
+
+    public async Task<MasterFolioDetailDto> UnlinkFolioAsync(Guid masterId, Guid folioId, CancellationToken ct = default)
+    {
+        await OwnedMasterAsync(masterId, ct);
+        var folio = await _db.Folios.FirstAsync(
+                f => f.Id == folioId && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct);
+        if (folio.MasterFolioId != masterId)
+            throw new AppException("That bill is not part of this group bill.");
+        if (folio.Status != FolioStatus.Open)
+            throw new AppException("A settled bill stays with its group — only open bills can leave.");
+        folio.MasterFolioId = null;
+        await _db.SaveChangesAsync(ct);
+        return await GetMasterAsync(masterId, ct);
+    }
+
+    public async Task<MasterFolioDetailDto> SettleMasterAsync(Guid masterId, SettleMasterFolioRequest request, CancellationToken ct = default)
+    {
+        await OwnedMasterAsync(masterId, ct);
+        var members = await _db.Folios
+            .Where(f => f.CompanyId == _currentUser.CompanyId && !f.IsDeleted
+                && f.MasterFolioId == masterId && f.Status == FolioStatus.Open)
+            .OrderBy(f => f.RoomNumber)
+            .ToListAsync(ct);
+        if (members.Count == 0)
+            throw new AppException("Every bill on this group is already settled.");
+
+        // The pending service charge must be ON each bill before the shares
+        // are computed, or the tender would be short by exactly that much.
+        foreach (var member in members)
+            await HotelBilling.EnsureServiceChargeAsync(_db, _currentUser, member.Id, ct);
+
+        // One tender, applied in room order: a member whose share is covered
+        // settles (its stay checks out, exactly like a standalone settle);
+        // the next gets a partial payment until the money runs out. Any
+        // SURPLUS is never recorded — the change goes back to the guest,
+        // same rule as a single-bill overpayment (F10).
+        decimal remaining = request.Amount;
+        foreach (var member in members)
+        {
+            var dto = await BuildDtoAsync(member.Id, ct);
+            var owed = dto.Balance;
+
+            if (owed <= Tolerance)
+            {
+                // Already fully paid at some earlier point — just close it.
+                await SettleAsync(member.Id, new SettleFolioRequest
+                {
+                    PaymentMode = request.PaymentMode ?? "Cash",
+                    Amount = 0m,
+                    MinibarChecked = request.MinibarChecked,
+                    CompanyPartyId = request.CompanyPartyId,
+                }, ct);
+                continue;
+            }
+
+            if (owed <= remaining + Tolerance)
+            {
+                await SettleAsync(member.Id, new SettleFolioRequest
+                {
+                    PaymentMode = request.PaymentMode,
+                    Amount = owed,
+                    Reference = request.Reference,
+                    MinibarChecked = request.MinibarChecked,
+                    CompanyPartyId = request.CompanyPartyId,
+                }, ct);
+                remaining -= owed;
+            }
+            else if (remaining > 0m)
+            {
+                await AddPaymentAsync(member.Id, new AddFolioPaymentRequest
+                {
+                    PaymentMode = request.PaymentMode,
+                    Amount = remaining,
+                    Reference = request.Reference,
+                    CompanyPartyId = request.CompanyPartyId,
+                }, ct);
+                break; // money exhausted — the rest keep their balances
+            }
+            else
+            {
+                break; // nothing left to apply
+            }
+        }
+
+        return await GetMasterAsync(masterId, ct);
+    }
+
+    /// <summary>All member folios of a master, in room order (the settle
+    /// applies the tender in exactly this order).</summary>
+    private async Task<List<FolioDto>> LoadMemberDtosAsync(Guid masterId, CancellationToken ct)
+    {
+        var folioIds = await _db.Folios.AsNoTracking()
+            .Where(f => f.CompanyId == _currentUser.CompanyId && !f.IsDeleted && f.MasterFolioId == masterId)
+            .OrderBy(f => f.RoomNumber)
+            .Select(f => f.Id)
+            .ToListAsync(ct);
+        var dtos = new List<FolioDto>(folioIds.Count);
+        foreach (var id in folioIds) dtos.Add(await BuildDtoAsync(id, ct));
+        return dtos;
+    }
+
+    /// <summary>Validates a create/link batch: every id is an OPEN bill of
+    /// this company that is not already on a (different) group bill.</summary>
+    private async Task<List<Folio>> ValidateLinkableAsync(IReadOnlyCollection<Guid> ids, Guid? excludeMasterId, CancellationToken ct)
+    {
+        var wanted = ids.Distinct().ToList();
+        if (wanted.Count == 0) throw new AppException("Choose at least one bill.");
+        var folios = await _db.Folios
+            .Where(f => wanted.Contains(f.Id) && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted)
+            .ToListAsync(ct);
+        if (folios.Count != wanted.Count)
+            throw new AppException("One or more bills were not found.");
+        foreach (var folio in folios)
+        {
+            if (folio.Status != FolioStatus.Open)
+                throw new AppException($"Room {folio.RoomNumber}'s bill is settled — only open bills can join a group bill.");
+            if (folio.MasterFolioId is { } current && current != excludeMasterId)
+                throw new AppException($"Room {folio.RoomNumber}'s bill is already on a group bill.");
+        }
+        return folios;
+    }
+
+    private static string RequireMasterName(string? name)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0) throw new AppException("Name is required.");
+        if (trimmed.Length > 150) throw new AppException("Name must be at most 150 characters.");
+        return trimmed;
+    }
+
+    private static string? TrimOrNull(string? value, int max)
+    {
+        var trimmed = value?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+        return trimmed.Length <= max ? trimmed : trimmed[..max];
+    }
+
+    private async Task<MasterFolio> OwnedMasterAsync(Guid id, CancellationToken ct)
+        => await _db.MasterFolios.FirstOrDefaultAsync(
+                m => m.Id == id && m.CompanyId == _currentUser.CompanyId && !m.IsDeleted, ct)
+            ?? throw new AppException("Group bill not found.");
+
+    private static MasterFolioDto ToDto(MasterFolio m, IReadOnlyList<FolioDto> members) => new()
+    {
+        Id = m.Id,
+        Name = m.Name,
+        CustomerName = m.CustomerName,
+        Phone = m.Phone,
+        Notes = m.Notes,
+        MemberCount = members.Count,
+        OpenCount = members.Count(x => x.Status == "Open"),
+        TotalCharges = members.Sum(x => x.TotalCharges),
+        TotalPaid = members.Sum(x => x.TotalPaid),
+        TotalBalance = members.Sum(x => x.Balance),
+        AllSettled = members.Count > 0 && members.All(x => x.Status != "Open"),
+        CreatedAtUtc = m.CreatedAtUtc,
+    };
+
+    private static MasterFolioMemberDto ToMemberDto(FolioDto f) => new()
+    {
+        FolioId = f.Id,
+        RoomStayId = f.RoomStayId,
+        RoomNumber = f.RoomNumber,
+        GuestName = f.GuestName,
+        Status = f.Status,
+        TotalCharges = f.TotalCharges,
+        TotalPaid = f.TotalPaid,
+        Balance = f.Balance,
+        MinibarCheckRequired = f.MinibarCheckRequired,
+    };
+
     private async Task<FolioDto> BuildDtoAsync(Guid folioId, CancellationToken ct)
     {
         var folio = await _db.Folios.FirstOrDefaultAsync(f => f.Id == folioId && f.CompanyId == _currentUser.CompanyId && !f.IsDeleted, ct)
@@ -627,6 +877,10 @@ public class HotelFolioService : IHotelFolioService
             OpenedAtUtc = folio.OpenedAtUtc,
             SettledAtUtc = folio.SettledAtUtc,
             AdvanceAmount = folio.AdvanceAmount,
+            MasterFolioId = folio.MasterFolioId,
+            MasterFolioName = folio.MasterFolioId is { } mid
+                ? await _db.MasterFolios.AsNoTracking().Where(m => m.Id == mid).Select(m => m.Name).FirstOrDefaultAsync(ct)
+                : null,
             TotalCharges = charged + serviceAdjustment,
             PaymentsTotal = payments.Sum(p => p.Amount),
             TotalPaid = paid,

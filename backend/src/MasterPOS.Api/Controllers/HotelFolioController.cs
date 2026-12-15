@@ -89,4 +89,56 @@ public class HotelFolioController : ControllerBase
         try { return Ok(await _folios.RefundExcessAsync(id, request?.Reason ?? "", request?.PaymentMode, request?.CompanyPartyId, ct)); }
         catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
     }
+
+    // ---- Master folio (shared group bill) ---------------------------------
+    // All under the `folios` segment, so the existing coverage-test mapping
+    // (folios → HotelFrontDesk) gates them like every other bill route.
+
+    [HttpGet("folios/masters")]
+    public async Task<ActionResult<IReadOnlyList<MasterFolioDto>>> ListMasterFolios(CancellationToken ct = default)
+        => Ok(await _folios.ListMastersAsync(ct));
+
+    [HttpPost("folios/masters")]
+    public async Task<ActionResult<MasterFolioDetailDto>> CreateMasterFolio([FromBody] CreateMasterFolioRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _folios.CreateMasterAsync(request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("folios/masters/{id:guid}")]
+    public async Task<ActionResult<MasterFolioDetailDto>> GetMasterFolio(Guid id, CancellationToken ct = default)
+    {
+        try { return Ok(await _folios.GetMasterAsync(id, ct)); }
+        catch (AppException ex) { return NotFound(new { message = ex.Message }); }
+    }
+
+    [HttpPut("folios/masters/{id:guid}")]
+    public async Task<ActionResult<MasterFolioDetailDto>> UpdateMasterFolio(Guid id, [FromBody] UpdateMasterFolioRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _folios.UpdateMasterAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("folios/masters/{id:guid}/folios")]
+    public async Task<ActionResult<MasterFolioDetailDto>> LinkFolioToMaster(Guid id, [FromBody] LinkMasterFolioRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _folios.LinkFolioAsync(id, request.FolioId, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpDelete("folios/masters/{id:guid}/folios/{folioId:guid}")]
+    public async Task<ActionResult<MasterFolioDetailDto>> UnlinkFolioFromMaster(Guid id, Guid folioId, CancellationToken ct = default)
+    {
+        try { return Ok(await _folios.UnlinkFolioAsync(id, folioId, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    /// <summary>One tender for the whole group — applied to the open members
+    /// in room order; members whose share is covered settle immediately.</summary>
+    [HttpPost("folios/masters/{id:guid}/settle")]
+    public async Task<ActionResult<MasterFolioDetailDto>> SettleMasterFolio(Guid id, [FromBody] SettleMasterFolioRequest request, CancellationToken ct = default)
+    {
+        try { return Ok(await _folios.SettleMasterAsync(id, request, ct)); }
+        catch (AppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 }

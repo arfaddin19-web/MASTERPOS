@@ -77,6 +77,10 @@ public class FolioDto
     public decimal ServiceChargeAdjustment { get; set; }
     /// <summary>Company requires the minibar check before settling.</summary>
     public bool MinibarCheckRequired { get; set; }
+    /// <summary>The shared group bill this folio belongs to, if any.</summary>
+    public Guid? MasterFolioId { get; set; }
+    /// <summary>Its name, for the bill's chip — null when standalone.</summary>
+    public string? MasterFolioName { get; set; }
     public List<FolioChargeDto> Charges { get; set; } = new();
     public List<FolioPaymentDto> Payments { get; set; } = new();
 }
@@ -88,6 +92,9 @@ public class FolioSummaryDto
     public string RoomNumber { get; set; } = "";
     public string GuestName { get; set; } = "";
     public string Status { get; set; } = "";
+    /// <summary>The group bill this bill belongs to, if any — lets the
+    /// "add bill" pickers exclude already-linked bills.</summary>
+    public Guid? MasterFolioId { get; set; }
     public decimal TotalCharges { get; set; }
     public decimal TotalPaid { get; set; }
     public decimal Balance { get; set; }

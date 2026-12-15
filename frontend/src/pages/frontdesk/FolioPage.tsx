@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
 import { Banner, useBanner } from '../../components/Shared';
 import {
@@ -15,6 +15,8 @@ import {
   refundFolioExcess,
   extendRoomStay,
   moveRoomStay,
+  createMasterFolio,
+  unlinkFolioFromMaster,
   FOLIO_CHARGE_TYPES,
   FOLIO_PAYMENT_MODES,
   FOLIO_PAYMENT_MODE_LABELS,
@@ -157,6 +159,20 @@ export function FolioPage() {
     onError: fail,
   });
 
+  // Group bill (master folio): create one around THIS bill, or leave an
+  // existing one — joining happens from the group's own screen.
+  const createGroup = useMutation({
+    mutationFn: (groupName: string) => createMasterFolio({ name: groupName, folioIds: [folio!.id] }),
+    onSuccess: (d) => { invalidate(); succeed(`Added to group bill "${d.master.name}".`); },
+    onError: fail,
+  });
+
+  const leaveGroup = useMutation({
+    mutationFn: () => unlinkFolioFromMaster(folio!.masterFolioId!, folio!.id),
+    onSuccess: () => { invalidate(); succeed('Bill removed from the group.'); },
+    onError: fail,
+  });
+
   return (
     <AppShell title="Guest Bill" subtitle="Front desk — folio and settlement">
       <div className="hms-page">
@@ -178,6 +194,40 @@ export function FolioPage() {
                     <span className="pl">{day(folio.checkInDate)} – {day(folio.expectedCheckOut)}</span>
                   ) : null}
                   {folio.nightlyRate > 0 ? <span className="pl">{money(folio.nightlyRate)} per night</span> : null}
+                  {folio.masterFolioName ? (
+                    <>
+                      <Link className="pl gn" style={{ marginTop: 0 }} to={`/front-desk/master-folios/${folio.masterFolioId}`}>
+                        Group: {folio.masterFolioName}
+                      </Link>
+                      {open && folio.status === 'Open' ? (
+                        <button
+                          className="bt bo"
+                          title="Leave the group bill"
+                          disabled={leaveGroup.isPending}
+                          onClick={() => {
+                            if (!window.confirm('Remove this bill from the group?')) return;
+                            leaveGroup.mutate();
+                          }}
+                        >
+                          Leave group
+                        </button>
+                      ) : null}
+                    </>
+                  ) : open ? (
+                    <button
+                      className="bt bo"
+                      title="Settle several rooms as one account"
+                      disabled={createGroup.isPending}
+                      onClick={() => {
+                        const groupName = window.prompt('Group bill name (e.g. "Sharma Wedding — main bill"):');
+                        if (groupName === null) return;
+                        if (!groupName.trim()) { fail(new Error('A name is required.')); return; }
+                        createGroup.mutate(groupName.trim());
+                      }}
+                    >
+                      Group bill
+                    </button>
+                  ) : null}
                   {open ? (
                     <>
                       <button

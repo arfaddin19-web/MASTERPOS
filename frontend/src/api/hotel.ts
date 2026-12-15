@@ -909,6 +909,9 @@ export interface FolioDto {
   serviceChargeAdjustment: number;
   /** Settle must confirm the minibar was checked. */
   minibarCheckRequired: boolean;
+  /** The shared group bill this folio belongs to, if any. */
+  masterFolioId: string | null;
+  masterFolioName: string | null;
   charges: FolioChargeDto[];
   payments: FolioPaymentDto[];
 }
@@ -918,6 +921,7 @@ export interface FolioSummaryDto {
   roomNumber: string;
   guestName: string;
   status: string;
+  masterFolioId: string | null;
   totalCharges: number;
   totalPaid: number;
   balance: number;
@@ -1163,5 +1167,64 @@ export async function getHotelNotifications() {
 }
 export async function markHotelNotificationsRead() {
   const { data } = await apiClient.post<number>('/hotel/notifications/read-all');
+  return data;
+}
+
+// ---- Master folio (shared group bill) -------------------------------------
+export interface MasterFolioDto {
+  id: string;
+  name: string;
+  customerName: string | null;
+  phone: string | null;
+  notes: string | null;
+  memberCount: number;
+  openCount: number;
+  totalCharges: number;
+  totalPaid: number;
+  totalBalance: number;
+  allSettled: boolean;
+  createdAtUtc: string;
+}
+export interface MasterFolioMemberDto {
+  folioId: string;
+  roomStayId: string;
+  roomNumber: string;
+  guestName: string;
+  status: string;
+  totalCharges: number;
+  totalPaid: number;
+  balance: number;
+  minibarCheckRequired: boolean;
+}
+export interface MasterFolioDetailDto {
+  master: MasterFolioDto;
+  members: MasterFolioMemberDto[];
+}
+export async function listMasterFolios() {
+  const { data } = await apiClient.get<MasterFolioDto[]>('/hotel/folios/masters');
+  return data;
+}
+export async function getMasterFolio(id: string) {
+  const { data } = await apiClient.get<MasterFolioDetailDto>(`/hotel/folios/masters/${id}`);
+  return data;
+}
+export async function createMasterFolio(body: { name: string; customerName?: string | null; phone?: string | null; notes?: string | null; folioIds: string[] }) {
+  const { data } = await apiClient.post<MasterFolioDetailDto>('/hotel/folios/masters', body);
+  return data;
+}
+export async function updateMasterFolio(id: string, body: { name: string; customerName?: string | null; phone?: string | null; notes?: string | null }) {
+  const { data } = await apiClient.put<MasterFolioDetailDto>(`/hotel/folios/masters/${id}`, body);
+  return data;
+}
+export async function linkFolioToMaster(masterId: string, folioId: string) {
+  const { data } = await apiClient.post<MasterFolioDetailDto>(`/hotel/folios/masters/${masterId}/folios`, { folioId });
+  return data;
+}
+export async function unlinkFolioFromMaster(masterId: string, folioId: string) {
+  const { data } = await apiClient.delete<MasterFolioDetailDto>(`/hotel/folios/masters/${masterId}/folios/${folioId}`);
+  return data;
+}
+export async function settleMasterFolio(masterId: string, body: { paymentMode: string; amount: number; reference?: string | null; minibarChecked?: boolean; companyPartyId?: string | null }) {
+  const { data } = await apiClient.post<MasterFolioDetailDto>(`/hotel/folios/masters/${masterId}/settle`, body);
   return data;
 }

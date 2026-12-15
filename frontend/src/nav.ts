@@ -72,6 +72,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Check-in', to: '/front-desk/check-in', feature: 'HotelFrontDesk' },
       { label: 'Check-out', to: '/front-desk/check-out', feature: 'HotelFrontDesk' },
       { label: 'Guest Bills', to: '/front-desk/folios', feature: 'HotelFrontDesk' },
+      { label: 'Group Bills', to: '/front-desk/master-folios', feature: 'HotelFrontDesk' },
       { label: 'City Ledger', to: '/front-desk/city-ledger', feature: 'HotelFrontDesk' },
       { label: 'New Booking', to: '/front-desk/new-booking', feature: 'HotelReservation' },
       { label: 'Housekeeping', to: '/front-desk/housekeeping', feature: 'HotelHousekeeping' },

@@ -171,6 +171,8 @@ public DbSet<AttendanceFinalization> AttendanceFinalizations => Set<AttendanceFi
     public DbSet<FolioCharge> FolioCharges => Set<FolioCharge>();
     public DbSet<FolioPayment> FolioPayments => Set<FolioPayment>();
 
+    public DbSet<MasterFolio> MasterFolios => Set<MasterFolio>();
+
     public DbSet<CityLedgerReceipt> CityLedgerReceipts => Set<CityLedgerReceipt>();
 
     public DbSet<BanquetHall> BanquetHalls => Set<BanquetHall>();

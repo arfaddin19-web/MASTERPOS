@@ -1747,6 +1747,9 @@ namespace MasterPOS.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<Guid?>("MasterFolioId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("ModifiedAtUtc")
                         .HasColumnType("datetime2(3)");
 
@@ -1781,6 +1784,8 @@ namespace MasterPOS.Infrastructure.Migrations
                     b.HasIndex("BranchId");
 
                     b.HasIndex("GuestId");
+
+                    b.HasIndex("MasterFolioId");
 
                     b.HasIndex("RoomStayId");
 
@@ -2248,6 +2253,61 @@ namespace MasterPOS.Infrastructure.Migrations
                     b.HasIndex("CompanyId", "IsRead");
 
                     b.ToTable("Notifications", "Hotel");
+                });
+
+            modelBuilder.Entity("MasterPOS.Domain.Hotel.MasterFolio", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("ModifiedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("MasterFolios", "Hotel");
                 });
 
             modelBuilder.Entity("MasterPOS.Domain.Hotel.RatePlan", b =>
@@ -8694,11 +8754,18 @@ namespace MasterPOS.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("MasterPOS.Domain.Hotel.MasterFolio", "MasterFolio")
+                        .WithMany()
+                        .HasForeignKey("MasterFolioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MasterPOS.Domain.Hotel.RoomStay", null)
                         .WithMany()
                         .HasForeignKey("RoomStayId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("MasterFolio");
                 });
 
             modelBuilder.Entity("MasterPOS.Domain.Hotel.FolioCharge", b =>
@@ -8781,6 +8848,15 @@ namespace MasterPOS.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("MasterPOS.Domain.Hotel.HotelNotification", b =>
+                {
+                    b.HasOne("MasterPOS.Domain.Core.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MasterPOS.Domain.Hotel.MasterFolio", b =>
                 {
                     b.HasOne("MasterPOS.Domain.Core.Company", null)
                         .WithMany()

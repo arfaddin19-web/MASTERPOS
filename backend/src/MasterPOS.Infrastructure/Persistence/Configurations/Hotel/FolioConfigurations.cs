@@ -33,8 +33,10 @@ public class FolioConfiguration : IEntityTypeConfiguration<Folio>
         b.HasOne<Branch>().WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<RoomStay>().WithMany().HasForeignKey(e => e.RoomStayId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Guest>().WithMany().HasForeignKey(e => e.GuestId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(e => e.MasterFolio).WithMany().HasForeignKey(e => e.MasterFolioId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.CompanyId, e.RoomStayId }).IsUnique().HasFilter("[IsDeleted] = 0");
         b.HasIndex(e => new { e.CompanyId, e.Status }).HasFilter("[IsDeleted] = 0");
+        b.HasIndex(e => e.MasterFolioId);
     }
 }
 

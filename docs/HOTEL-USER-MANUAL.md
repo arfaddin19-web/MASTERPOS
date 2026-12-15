@@ -541,7 +541,28 @@ Event bookings against the halls/packages from §2.13:
   cancelled bookings are terminal — edit is refused, create a new one instead.
 - The advance can never exceed the rate; end time must be after start time.
 
-### 6.8 City Ledger — `Front Desk → City Ledger`
+### 6.8 Group Bills (master folio) — `Front Desk → Group Bills`
+One named account for a family, group or wedding party that covers several
+room bills and settles them **once**:
+
+- **Creating:** from **+ New group bill** on the Group Bills screen (tick the
+  open bills it covers) or straight from a Guest Bill with the **Group bill**
+  button (prompts for a name). A bill already on a group can't join another.
+- **The detail screen** shows every member room (charges, paid, balance),
+  the **group total**, and one tender box: enter what the party hands over —
+  it is applied to the rooms **in room order**: a room whose share is
+  covered **settles immediately** (and its guest checks out), the next takes
+  a partial payment until the money runs out, and anything left stays due.
+  **Change is never recorded on the group** — surplus goes back to the guest
+  (same rule as a single bill).
+- **Add bill / Leave** manage membership while bills are open; a **settled**
+  bill stays with its group forever (closed history), and each bill keeps its
+  own printed bill, payments and reports — the group is the account, not a
+  replacement.
+- The minibar confirmation (if the hotel requires it) and the Company tender
+  apply to the whole group settle.
+
+### 6.9 City Ledger — `Front Desk → City Ledger`
 The corporate-account side of **"Credit to company"**:
 
 - **Charging a company:** on a guest bill, pick the **Company** payment
@@ -754,6 +775,7 @@ Notes:
 | Guest Bills (list) | `/front-desk/folios` |
 | Guest Bill (detail) | `/front-desk/folio/:stayId` |
 | City Ledger | `/front-desk/city-ledger` |
+| Group Bills | `/front-desk/master-folios` |
 | Online Booking (public) | `/book` |
 | Housekeeping | `/front-desk/housekeeping` |
 | Night Audit | `/front-desk/night-audit` |

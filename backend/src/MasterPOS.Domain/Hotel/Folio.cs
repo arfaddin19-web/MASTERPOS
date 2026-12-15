@@ -24,12 +24,18 @@ public class Folio : CompanyOwnedEntity
     /// the bill as "Paid · advance" alongside subsequent payments.</summary>
     public decimal AdvanceAmount { get; set; }
 
+    /// <summary>The shared group bill this folio belongs to, when the party
+    /// settles several rooms as one account (master folio). Null = the normal
+    /// standalone bill.</summary>
+    public Guid? MasterFolioId { get; set; }
+
     public DateTime OpenedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? SettledAtUtc { get; set; }
     public string? Notes { get; set; }
 
     public ICollection<FolioCharge> Charges { get; set; } = new List<FolioCharge>();
     public ICollection<FolioPayment> Payments { get; set; } = new List<FolioPayment>();
+    public MasterFolio? MasterFolio { get; set; }
 }
 
 /// <summary>One posted charge on a folio.</summary>
