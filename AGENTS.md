@@ -916,6 +916,11 @@ provider** (its SSH host key changed and `/api/health` 404s — do NOT trust the
 old box and will need re-baselining when cloud returns. The manual sequence below remains the reference for
 when a script can't be used.
 
+**UPDATE (12/15/2026): a second LOCAL instance now serves the HOTEL edition on port 5286**
+(`C:\apibuild-hotel` — see "Ports & processes"). Every change that must reach the hotel UI
+ships there too: run `powershell -File deploy\deploy-hotel-local.ps1` ALONGSIDE
+`deploy-local.ps1`. The two scripts are path-scoped and never stop each other's process.
+
 **Deploy-swap trap pinned (11/24/2026):** the cloud swap replaces the whole
 `/opt/masterpos/app` tree, and RUNTIME state lives inside it — `Data/product-images`
 (uploaded product pictures) and `license.dat` are not in the tar. The first swap version let
@@ -1006,6 +1011,35 @@ overwritten by a publish.
   **If the server's LAN IP changes, regenerate the pfx with the new IP as a
   SAN and update CORS.** Test firewall rules: `MasterPOS API 5285` +
   `MasterPOS HTTPS 443`.
+- **HOTEL instance (second process, same box, added 12/15/2026):**
+  `C:\apibuild-hotel` → **5286** HTTP only (443 stays with 5285). Same
+  database, **hotel edition** frontend (`npx vite build --mode hotel`). Its
+  `appsettings.json` is the live POS config with three changes:
+  `Server:Url`→5286, `Server:HttpsUrl` blank (else it fights 443 for the
+  cert bind), and **`PrintJobs:Mode = CloudRelay` — MUST stay CloudRelay**:
+  the local drainer's fetch is read-then-write, so two LocalQueue processes
+  over one database would double-print; exactly one drainer per install =
+  the 5285 instance (the hotel instance enqueues, 5285 drains; its printer
+  picker reads the Printers CRUD instead of local enumeration — that is the
+  CloudRelay contract, not a bug). It also runs `PrintQueueRecoveryService`
+  at boot (the CloudRelay twin of the drainer) — a hotel boot can reset a
+  `Printing` row the other process is finishing; window is seconds and
+  self-corrects. Keep-alive: `C:\apibuild-hotel\watchdog-hotel.ps1` (own
+  mutex `Global\MasterPOS_Hotel_Watchdog`, kills ONLY hotel-dir processes)
+  via scheduled task **"MasterPOS Hotel API Watchdog"** (every 2 min) +
+  `MasterPOS-Hotel-API.cmd` in the user's Startup folder. Refresh with
+  **`deploy\deploy-hotel-local.ps1`** (builds `--mode hotel`, parks the
+  hotel watchdog mutex, stops only hotel-dir processes, health 5286 + SPA
+  hash, confirms 5285 untouched) — run it alongside `deploy-local.ps1` for
+  every change that must reach both local surfaces. Both watchdogs and both
+  deploy scripts are **path-scoped on purpose**: the POS watchdog's orphan
+  branch and deploy-local's stop used to kill every `MasterPOS.Api`, which
+  would bounce the hotel instance onto stale binaries. LAN access needs an
+  elevated one-off: `netsh advfirewall firewall add rule name="MasterPOS
+  Hotel 5286" dir=in action=allow protocol=TCP localport=5286` (localhost
+  works without it). Cosmetic known: the login hero copy on 5286 still reads
+  the POS marketing text (title/branding are hotel; only the left panel
+  copy is shared).
 - PWA frontend: `manifest.webmanifest`, `sw.js`, `pwa-*.png`,
   `apple-touch-icon.png` in `frontend/public`; SW registration in
   `src/main.tsx` is gated on `window.isSecureContext` (works on https,

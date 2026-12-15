@@ -60,7 +60,12 @@ if (-not $watchdogParked) { $watchdogParked = $watchdogMutex.WaitOne(15000) }
 Write-Host ('   watchdog ' + $(if ($watchdogParked) { 'parked for the deploy (mutex held)' } else { 'NOT parked -- a run is holding the mutex; copying anyway' })) -ForegroundColor DarkGray
 
 Write-Host '==> 2/8 Stopping the live API...' -ForegroundColor Cyan
-Stop-Process -Name 'MasterPOS.Api' -Force -ErrorAction SilentlyContinue
+# Scoped to THIS install's directory: the hotel instance (C:\apibuild-hotel,
+# port 5286) is a separate process -- a restaurant deploy must not stop it
+# (its watchdog would only revive it with the OLD hotel-dir binaries).
+Get-Process MasterPOS.Api -ErrorAction SilentlyContinue | Where-Object {
+    try { $_.Path -like "$live\*" } catch { $false }
+} | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
 Write-Host '==> 3/8 Publishing Production/win-x64...' -ForegroundColor Cyan
