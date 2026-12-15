@@ -82,8 +82,10 @@
     if (existing) existing.quantity += 1;
     else cart.push({ productId: item.productId, name: item.name, price: item.price, quantity: 1 });
     saveCart();
+    // Deliberately does NOT open the drawer. Covering the menu after every
+    // tap is what made adding one dish block the next: renderCart() shows the
+    // small summary bar instead, and the drawer opens only when asked for.
     renderCart(true);
-    openCart();
   }
 
   function setQuantity(productId, quantity) {
@@ -128,6 +130,16 @@
 
     els.total.textContent = money(cartTotal());
     els.checkout.disabled = cart.length === 0;
+
+    // The non-blocking summary: the SAME numbers as the drawer, none of its
+    // overlay. This is the only thing an add reveals -- the drawer opens when
+    // the shopper asks for it (header toggle, the summary itself, or Checkout).
+    if (els.peek) {
+      els.peekCount.textContent = String(count);
+      els.peekTotal.textContent = money(cartTotal());
+      els.peek.hidden = cart.length === 0;
+    }
+
     renderRecent();
   }
 
@@ -756,6 +768,11 @@
       lines: $('#cart-lines'),
       total: $('#cart-total'),
       checkout: $('#go-checkout'),
+      peek: $('#cart-peek'),
+      peekCount: $('#cart-peek-count'),
+      peekTotal: $('#cart-peek-total'),
+      peekOpen: $('#cart-peek-open'),
+      peekCheckout: $('#cart-peek-checkout'),
       recent: $('#cart-recent'),
       recentList: $('#cart-recent-list'),
       form: $('#order-form'),
@@ -834,6 +851,22 @@
       showView('form');
       els.form.customerName.focus();
     });
+
+    // The summary bar's two actions. Both OPEN the drawer, because the
+    // details form and the payment step live inside it -- but only when the
+    // shopper asks, never as a side effect of adding a dish.
+    if (els.peekOpen) {
+      els.peekOpen.addEventListener('click', function () { openCart(); });
+    }
+    if (els.peekCheckout) {
+      els.peekCheckout.addEventListener('click', function () {
+        if (cart.length === 0) return;
+        openCart();
+        showView('form');
+        els.form.customerName.focus();
+      });
+    }
+
     els.form.addEventListener('submit', submitOrder);
     $all('[data-back]').forEach(function (btn) {
       btn.addEventListener('click', function () { showView('list'); });

@@ -887,6 +887,58 @@ code {
 }
 body.cart-open { overflow: hidden; }
 
+/* Small basket summary -- the NON-blocking alternative to the drawer.
+   Fixed at the bottom with no scrim and no scroll lock, so adding a dish
+   never stops the shopper from adding the next one. Sits above page content
+   (55 beats the header's 50) but below the drawer and its scrim (61/60), and
+   body.cart-open hides it so it never peeks out from under the drawer.
+   Two `bottom` declarations on purpose: the env() safe-area line is the
+   progressive enhancement, and older Android WebViews that do not know env()
+   keep the plain 16px above it instead of dropping the whole property. */
+.cart-peek {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  max-width: 460px;
+  margin-inline: auto;
+  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px 9px 16px;
+  background: var(--white);
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 12px 30px rgba(15, 61, 30, .2);
+}
+/* [hidden] must beat display:flex, same trap as the menu cards. */
+.cart-peek[hidden] { display: none; }
+body.cart-open .cart-peek { display: none; }
+.cart-peek__info {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  min-width: 0;
+}
+.cart-peek__count {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--brand-dark);
+}
+.cart-peek__label { color: var(--ink-soft); font-size: .9rem; }
+.cart-peek__total { font-weight: 700; white-space: nowrap; }
+.cart-peek__go { flex-shrink: 0; padding: 10px 20px; }
+
 .cart-panel__head {
   display: flex;
   align-items: center;

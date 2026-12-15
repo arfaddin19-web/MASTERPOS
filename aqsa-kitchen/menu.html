@@ -143,6 +143,20 @@
     </div>
   </footer>
 
+  <!-- Small NON-blocking basket summary. Adding an item must never cover the
+       menu: this bar only reports count + total and offers Checkout -- no
+       scrim, no scroll lock, so the grid stays tappable. The full drawer
+       (quantity editing) still opens from here or from the header toggle.
+       Hidden by body.cart-open so it never sits under the drawer. -->
+  <div class="cart-peek" id="cart-peek" hidden>
+    <button type="button" class="cart-peek__info" id="cart-peek-open">
+      <span class="cart-peek__count" id="cart-peek-count">0</span>
+      <span class="cart-peek__label">items</span>
+      <span class="cart-peek__total" id="cart-peek-total">Rs 0</span>
+    </button>
+    <button type="button" class="btn btn--primary cart-peek__go" id="cart-peek-checkout">Checkout</button>
+  </div>
+
   <div class="cart-scrim" id="cart-scrim" hidden></div>
 
   <aside class="cart-panel" id="cart-panel" hidden aria-label="Your basket">
