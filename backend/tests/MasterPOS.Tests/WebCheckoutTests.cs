@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using MasterPOS.Application.Masters;
 using MasterPOS.Application.Sales;
 using MasterPOS.Application.Web;
 using MasterPOS.Domain.Common;
@@ -503,5 +504,138 @@ public class WebCheckoutTests
         Assert.Equal("Cancelled", row.FulfilmentStatus);
         Assert.Equal("cash", row.PaymentMethod);
         Assert.Equal(phone, row.Phone);
+    }
+
+    // ------------------------------------------------------------------
+    // What the POS is allowed to see
+    // ------------------------------------------------------------------
+
+    /// <summary>An online order is written BEFORE the money arrives — the
+    /// Fonepay/eSewa PRN has to reference an order that already exists. So it
+    /// must stay off the counter's open-orders list until it is paid: an order
+    /// placed with Fonepay whose QR was never scanned was showing up at the
+    /// till as PartiallyPaid, ready to be cooked. Cash is collected on
+    /// delivery and must appear straight away, and a bill with money already
+    /// against it can never be hidden from the people holding it.</summary>
+    [Fact]
+    public async Task An_unpaid_online_order_stays_off_the_pos_until_the_money_arrives()
+    {
+        var product = await CreatePublishedProductAsync(salePrice: 350m);
+
+        using var host = WebHost();
+        var client = host.CreateClient();
+
+        var placed = await client.PostAsJsonAsync("/api/web/orders", new CreateWebOrderRequest(
+            SiteKey: SiteKey,
+            CustomerName: "Hidden Until Paid",
+            Phone: ApiTestFixture.Unique("95"),
+            Fulfilment: "pickup",
+            Address: null,
+            CustomerNote: null,
+            Items: new[] { new WebOrderLineRequest(product, 1, null) },
+            PaymentMethod: "cash"));
+        Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
+        var body = await placed.ReadAsAsync<CreateWebOrderResponse>();
+
+        Guid orderId;
+        await using (var db = NewDb())
+        {
+            var order = await db.Orders.SingleAsync(o => o.OrderNumber == body.OrderNumber);
+            orderId = order.Id;
+
+            // The shop offered CASH, so the order is placed outright. Relabel
+            // it as the Fonepay order the till would have got instead —
+            // Fonepay is seeded OFF in the test company (pinned above), so a
+            // real one cannot be placed here, but the WebOrder row is exactly
+            // what the POS filter reads.
+            var web = await db.WebOrders.SingleAsync(w => w.TrackingCode == body.TrackingCode);
+            web.PaymentMethod = WebPaymentMethod.Fonepay;
+            await db.SaveChangesAsync();
+        }
+
+        // 1. Awaiting payment -> invisible at the counter.
+        var open = await _fixture.AdminClient.GetFromJsonAsync<List<OrderDto>>("/api/sales/orders");
+        Assert.DoesNotContain(open!, o => o.OrderNumber == body.OrderNumber);
+
+        // 2. The website's own status says Paid -> visible.
+        await using (var db = NewDb())
+        {
+            var web = await db.WebOrders.SingleAsync(w => w.TrackingCode == body.TrackingCode);
+            web.PaymentStatus = WebPaymentStatus.Paid;
+            await db.SaveChangesAsync();
+        }
+        open = await _fixture.AdminClient.GetFromJsonAsync<List<OrderDto>>("/api/sales/orders");
+        Assert.Contains(open!, o => o.OrderNumber == body.OrderNumber);
+
+        // 3. Still awaiting ONLINE payment, but the counter has tendered money
+        //    against the bill (settled as cash at the till) -> visible too.
+        decimal grandTotal;
+        await using (var db = NewDb())
+        {
+            var web = await db.WebOrders.SingleAsync(w => w.TrackingCode == body.TrackingCode);
+            web.PaymentStatus = WebPaymentStatus.Pending;
+            var order = await db.Orders.SingleAsync(o => o.Id == orderId);
+            grandTotal = order.GrandTotalAmount;
+            await db.SaveChangesAsync();
+        }
+        open = await _fixture.AdminClient.GetFromJsonAsync<List<OrderDto>>("/api/sales/orders");
+        Assert.DoesNotContain(open!, o => o.OrderNumber == body.OrderNumber);
+
+        var paid = await _fixture.AdminClient.PostJsonAsync($"/api/sales/orders/{orderId}/payments",
+            new AddPaymentRequest(grandTotal, "Cash", null, null, null, null));
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+
+        open = await _fixture.AdminClient.GetFromJsonAsync<List<OrderDto>>("/api/sales/orders");
+        Assert.Contains(open!, o => o.OrderNumber == body.OrderNumber);
+    }
+
+    // ------------------------------------------------------------------
+    // Who the customer IS
+    // ------------------------------------------------------------------
+
+    /// <summary>Checkout asks for a name and uses the phone only to find the
+    /// repeat caller. Matching by phone and then displaying the MATCHED
+    /// record's name put "Sameer" on a card the customer had just signed
+    /// "Rabin Paudel" on: Sales.Orders has no name column of its own, so
+    /// Party.Name is the only thing the POS can show, and the name typed at
+    /// checkout is the customer's own account of who they are — it wins.</summary>
+    [Fact]
+    public async Task The_name_typed_at_checkout_overwrites_the_phone_matched_partys_name()
+    {
+        var phone = ApiTestFixture.Unique("94");
+        var created = await _fixture.AdminClient.PostJsonAsync("/api/masters/parties",
+            new UpsertPartyRequest(
+                PartyType: "Customer",
+                Name: "Original Name",
+                Phone: phone,
+                Email: null,
+                Address: null,
+                VatOrPanNumber: null,
+                OpeningBalanceAmount: 0,
+                OpeningBalanceType: "Dr",
+                CreditLimit: null,
+                IsMember: null,
+                Grade: null));
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+
+        var product = await CreatePublishedProductAsync(salePrice: 150m);
+
+        using var host = WebHost();
+        var client = host.CreateClient();
+
+        var placed = await client.PostAsJsonAsync("/api/web/orders", new CreateWebOrderRequest(
+            SiteKey: SiteKey,
+            CustomerName: "Typed Name",
+            Phone: phone,
+            Fulfilment: "pickup",
+            Address: null,
+            CustomerNote: null,
+            Items: new[] { new WebOrderLineRequest(product, 1, null) },
+            PaymentMethod: "cash"));
+        Assert.Equal(HttpStatusCode.OK, placed.StatusCode);
+
+        await using var db = NewDb();
+        var party = await db.Parties.SingleAsync(p => p.Phone == phone);
+        Assert.Equal("Typed Name", party.Name);
     }
 }

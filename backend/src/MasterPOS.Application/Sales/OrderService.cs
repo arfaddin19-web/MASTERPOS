@@ -157,6 +157,28 @@ public class OrderService : IOrderService
 			// (no switcher header and no login default) stays unscoped, which
 			// keeps single-branch installs byte-for-byte identical.
 			where _currentUser.BranchId == null || o.BranchId == _currentUser.BranchId
+			// An ONLINE order is invisible until the money arrives. The
+			// Fonepay/eSewa PRN has to reference an order that already exists,
+			// so creating it before payment is unavoidable -- but showing it on
+			// the open-orders list before it was paid put unpaid bills in front
+			// of the counter (reported: an order placed with Fonepay, QR never
+			// scanned, sitting in POS as PartiallyPaid). Cash is collected on
+			// delivery and must show straight away, so only a NON-cash method
+			// still awaiting payment is excluded.
+			//
+			// Both halves of "awaiting payment" are checked: the website's own
+			// PaymentStatus (it may read Paid while the counter has tendered it
+			// as cash) AND the absence of any tendered payment, because a bill
+			// with money against it must be visible however the site's status
+			// reads. Once either says paid, the order joins the list like any
+			// other.
+			where !((from w in _db.WebOrders
+				where w.OrderId == o.Id
+				      && w.PaymentMethod != null
+				      && w.PaymentMethod != WebPaymentMethod.Cash
+				      && w.PaymentStatus != WebPaymentStatus.Paid
+				      && !_db.OrderPayments.Any(p => p.OrderId == o.Id && !p.IsDeleted)
+				select w).Any())
 			orderby o.OpenedAtUtc descending
 			select o).ToListAsync(ct);
 		List<Guid> orderIds = orders.Select((Order o) => o.Id).ToList();

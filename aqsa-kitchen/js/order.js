@@ -13,6 +13,11 @@
   var cfg = window.AQSA_CONFIG || {};
   var CART_KEY = 'aqsakitchen.cart';
   var ORDERS_KEY = 'aqsakitchen.orders';
+  // An order that was PLACED but whose online payment never completed. Kept
+  // so the shopper can come back and finish paying instead of finding an
+  // empty basket -- reported as "all my order went blank" while the POS
+  // already had the order. Cleared on success, on cash, and on Start over.
+  var PENDING_KEY = 'aqsakitchen.pendingPayment';
   var MAX_NOTE = 500;
 
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -558,6 +563,9 @@
 
   function onPlaced(data, fulfilment) {
     recordOrder(data);
+    // Cash never leaves a marker of its own; clearing here also covers a
+    // shopper who abandoned an online payment and then re-placed as cash.
+    write(PENDING_KEY, null);
     clearBasket();
     showConfirmation(data, fulfilment);
   }
@@ -697,7 +705,22 @@
 
   function onPaymentRequired(data) {
     recordOrder(data);
-    clearBasket();
+    // Deliberately does NOT clear the basket. It used to, and closing the QR
+    // page then blanked the shopper's order while the order itself was
+    // already on the server -- reported as "all my order went blank" even
+    // though POS had it. The order is hidden from the POS until it is paid
+    // (OrderService.ListOpenAsync), so keeping the basket cannot make
+    // anything get prepared twice; it survives so the shopper can finish
+    // paying, or start over and pay cash instead.
+    write(PENDING_KEY, {
+      code: data.trackingCode,
+      trackingCode: data.trackingCode,
+      method: data.paymentMethod,
+      orderNumber: data.orderNumber,
+      grandTotal: data.grandTotal,
+      orderType: data.orderType,
+      placedAt: new Date().toISOString()
+    });
     payment.code = data.trackingCode;
     payment.order = data;
     payment.method = data.paymentMethod;
@@ -710,6 +733,41 @@
     els.payCheck.disabled = false;
     showView('pay');
     startPayment();
+  }
+
+  // A payment that was STARTED and never finished: say so on the menu page and
+  // offer the only two things a shopper can do about it -- finish paying, or
+  // start over. Start over keeps the basket (the reported complaint was an
+  // emptied one) and drops only the marker; the abandoned order stays hidden
+  // from the POS until StaleOpenOrderCleanupService sweeps it.
+  function initPendingPayment() {
+    var pending = read(PENDING_KEY, null);
+    if (!pending || !pending.code || !els.payResume) return;
+
+    els.payResume.hidden = false;
+    if (els.payResumeNumber) els.payResumeNumber.textContent = pending.orderNumber || '';
+    if (els.payResumeTotal) els.payResumeTotal.textContent = money(pending.grandTotal || 0);
+
+    if (els.payResumeGo) {
+      els.payResumeGo.addEventListener('click', function () {
+        payment.code = pending.code;
+        payment.method = pending.method;
+        payment.order = pending;
+        if (els.payCode) els.payCode.textContent = pending.code || '';
+        if (els.payAmount) els.payAmount.textContent = money(pending.grandTotal || 0) + ' - ' + (pending.orderNumber || '');
+        if (els.payStatus) els.payStatus.textContent = 'Waiting for payment...';
+        els.payResume.hidden = true;
+        showView('pay');
+        startPayment();
+      });
+    }
+
+    if (els.payResumeDiscard) {
+      els.payResumeDiscard.addEventListener('click', function () {
+        write(PENDING_KEY, null);
+        els.payResume.hidden = true;
+      });
+    }
   }
 
   function startPayment() {
@@ -798,6 +856,9 @@
         }
         if (r.data.paid) {
           stopPaymentPolling();
+          // Paid -- the pending marker has served its purpose, and the order
+          // now joins the POS open list like any other bill.
+          write(PENDING_KEY, null);
           showConfirmation(payment.order, payment.order && payment.order.orderType === 'Delivery' ? 'delivery' : 'pickup',
             'Paid online — ' + (payment.method === 'esewa' ? 'eSewa' : 'Fonepay') + '. We are starting on it now.');
           return;
@@ -841,6 +902,11 @@
       peekTotal: $('#cart-peek-total'),
       peekOpen: $('#cart-peek-open'),
       peekCheckout: $('#cart-peek-checkout'),
+      payResume: $('#pay-resume'),
+      payResumeNumber: $('#pay-resume-number'),
+      payResumeTotal: $('#pay-resume-total'),
+      payResumeGo: $('#pay-resume-go'),
+      payResumeDiscard: $('#pay-resume-discard'),
       recent: $('#cart-recent'),
       recentList: $('#cart-recent-list'),
       form: $('#order-form'),
@@ -970,6 +1036,8 @@
     renderCart(false);
     loadCheckoutOptions();
     loadMenu();
+    // Only reached on the menu page (the guard above returns early elsewhere).
+    initPendingPayment();
   }
 
   if (document.readyState === 'loading') {

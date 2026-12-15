@@ -974,7 +974,13 @@ public sealed class WebOrderIngestService
     private async Task<Guid?> ResolveCustomerAsync(
         Guid companyId, Guid branchId, string name, string phone, string? address, CancellationToken ct)
     {
-        var existing = await _db.Parties.AsNoTracking()
+        // NOT AsNoTracking: when the name typed at checkout differs from the
+        // record the phone matched, it is written back below. Sales.Orders has
+        // no CustomerName column of its own, so Party.Name is the ONLY thing
+        // the POS card can show -- leaving it alone put "Sameer" on a card the
+        // customer had just signed "Rabin Paudel" on, with their real name
+        // stranded in Order.Note.
+        var existing = await _db.Parties
             .Where(p => p.CompanyId == companyId
                         && !p.IsDeleted
                         && p.Phone == phone
@@ -982,7 +988,20 @@ public sealed class WebOrderIngestService
             .OrderByDescending(p => p.IsActive)
             .ThenBy(p => p.CreatedAtUtc)
             .FirstOrDefaultAsync(ct);
-        if (existing != null) return existing.Id;
+        if (existing != null)
+        {
+            // The phone identifies WHICH record; the name typed at checkout is
+            // the customer's own account of who they are, so it wins. A shared
+            // phone simply flips the label back and forth -- each order still
+            // shows the right name, which is the thing that was wrong.
+            var typed = name.Trim();
+            if (typed.Length > 0 && !string.Equals(existing.Name, typed, StringComparison.Ordinal))
+            {
+                existing.Name = typed;
+                await _db.SaveChangesAsync(ct);
+            }
+            return existing.Id;
+        }
 
         var created = await _parties.CreateAsync(
             new UpsertPartyRequest(

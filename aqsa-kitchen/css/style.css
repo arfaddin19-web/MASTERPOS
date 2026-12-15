@@ -548,6 +548,26 @@ code {
    would fight space-between here, so it is reset for cards only. */
 .menu-card .price { margin-left: 0; }
 
+/* An online payment that was started and never finished. Sits above the
+   category chips so it is read before the menu, and offers the only two
+   useful actions: finish paying, or start over (which keeps the basket). */
+.pay-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--brand-dark);
+  border-radius: var(--radius);
+}
+.pay-resume[hidden] { display: none; }
+.pay-resume__text { display: flex; flex-direction: column; gap: 2px; font-size: .95rem; color: var(--ink); }
+.pay-resume__text strong { font-size: 1rem; }
+.pay-resume__actions { display: flex; gap: 10px; flex-shrink: 0; }
+
 /* Search: one box doing the POS search box's job over the same cards.
    Pulled up under the chips so the two read as one control row. */
 .menu-search { margin: -16px 0 26px; }

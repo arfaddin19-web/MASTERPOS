@@ -76,6 +76,20 @@
              photos and prices. Nothing is hard-coded here, so no sample
              content can contradict the real menu — while the server is off,
              the notice below is all a visitor sees. -->
+        <!-- Shown only when a previous visit started an online payment that
+             never completed: finish it, or start over and keep the basket.
+             Above the chips so it is read before the menu is scanned. -->
+        <div class="pay-resume" id="pay-resume" hidden>
+          <div class="pay-resume__text">
+            <strong>Payment pending</strong>
+            <span>Order <b id="pay-resume-number"></b> <span id="pay-resume-total"></span> is waiting for payment.</span>
+          </div>
+          <div class="pay-resume__actions">
+            <button type="button" class="btn btn--primary" id="pay-resume-go">Complete payment</button>
+            <button type="button" class="btn btn--ghost" id="pay-resume-discard">Start over</button>
+          </div>
+        </div>
+
         <div class="filters" id="menu-filters" role="tablist" aria-label="Menu categories"></div>
 
         <!-- One search box, matching the POS: it narrows the same card grid the
