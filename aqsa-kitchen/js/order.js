@@ -48,6 +48,14 @@
     return (cfg.currency || 'Rs') + ' ' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   }
 
+  /** The figure alone, WITHOUT the currency symbol. The checkout shows the
+   *  symbol once, on the Total -- repeating it down a rate/amount column is
+   *  noise. Anything that is a total keeps money(). */
+  function figure(amount) {
+    var n = Number(amount) || 0;
+    return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  }
+
   function api(path) { return (cfg.apiBase || '') + path; }
 
   // ---------------------------------------------------------------- cart ---
@@ -569,10 +577,13 @@
     if (!els.paymentMethods) return;
     var list = methods.length ? methods : [{ code: 'cash', label: 'Cash on delivery', hint: 'Pay when your order arrives.' }];
     els.paymentMethods.innerHTML = list.map(function (m, i) {
-      return '<label class="choice choice--stack">' +
+      // Compact and side by side (see #payment-methods in the stylesheet).
+      // The hint moves to the title attribute: dropping the second line is
+      // what lets each option shrink from a full-width card to a pill that
+      // shares its row with the others.
+      return '<label class="choice" title="' + esc(m.hint || '') + '">' +
         '<input type="radio" name="payment" value="' + esc(m.code) + '"' + (i === 0 ? ' checked' : '') + '>' +
-        '<span class="choice__text"><strong>' + esc(m.label) + '</strong>' +
-        '<small>' + esc(m.hint || '') + '</small></span>' +
+        '<span class="choice__text"><strong>' + esc(m.label) + '</strong></span>' +
       '</label>';
     }).join('');
     $all('input[name="payment"]', els.form).forEach(function (radio) {
@@ -605,9 +616,10 @@
     var subtotal = cart.reduce(function (sum, line) { return sum + line.price * line.quantity; }, 0);
     var zone = els.form.fulfilment.value === 'delivery' ? selectedZone() : null;
     var fee = zone ? zone.fee : 0;
-    els.sumItems.textContent = money(subtotal);
+    els.sumItems.textContent = figure(subtotal);
     els.sumFeeRow.hidden = !zone;
-    els.sumFee.textContent = money(fee);
+    els.sumFee.textContent = figure(fee);
+    // The Total is the one place on this screen that keeps the symbol.
     els.sumTotal.textContent = money(subtotal + fee);
     els.summary.hidden = false;
 
@@ -622,8 +634,8 @@
           return '<tr>' +
             '<td>' + esc(line.name) + '</td>' +
             '<td class="num">' + line.quantity + '</td>' +
-            '<td class="num">' + money(line.price) + '</td>' +
-            '<td class="num">' + money(line.price * line.quantity) + '</td>' +
+            '<td class="num">' + figure(line.price) + '</td>' +
+            '<td class="num">' + figure(line.price * line.quantity) + '</td>' +
           '</tr>';
         }).join('') + '</tbody>';
     }

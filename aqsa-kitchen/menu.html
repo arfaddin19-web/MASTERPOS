@@ -188,51 +188,60 @@
            phone number. Rendered by updateSummary() each time this view opens. -->
       <table class="order-review" id="order-review"></table>
 
-      <div class="field">
-        <label for="cust-name">Your name</label>
-        <input id="cust-name" name="customerName" type="text" autocomplete="name">
-        <p class="field__error" data-error-for="customerName" hidden>Please tell us your name.</p>
-      </div>
-
-      <div class="field">
-        <label for="cust-phone">Phone number</label>
-        <input id="cust-phone" name="phone" type="tel" autocomplete="tel">
-        <p class="field__error" data-error-for="phone" hidden>Please give a phone number we can call you on.</p>
-      </div>
-
-      <fieldset class="field choice-group">
-        <legend>How would you like it?</legend>
-        <label class="choice"><input type="radio" name="fulfilment" value="pickup" checked> Pickup</label>
-        <label class="choice"><input type="radio" name="fulfilment" value="delivery"> Delivery</label>
-      </fieldset>
-
-      <!-- Delivery areas and their charges come from the shop's own panel
-           (Website → Delivery areas); the server charges exactly this. -->
-      <div class="field" id="area-row" hidden>
-        <label for="order-area">Delivery area</label>
-        <select id="order-area" name="area"></select>
-        <p class="field__error" data-error-for="area" hidden>Choose the area you are in.</p>
-      </div>
-
-      <div class="field" id="address-row" hidden>
-        <label for="cust-address">Delivery address</label>
-        <input id="cust-address" name="address" type="text" autocomplete="street-address" placeholder="Street, tole, landmark">
-        <p class="field__error" data-error-for="address" hidden>Please add the delivery address.</p>
-      </div>
-
-      <!-- Payment methods the shop actually offers (cash is always there; an
-           online method only when it is configured in Settings). -->
-      <fieldset class="field choice-group" id="payment-group">
-        <legend>How would you like to pay?</legend>
-        <div id="payment-methods"></div>
-      </fieldset>
-
+      <!-- Totals directly under the item list, so what is being bought and
+           what it comes to are read together. -->
       <div class="cart-summary" id="order-summary" hidden>
         <div><span>Items</span><strong id="sum-items">Rs 0</strong></div>
         <div id="sum-fee-row" hidden><span>Delivery</span><strong id="sum-fee">Rs 0</strong></div>
         <div class="cart-summary__total"><span>Total</span> <strong id="sum-total">Rs 0</strong></div>
       </div>
       <p class="pay-note" id="min-order-note" hidden></p>
+
+      <!-- How it arrives comes BEFORE the contact details: pickup needs no
+           address, so it is chosen first and the address only appears when
+           delivery makes it required. -->
+      <fieldset class="field choice-group">
+        <legend>How would you like it?</legend>
+        <label class="choice"><input type="radio" name="fulfilment" value="pickup" checked> Pickup</label>
+        <label class="choice"><input type="radio" name="fulfilment" value="delivery"> Delivery</label>
+      </fieldset>
+
+      <!-- required documents the rule for assistive tech; submitOrder() is
+           what actually enforces it, because the form carries novalidate so
+           the custom messages below are used instead of the browser's. -->
+      <div class="field">
+        <label for="cust-name">Your name</label>
+        <input id="cust-name" name="customerName" type="text" autocomplete="name" required>
+        <p class="field__error" data-error-for="customerName" hidden>Please tell us your name.</p>
+      </div>
+
+      <div class="field">
+        <label for="cust-phone">Phone number</label>
+        <input id="cust-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required>
+        <p class="field__error" data-error-for="phone" hidden>Please give a phone number we can call you on.</p>
+      </div>
+
+      <!-- Delivery areas and their charges come from the shop's own panel
+           (Website → Delivery areas); the server charges exactly this. -->
+      <div class="field" id="area-row" hidden>
+        <label for="order-area">Delivery area</label>
+        <select id="order-area" name="area" required></select>
+        <p class="field__error" data-error-for="area" hidden>Choose the area you are in.</p>
+      </div>
+
+      <div class="field" id="address-row" hidden>
+        <label for="cust-address">Delivery address</label>
+        <input id="cust-address" name="address" type="text" autocomplete="street-address" placeholder="Street, tole, landmark" required>
+        <p class="field__error" data-error-for="address" hidden>Please add the delivery address.</p>
+      </div>
+
+      <!-- Payment methods the shop actually offers (cash is always there; an
+           online method only when it is configured in Settings). Rendered
+           compact and side by side by renderPaymentMethods(). -->
+      <fieldset class="field choice-group" id="payment-group">
+        <legend>How would you like to pay?</legend>
+        <div id="payment-methods"></div>
+      </fieldset>
 
       <div class="field">
         <label for="cust-note">Note for the kitchen <span class="optional">(optional)</span></label>

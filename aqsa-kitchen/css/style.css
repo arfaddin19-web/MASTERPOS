@@ -1103,6 +1103,18 @@ body.cart-open .cart-peek { display: none; }
   background: var(--surface-2);
 }
 .choice-group input { accent-color: var(--brand-dark); }
+/* .field input above styles TEXT inputs -- width:100%, 11px padding, a
+   border -- and it reaches the radios inside these pills as well. That is
+   what stretched the payment radio to 71px wide and pushed each pill to
+   62px tall instead of ~35. A radio is a control, not a field: strip the
+   field treatment back off. Applies to the Pickup/Delivery radios too. */
+.choice input[type="radio"] {
+  width: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  margin: 0;
+}
 
 .optional { font-weight: 400; color: var(--ink-soft); font-size: .82rem; }
 
@@ -1184,17 +1196,13 @@ body.cart-open .cart-peek { display: none; }
 }
 
 /* One payment option per line, label + hint stacked. */
-.choice--stack {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  margin-bottom: 8px;
-  border-radius: var(--radius-sm);
-}
-.choice--stack .choice__text { display: flex; flex-direction: column; gap: 2px; }
-.choice--stack small { font-weight: 400; color: var(--ink-soft); font-size: .82rem; }
-.choice--stack:has(input:checked) { border-color: var(--brand-dark); background: var(--surface-2); }
+/* Payment options share ONE line as compact pills rather than stacking as
+   full-width cards: renderPaymentMethods no longer emits .choice--stack (so
+   its rules went with it) and the base .choice pill rules apply. This only
+   tightens the size and lets them share a row. The hint survives as the
+   label's title attribute instead of a second line. */
+#payment-methods { display: flex; flex-wrap: wrap; gap: 8px; }
+#payment-methods .choice { margin-right: 0; padding: 7px 14px; font-size: .88rem; }
 .choice:has(input:disabled) { opacity: .5; cursor: not-allowed; }
 
 #area-row select,
