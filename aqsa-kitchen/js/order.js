@@ -144,46 +144,51 @@
   // ----------------------------------------------------------- live menu ---
   function renderMenu(items) {
     var categories = [];
-    var grouped = {};
     items.forEach(function (item) {
       var cat = (item.category && String(item.category).trim()) || 'Menu';
-      if (!grouped[cat]) { grouped[cat] = []; categories.push(cat); }
-      grouped[cat].push(item);
+      if (categories.indexOf(cat) === -1) { categories.push(cat); }
     });
 
-    els.menuList.innerHTML = categories.map(function (cat) {
-      var rows = grouped[cat].map(function (item) {
-        // The picture comes from the PRODUCT MASTER (Product.ImagePath) — the
-        // same file the POS shows — served by /api/web/products/{id}/image.
-        // The letter behind it is what shows while it loads or if it 404s.
-        var thumb = item.imagePath
-          ? '<div class="menu-row__thumb" data-initial="' + esc(initial(item.name)) + '">' +
-              '<img src="' + esc(api('/api/web/products/' + item.id + '/image')) + '" ' +
-                   'alt="" loading="lazy" onerror="this.remove()">' +
-            '</div>'
-          : '';
-        // The server decides availability with the POS's own stock rules, so
-        // an out-of-stock dish loses its Add button instead of failing later.
-        var available = item.available !== false;
-        var action = available
-          ? '<button type="button" class="btn-add" data-add="' + esc(item.id) + '" ' +
-              'data-name="' + esc(item.name) + '" data-price="' + esc(item.price) + '">Add</button>'
-          : '<span class="soldout">Sold out</span>';
-        return '<div class="menu-row' + (thumb ? ' menu-row--pic' : '') +
-               (available ? '' : ' is-soldout') + '">' +
-          thumb +
-          '<div class="menu-row__body">' +
-            '<h3>' + esc(item.name) + '</h3>' +
-            (item.description ? '<p>' + esc(item.description) + '</p>' : '') +
-          '</div>' +
+    // One FLAT grid of cards, arranged the way the POS arranges its products
+    // -- photo, name, price, Add -- instead of a heading per category. The
+    // category now travels on the card (data-category) and the searchable
+    // text on data-search, so the chips and the search box narrow the SAME
+    // list (applyMenuFilter in main.js).
+    // .menu-row is deliberately untouched: the home page's preview still
+    // renders it.
+    els.menuList.innerHTML = items.map(function (item) {
+      var cat = (item.category && String(item.category).trim()) || 'Menu';
+      // The picture comes from the PRODUCT MASTER (Product.ImagePath) -- the
+      // same file the POS shows -- served by /api/web/products/{id}/image.
+      // The letter behind it is what shows while it loads or if it 404s, so a
+      // dish with no photo still occupies the same tile instead of collapsing
+      // the card to a different height.
+      var thumb = '<div class="menu-card__thumb" data-initial="' + esc(initial(item.name)) + '">' +
+        (item.imagePath
+          ? '<img src="' + esc(api('/api/web/products/' + item.id + '/image')) + '" ' +
+                 'alt="" loading="lazy" onerror="this.remove()">'
+          : '') +
+      '</div>';
+      // The server decides availability with the POS's own stock rules, so an
+      // out-of-stock dish loses its Add button instead of failing later.
+      var available = item.available !== false;
+      var action = available
+        ? '<button type="button" class="btn-add" data-add="' + esc(item.id) + '" ' +
+            'data-name="' + esc(item.name) + '" data-price="' + esc(item.price) + '">Add</button>'
+        : '<span class="soldout">Sold out</span>';
+      return '<article class="menu-card' + (available ? '' : ' is-soldout') + '" ' +
+             'data-category="' + esc(slug(cat)) + '" ' +
+             'data-search="' + esc(String(item.name).toLowerCase()) + '">' +
+        thumb +
+        '<div class="menu-card__body">' +
+          '<h3>' + esc(item.name) + '</h3>' +
+          (item.description ? '<p>' + esc(item.description) + '</p>' : '') +
+        '</div>' +
+        '<div class="menu-card__foot">' +
           '<span class="price">' + money(item.price) + '</span>' +
           action +
-        '</div>';
-      }).join('');
-      return '<div class="menu-group" data-category="' + esc(slug(cat)) + '">' +
-        '<h2 class="menu-group__title">' + esc(cat) + '</h2>' +
-        '<div class="menu-list">' + rows + '</div>' +
-      '</div>';
+        '</div>' +
+      '</article>';
     }).join('');
 
     renderChips(categories);

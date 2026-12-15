@@ -39,18 +39,39 @@
   var year = document.getElementById('year');
   if (year) { year.textContent = String(new Date().getFullYear()); }
 
-  /* ---- Menu category filter (menu.html) ---- */
+  /* ---- Menu category filter + search (menu.html) ---- */
   var filters = document.getElementById('menu-filters');
   var list = document.getElementById('menu-list');
   var empty = document.getElementById('menu-empty');
+  var search = document.getElementById('menu-search');
 
-  if (filters && list) {
+  // Both controls narrow the SAME card grid: a chip picks the category,
+  // typing picks the dish, and they COMBINE -- a card must match the active
+  // chip AND the text. Cards carry data-category and data-search (renderMenu
+  // in order.js writes them). Matching the POS, where the category pills and
+  // its search box filter one product grid together.
+  function applyMenuFilter() {
+    if (!list) { return; }
+    var active = filters ? filters.querySelector('[data-filter].is-active') : null;
+    var wanted = active ? active.getAttribute('data-filter') : 'all';
+    var q = search ? String(search.value).trim().toLowerCase() : '';
+    var shown = 0;
+
+    Array.prototype.forEach.call(list.querySelectorAll('.menu-card'), function (card) {
+      var byCat = wanted === 'all' || card.getAttribute('data-category') === wanted;
+      var byText = !q || (card.getAttribute('data-search') || '').indexOf(q) !== -1;
+      var match = byCat && byText;
+      card.hidden = !match;
+      if (match) { shown++; }
+    });
+
+    if (empty) { empty.hidden = shown > 0; }
+  }
+
+  if (filters) {
     filters.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-filter]');
       if (!btn) { return; }
-
-      var wanted = btn.getAttribute('data-filter');
-      var shown = 0;
 
       Array.prototype.forEach.call(filters.querySelectorAll('[data-filter]'), function (b) {
         var on = b === btn;
@@ -58,14 +79,12 @@
         b.setAttribute('aria-selected', on ? 'true' : 'false');
       });
 
-      Array.prototype.forEach.call(list.querySelectorAll('.menu-group'), function (group) {
-        var match = wanted === 'all' || group.getAttribute('data-category') === wanted;
-        group.hidden = !match;
-        if (match) { shown++; }
-      });
-
-      if (empty) { empty.hidden = shown > 0; }
+      applyMenuFilter();
     });
+  }
+
+  if (search) {
+    search.addEventListener('input', applyMenuFilter);
   }
 
   /* ---- Contact form (front-end validation only) ---- */

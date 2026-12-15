@@ -54,7 +54,7 @@
           <li><a href="contact.html" data-nav="contact.html">Contact</a></li>
           <li><a href="track.html" data-nav="track.html">Track order</a></li>
         </ul>
-        <a class="btn btn--primary nav-cta" href="contact.html">Order now</a>
+        <a class="btn btn--primary nav-cta" href="menu.html">Order now</a>
       </nav>
     </div>
   </header>
@@ -78,11 +78,21 @@
              the notice below is all a visitor sees. -->
         <div class="filters" id="menu-filters" role="tablist" aria-label="Menu categories"></div>
 
+        <!-- One search box, matching the POS: it narrows the same card grid the
+             category chips narrow, so the two filters combine (a chip picks the
+             section, typing picks the dish). Filtering happens in js/main.js
+             against data-name on each card. -->
+        <div class="menu-search">
+          <input type="search" id="menu-search" class="menu-search__input"
+                 placeholder="Search dishes…" aria-label="Search dishes"
+                 autocomplete="off" spellcheck="false">
+        </div>
+
         <p class="notice" id="order-status">Loading the menu…</p>
 
-        <div class="menu-groups" id="menu-list"></div>
+        <div class="menu-grid" id="menu-list"></div>
 
-        <p class="note" id="menu-empty" hidden>No dishes in this category yet — check back soon.</p>
+        <p class="note" id="menu-empty" hidden>No dishes match — try another search or category.</p>
       </div>
     </section>
 
