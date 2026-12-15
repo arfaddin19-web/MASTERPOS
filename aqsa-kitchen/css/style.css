@@ -278,8 +278,13 @@ code {
    it inside the dashed rim with a comfortable gap instead of crossing it. */
 /* margin-inline:auto is the point: the img is display:block, so without it a
    block box sits at the span's LEFT edge and the logo lands ~41px off-centre
-   inside the plate (measured: gapLeft 10.8px vs gapRight 92.8px). */
-.hero__plate-inner img { display: block; width: 68%; height: auto; margin-inline: auto; }
+   inside the plate (measured: gapLeft 10.8px vs gapRight 92.8px).
+   logo-plate.svg is a TIGHT crop of the brand logo -- the original carries
+   3.1% white above the badge but 12.1% below it, which is what pushed the
+   artwork up and left a fat white band under it. Cropping to the content
+   bbox removes that; percentage sizing still tracks the plate, which is
+   min(340px, 80%) and drops to min(240px, 70%) on small screens. */
+.hero__plate-inner img { display: block; width: 88%; height: auto; margin-inline: auto; }
 
 /* ---------- Sections ---------- */
 .section { padding: clamp(48px, 7vw, 88px) 0; }
