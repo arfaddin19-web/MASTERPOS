@@ -617,11 +617,11 @@
     // totals above it can never disagree.
     if (els.review) {
       els.review.innerHTML =
-        '<thead><tr><th class="num">Qty</th><th>Item</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>' +
+        '<thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>' +
         '<tbody>' + cart.map(function (line) {
           return '<tr>' +
-            '<td class="num">' + line.quantity + '</td>' +
             '<td>' + esc(line.name) + '</td>' +
+            '<td class="num">' + line.quantity + '</td>' +
             '<td class="num">' + money(line.price) + '</td>' +
             '<td class="num">' + money(line.price * line.quantity) + '</td>' +
           '</tr>';

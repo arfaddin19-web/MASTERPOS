@@ -1072,7 +1072,9 @@ body.cart-open .cart-peek { display: none; }
 }
 .order-review tr:last-child td { border-bottom: none; }
 .order-review .num { text-align: right; font-variant-numeric: tabular-nums; }
-.order-review th:first-child, .order-review td:first-child { width: 46px; }
+/* Column 1 is the dish name and takes whatever is left; the three numeric
+   columns get fixed widths so the right-hand edges stay put. */
+.order-review th:nth-child(2), .order-review td:nth-child(2) { width: 46px; }
 .order-review th:nth-child(3), .order-review td:nth-child(3) { width: 74px; padding-right: 14px; }
 .order-review th:last-child, .order-review td:last-child { width: 84px; }
 
