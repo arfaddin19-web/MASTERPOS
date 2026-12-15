@@ -4,15 +4,18 @@
    Android WebViews too). Colour variables live in :root.
    ========================================================================== */
 
-/* Palette: GREEN is the identity. Lime green is the main theme colour
-   (it also signals a halal kitchen), over a soft green wash with deep
-   green text. --brand is for FILLS, --brand-dark for TEXT (lime on
-   white does not have enough contrast for small type). */
+/* Palette: taken FROM THE BRAND LOGO — a deep forest-green badge with gold
+   trim over white. GREEN is still the identity (it signals a halal kitchen),
+   but the greens are now the logo's own dark forest greens and the highlight
+   is the logo's GOLD instead of the original yellow-green lime.
+   --brand is for FILLS (white sits on it), --brand-dark for TEXT and primary
+   buttons (white sits on it too), --accent only ever appears ON dark
+   surfaces — gold on the topbar, footer and dark sections. */
 :root {
-  --brand: #62b41b;          /* lime green (the sign's lettering) */
-  --brand-dark: #3f7f0e;     /* text-safe green */
-  --brand-deep: #2c5f09;     /* hover / pressed */
-  --accent: #d9e32b;         /* yellow-green highlight */
+  --brand: #0f5d2a;          /* forest green — fills (CTA field, tick, rules) */
+  --brand-dark: #0a3a14;     /* the logo's badge green — text + primary buttons */
+  --brand-deep: #062710;     /* hover / pressed */
+  --accent: #dcb05c;         /* the logo's gold — on dark surfaces only */
   --leaf: #eef7e3;           /* soft green wash (page background) */
   --ink: #14401f;            /* deep green (headings + body text) */
   --ink-soft: #4d6650;
@@ -20,7 +23,7 @@
   --surface-2: #f0f8e6;
   --white: #ffffff;
   --line: #dcebd0;
-  --deep: #0f3d1e;           /* deep green (topbar / footer) */
+  --deep: #0a3a14;           /* badge green (topbar / footer) */
   --radius: 14px;
   --radius-sm: 9px;
   --shadow: 0 10px 30px rgba(15, 61, 30, .10);
@@ -205,7 +208,7 @@ code {
 .btn--ghost:hover { background: var(--ink); color: var(--surface); }
 
 .btn--gold { background: var(--accent); color: var(--ink); }
-.btn--gold:hover { background: #e6ef4a; }
+.btn--gold:hover { background: #e8cf88; }
 
 .btn--light { background: var(--surface); color: var(--ink); }
 .btn--light:hover { background: #fff; }
@@ -329,9 +332,12 @@ code {
   color: rgba(255, 255, 255, .9);
   margin-bottom: 16px;
 }
-.card__thumb--a { background: linear-gradient(135deg, #62b41b, #b7e02a); }
-.card__thumb--b { background: linear-gradient(135deg, #2c5f09, #8fd11f); }
-.card__thumb--c { background: linear-gradient(135deg, #0f3d1e, #3f7f0e); }
+/* Numbered thumbs on About — logo family (forest green), not the old lime.
+   Kept dark end-to-end on purpose: the numerals are white (rgba(255,255,255,.9))
+   and a gold stop in the middle would drop them below readable contrast. */
+.card__thumb--a { background: linear-gradient(135deg, #0f5d2a, #0a3a14); }
+.card__thumb--b { background: linear-gradient(135deg, #062710, #0f5d2a); }
+.card__thumb--c { background: linear-gradient(135deg, #0a3a14, #14682f); }
 
 /* Home "signature dishes": a real photo from the product master, with the
    same letter-tile fallback as the menu rows (order.js renders these). */
@@ -589,7 +595,7 @@ code {
 }
 
 /* ---------- CTA / footer ---------- */
-.cta { background: var(--brand); color: var(--ink); }
+.cta { background: var(--brand); color: #fff; }
 .cta__inner {
   display: flex;
   flex-wrap: wrap;
@@ -599,8 +605,8 @@ code {
   padding-top: 44px;
   padding-bottom: 44px;
 }
-.cta h2 { margin-bottom: .2em; color: var(--ink); }
-.cta p { margin: 0; color: rgba(20, 64, 31, .85); }
+.cta h2 { margin-bottom: .2em; color: #fff; }
+.cta p { margin: 0; color: rgba(255, 255, 255, .85); }
 
 .site-footer {
   background: var(--deep);
