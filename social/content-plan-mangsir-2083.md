@@ -10,7 +10,7 @@
 > **मंसिरको ९% छुट** — Mangsir month (17 Nov – 15 Dec 2026), **the first 9 bookings of Mangsir get 9% off the setup fee**. One month only.
 > Framing rule: always "first 9 bookings OF THIS MONTH" (limited slots), never "our first clients" — the page already has followers and running ads.
 
-CTA contact (all posts): **+977-9869093168** (call / Viber / WhatsApp) · **sales@artechnohub.com.np** · **www.artechnohub.com.np**
+CTA contact (all posts): **+977-9869093168** (call / Viber / WhatsApp) · **sales@mpossoftware.com.np** · **www.mpossoftware.com.np**
 
 ## Content mix (why it's shaped this way)
 

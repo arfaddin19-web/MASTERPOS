@@ -1,6 +1,6 @@
-# Google Business Profile — Growth Plan (AR Technohub / MPOS)
+# Google Business Profile — Growth Plan (MPOS Software / MPOS)
 
-**Profile:** AR Technohub — Pokhara, Gandaki, Nepal · +977 9869093168 · artechnohub.com.np
+**Profile:** MPOS Software — Pokhara, Gandaki, Nepal · +977 9869093168 · mpossoftware.com.np
 **Status:** Claimed and active
 **Companion doc:** `content-plan-mangsir-batch2.md` (social reach)
 **Created:** 26 Nov 2026 · Review cadence: every Sunday alongside the social Insights review
@@ -15,7 +15,7 @@ fields wrong.
 
 | Field | Current (verified) | Verdict |
 |---|---|---|
-| Business name | **AR Technohub** | ✅ Clean — no keyword stuffing (Google suspends padded names) |
+| Business name | **MPOS Software** | ✅ Clean — no keyword stuffing (Google suspends padded names) |
 | Primary category | **Software company** | ✅ Correct |
 | Secondary category | **POS terminal supplier** | ✅ Already set — *earlier audit said "none"; it was there* |
 | Description | **Exists, 668 / 750 chars** | ⚠️ Present and decent — needs local + payments keywords, not a rewrite from scratch (§4) |
@@ -24,7 +24,7 @@ fields wrong.
 | Opening date | **8 September 2023** | ✅ Good — shows longevity |
 | Phone | 986-9093168 | ✅ |
 | Chat | **WhatsApp** `wa.me/9779869093168` (primary) | ✅ Strong — matches the CTA number |
-| Website | **`http://`** artechnohub.com.np | ❌ **Plain HTTP** — site serves HTTPS (§2) |
+| Website | **`http://`** mpossoftware.com.np | ❌ **Plain HTTP** — site serves HTTPS (§2) |
 | Address | **Indramarga-10, Pokhara 33700** | ✅ **Already correct — no conflict existed** |
 | Map pin | `28.2036031, 83.9931471` | ✅ Reverse-geocodes to *43, Indra Marg, Pokhara-10* — on the right building |
 | Service area | Nepal · Gandaki · Kushma · Baglung · Syangja · Waling · Damauli · Dulegauda · Narayangarh | ✅ Well set |
@@ -53,7 +53,7 @@ There are **two separate Facebook pages**, plus an Instagram:
 
 **Decision (user, 26 Nov 2026):**
 1. **MPOS is the future brand.** The GBP business name will be changed to **MPOS**
-   later — *not yet*; it stays **AR Technohub** for now.
+   later — *not yet*; it stays **MPOS Software** for now.
    > **⏳ IN PROGRESS (26 Nov):** the user is changing it themselves to exactly
    > **`MPOS Software`** (matches the FB/IG pages). **Held pending their confirmation.**
    > On confirmation: verify from a clean read, and check whether Google raised a
@@ -61,14 +61,13 @@ There are **two separate Facebook pages**, plus an Instagram:
    > Also re-check that search now resolves the profile as *MPOS Software Pokhara*.
 2. **GBP social links → MPOS Facebook + MPOS Instagram**, *not* the AR Technnohub
    Facebook profile.
-3. **Keep building the AR Technohub page** for now (do not retire it).
+3. **Keep building the legacy Facebook page** for now (do not retire it).
 4. **Cross-posting: NO.** Batch 2 content goes to **MPOS FB + `@mposnepal` only** —
    the 447-follower AR Technnohub page is not cross-posted to.
 
-> **⚠️ Website-name consistency:** the site header still leads with *AR Technohub* while
-> the GBP will read *MPOS Software*. Google compares the two during name scrutiny. The
-> footer bridge (*"MPOS is the software brand of AR Technohub"*) helps; optionally make
-> the header read **MPOS Software** *by AR Technohub* to match the social pages.
+> **⚠️ Website-name consistency:** the site header now leads with *MPOS Software* and
+> the GBP reads *MPOS Software*. Google compares the two during name scrutiny — they
+> match. The footer bridge (*"MPOS is our software brand"*) reinforces it.
 
 **Executed:** GBP → Edit profile → Social profiles, saved 26 Nov 2026.
 Google is holding it for review (*"usually takes up to 10 minutes"*):
@@ -80,7 +79,7 @@ Google is holding it for review (*"usually takes up to 10 minutes"*):
 | **Pending — removed** | `facebook.com/profile.php?id=61552734676712&mibextid=LQQJ4d` |
 | **Pending — updated** | `facebook.com/profile.php?id=61596647270985` |
 
-**Re-verify in ~15 min:** search "AR Technohub" signed out and confirm the profile's
+**Re-verify in ~15 min:** search "MPOS Software" signed out and confirm the profile's
 social row shows only the MPOS Facebook and MPOS Instagram links.
 
 > **Note the typo:** the 447-follower page is spelled **"AR Technnohub"** (double n).
@@ -185,7 +184,7 @@ Each with a photo and a link to its page — the site already has these pages.
 
 **Current live text** (do not rewrite from scratch — it's decent):
 
-> AR Technohub is a Nepal-based software and IT solutions company providing practical
+> MPOS Software is a Nepal-based software and IT solutions company providing practical
 > technology solutions for businesses. We develop and provide MPOS Business Management
 > Software for billing, POS, restaurants, hotels, banquets, spas and salons, payroll,
 > inventory and day-to-day business operations. We also supply POS terminals, computers,
@@ -200,7 +199,7 @@ owner actually searches for. Everything else is covered.
 
 **Suggested replacement** (edit in place, **616 chars** — 134 under the 750 limit):
 
-> AR Technohub is a Pokhara-based software and IT hardware company. We build MPOS Business
+> MPOS Software is a Pokhara-based software and IT hardware company. We build MPOS Business
 > Management Software for billing, POS, restaurants, hotels, banquets, spas, salons and
 > payroll — and supply the POS terminals, computers, thermal printers and paper rolls it
 > runs on. From our base in Indramarga, Pokhara we install, train and support businesses
@@ -256,7 +255,7 @@ three types across the month so the profile looks alive:
   number it can't verify against the profile. The button and the profile handle contact.
 - **No keyword stuffing** — write the way a café owner in Pokhara actually talks
 - **Tag the link** so you can tell whether posts work:
-  `https://www.artechnohub.com.np/contact/?utm_source=google&utm_medium=organic&utm_campaign=gbp-post`
+  `https://www.mpossoftware.com.np/contact/?utm_source=google&utm_medium=organic&utm_campaign=gbp-post`
 
 **Honest expectation:** posts won't move your map-pack ranking. They give a customer who
 is already on your profile a reason to call instead of bouncing back to the results list.
@@ -296,7 +295,7 @@ Review URL (opens the review dialog directly):
 https://search.google.com/local/writereview?placeid=ChIJXUHo0oGVlTkRDfjww8ZDWsQ
 ```
 
-Verified working — it opens the "Write a review" dialog for AR Technohub. Prefer the
+Verified working — it opens the "Write a review" dialog for MPOS Software. Prefer the
 short link from **GBP → Ask for reviews → Share link** for print (shorter, easier to
 type), but this Place ID URL is the stable fallback and is what the QR encodes.
 

@@ -8,7 +8,7 @@
 **Buyers:** Cafes / restaurants / retail shops / hotels / banquets (Pokhara + Nepal-wide)
 
 > **Brand decision (26 Nov 2026):** MPOS is the future brand — the GBP business name
-> will be changed to **MPOS** later (it stays *AR Technohub* for now). The Google
+> will be changed to **MPOS** later (it stays *MPOS Software* for now). The Google
 > Business Profile now links **this** Facebook page and `@mposnepal` (the AR Technnohub
 > FB page was unlinked).
 >
@@ -47,7 +47,7 @@ to its last day instead of going quiet.
 > and stop using it entirely if all 9 fill (switch to "अन्तिम दिन" framing instead).
 > Framing rule still applies: never "our first clients".
 
-CTA contact (all posts): **+977-9869093168** (call / Viber / WhatsApp) · **sales@artechnohub.com.np** · **www.artechnohub.com.np**
+CTA contact (all posts): **+977-9869093168** (call / Viber / WhatsApp) · **sales@mpossoftware.com.np** · **www.mpossoftware.com.np**
 
 ## Content mix (unchanged)
 

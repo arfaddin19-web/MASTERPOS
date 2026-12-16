@@ -67,9 +67,9 @@ Pinned by `HostLoginTests` (server) and `LocalOrgLoginTests` (form).
    (works today under `sslip.io`, e.g.
    `vps-trial-traders.163.47.151.148.sslip.io`; on the future
    `mpossoftware` domain: `kathmanducafe.mpossoftware.com`).
-   **Behind Cloudflare (the `artechnohub.com.np` zone):** one wildcard
+   **Behind Cloudflare (the `mpossoftware.com.np` zone):** one wildcard
    record `*.demo` (A → `163.47.151.148`, proxied) covers every client
-   under `…demo.artechnohub.com.np`; a single record only certifies itself.
+   under `…demo.mpossoftware.com.np`; a single record only certifies itself.
 2. Certificate (once per hostname — HTTP-01 through nginx; Cloudflare
    proxies `/.well-known` to the origin, so it works with the orange cloud
    on):
