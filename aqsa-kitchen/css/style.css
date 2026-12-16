@@ -491,6 +491,27 @@ code {
    a filtered-out card would still render and filtering would look broken. */
 .menu-card[hidden] { display: none; }
 .menu-card.is-soldout { opacity: .55; }
+/* How many of this dish are in the basket, on the tile's top-right corner.
+   Lives inside the thumb (already position:relative) so it sits over the
+   photo, and [hidden] is re-stated because the base rule sets display. */
+.menu-card__qty {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--brand-dark);
+  color: #fff;
+  font-size: .85rem;
+  font-weight: 700;
+  line-height: 26px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(6, 39, 16, .35);
+}
+.menu-card__qty[hidden] { display: none; }
 .menu-card__thumb {
   position: relative;
   aspect-ratio: 4 / 3;

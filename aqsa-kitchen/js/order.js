@@ -154,6 +154,9 @@
     }
 
     renderRecent();
+
+    // The basket changed, so the counts on the tiles changed with it.
+    syncMenuQty();
   }
 
   function renderRecent() {
@@ -167,6 +170,25 @@
   }
 
   // ----------------------------------------------------------- live menu ---
+  // The tiles carry their own pick-count in the top-right corner, so a
+  // shopper can see how many of each dish they have chosen without opening
+  // the basket. The menu is rendered ONCE and then filtered in place, so the
+  // badges are updated in place too -- re-rendering the whole grid on every
+  // tap would reload every photo and throw away the active search/filter.
+  function syncMenuQty() {
+    if (!els.menuList) return;
+
+    var counts = {};
+    for (var i = 0; i < cart.length; i++) counts[cart[i].productId] = cart[i].quantity;
+
+    var badges = els.menuList.querySelectorAll('[data-qty-for]');
+    for (var j = 0; j < badges.length; j++) {
+      var n = counts[badges[j].getAttribute('data-qty-for')] || 0;
+      badges[j].textContent = n > 0 ? String(n) : '';
+      badges[j].hidden = n <= 0;
+    }
+  }
+
   function renderMenu(items) {
     var categories = [];
     items.forEach(function (item) {
@@ -193,6 +215,10 @@
           ? '<img src="' + esc(api('/api/web/products/' + item.id + '/image')) + '" ' +
                  'alt="" loading="lazy" onerror="this.remove()">'
           : '') +
+        // How many of this dish are already in the basket, shown on the tile
+        // itself so the shopper sees their picks without opening the basket.
+        // Filled in by syncMenuQty(); hidden until the count is at least one.
+        '<span class="menu-card__qty" data-qty-for="' + esc(item.id) + '" hidden></span>' +
       '</div>';
       // The server decides availability with the POS's own stock rules, so an
       // out-of-stock dish loses its Add button instead of failing later.
@@ -217,6 +243,9 @@
     }).join('');
 
     renderChips(categories);
+    // The grid was just rebuilt from scratch, so the badges start empty and
+    // take the counts from whatever is already in the basket.
+    syncMenuQty();
   }
 
   // Rebuild the filter chips from the LIVE categories — or just "All" when
