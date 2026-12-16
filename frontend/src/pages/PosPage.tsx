@@ -89,6 +89,38 @@ function formatRs(n: number) {
   return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** Money already collected on this bill by the WEBSITE's own payment flow —
+ *  Fonepay/eSewa confirmed online before the order ever reached the counter.
+ *  The ingest stamps PaidByLabel "Website - <provider>" and the counter never
+ *  does, so that prefix is what separates an online payment from a till one:
+ *  a till-side Fonepay QR uses the SAME PaymentMode, so matching on the mode
+ *  alone would flag counter sales as online. Read-only — ListOpenAsync already
+ *  ships Payments on every open order, so no backend change is involved. */
+function websitePaid(o: OrderDto): number {
+  return (o.payments ?? []).reduce(
+    (sum, p) => (p.paidByLabel && p.paidByLabel.startsWith('Website') ? sum + p.amount : sum),
+    0,
+  );
+}
+
+/** The "Paid online" chip. Shown only when the website actually took money on
+ *  this bill, and worded for the question a cashier is really asking: is there
+ *  anything left to collect? Without it an online-paid bill reads exactly like
+ *  one with nothing tendered — "Partial · Rs 0". */
+function OnlinePaidBadge({ o, remaining }: { o: OrderDto; remaining?: number }) {
+  const paid = websitePaid(o);
+  if (paid <= 0) return null;
+  const due = remaining ?? o.amountRemaining;
+  return (
+    <span
+      className="badge badge-success"
+      title="Collected on the website before this order reached the counter — nothing more is due for it"
+    >
+      {due <= 0 ? 'Paid online' : `Paid online · ${formatRs(paid)}`}
+    </span>
+  );
+}
+
 // A stable, deterministic "photo" so every product card/cart row gets a
 // distinct-looking gradient without needing real product images yet.
 function gradientFor(seed: string) {
@@ -1578,7 +1610,10 @@ const splitSelectsEverything =
                           <span className="ticket-ago">{minsAgo(o.openedAtUtc)}</span>
                         </div>
                         <div className="ticket-foot">
-                          <span className="muted">{o.status === 'PartiallyPaid' ? 'Partial' : o.status}</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span className="muted">{o.status === 'PartiallyPaid' ? 'Partial' : o.status}</span>
+                            <OnlinePaidBadge o={o} />
+                          </span>
                           <span className="total">{formatRs(o.amountRemaining)}</span>
                         </div>
                       </div>
@@ -1716,6 +1751,7 @@ const splitSelectsEverything =
                                 #{o.orderNumber}
                                 {o.tableNumber ? ` · Table ${o.tableNumber}` : ` · ${o.orderType}`}{' '}
                                 <span className="badge badge-gold">{o.status}</span>
+                                <OnlinePaidBadge o={o} />
                               </span>
                               <span className="tabular">{formatRs(o.grandTotalAmount)}</span>
                             </button>
@@ -1795,6 +1831,7 @@ const splitSelectsEverything =
                             #{o.orderNumber}
                             {o.tableNumber ? ` · Table ${o.tableNumber}` : ` · ${o.orderType}`}{' '}
                             <span className="badge badge-gold">{o.status}</span>
+                            <OnlinePaidBadge o={o} />
                           </span>
                           <span className="tabular">{formatRs(o.grandTotalAmount)}</span>
                         </button>
@@ -2335,6 +2372,12 @@ const splitSelectsEverything =
               </div>
               <div className="bill-due">
                 <span className="bill-due-label">Amount Due</span>
+                {/* Same chip as the open-order list: the bill the cashier is
+                    looking at may already have been paid on the website, and
+                    "Amount Due Rs 0.00" alone never says where the money came
+                    from. remaining is passed because a PAN bill's due figure
+                    differs from amountRemaining. */}
+                {order && <OnlinePaidBadge o={order} remaining={effectiveRemaining} />}
                 <span className="bill-due-num tabular">{formatRs(effectiveRemaining)}</span>
               </div>
             </div>
