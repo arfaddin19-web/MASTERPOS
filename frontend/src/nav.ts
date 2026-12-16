@@ -38,11 +38,16 @@ export interface NavSection {
 export const CHART_OF_ACCOUNTS_FEATURES = ['AccountGroup', 'AccountLedger', 'AccountSubLedger'];
 
 export const NAV_SECTIONS: NavSection[] = [
-  {
+  // Dashboard: hidden from the hotel edition's nav (user decision 12/16) —
+  // a hotel operator's home is the front desk, and landingPath sends them
+  // to the first allowed nav destination instead (Room Board for a full
+  // admin). The /dashboard ROUTE still exists for deep links; the POS and
+  // canteen editions keep the heading.
+  ...(IS_HOTEL ? [] : [{
     name: 'Dashboard',
     path: '/dashboard',
     items: [{ label: 'Dashboard', to: '/dashboard', feature: 'Dashboard' }],
-  },
+  }]),
   // HIDDEN FOR THE CAFE DEMO (11/21/2026) — the appointments module is a
   // barber/salon feature and must not appear in the nav while demoing to a
   // cafe client. Delete these two comment lines to bring the section back;

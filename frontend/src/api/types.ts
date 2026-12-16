@@ -106,6 +106,8 @@ export interface CompanyProfileDto {
   serviceChargePercent: number;
   /** Hotel billing: settle must confirm the minibar was checked. */
   minibarCheckRequired: boolean;
+  /** Modules: show the Website heading in the nav. */
+  websiteEnabled: boolean;
 }
 
 export type PrintDocumentType =
@@ -196,6 +198,8 @@ export interface UpdateCompanyProfileRequest {
   /** null = leave unchanged (hotel billing). */
   serviceChargePercent?: number | null;
   minibarCheckRequired?: boolean | null;
+  /** Modules: show the Website heading in the nav (default on). */
+  websiteEnabled?: boolean;
 }
 
 export interface SetupStatusResponse {

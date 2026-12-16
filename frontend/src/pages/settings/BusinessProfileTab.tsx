@@ -46,6 +46,7 @@ function toForm(p: CompanyProfileDto): Form {
     kitchenDisplayEnabled: p.kitchenDisplayEnabled,
     serviceChargePercent: p.serviceChargePercent,
     minibarCheckRequired: p.minibarCheckRequired,
+    websiteEnabled: p.websiteEnabled,
   };
 }
 
@@ -79,6 +80,7 @@ function toRequest(form: Form): UpdateCompanyProfileRequest {
     kitchenDisplayEnabled: form.kitchenDisplayEnabled,
     serviceChargePercent: form.serviceChargePercent ?? null,
     minibarCheckRequired: form.minibarCheckRequired ?? null,
+    websiteEnabled: form.websiteEnabled ?? true,
   };
 }
 
@@ -114,7 +116,7 @@ function useProfileForm() {
   /** Module toggles with a dependency: TDS is meaningless without payroll, so
    *  turning Payroll off also forces TDS off, and TDS cannot be turned back on
    *  while Payroll is off. */
-  const setModule = (key: 'payrollEnabled' | 'tdsEnabled' | 'kitchenDisplayEnabled' | 'billingEnabled' | 'billPrintingEnabled', value: boolean) => {
+  const setModule = (key: 'payrollEnabled' | 'tdsEnabled' | 'kitchenDisplayEnabled' | 'billingEnabled' | 'billPrintingEnabled' | 'websiteEnabled', value: boolean) => {
     const base = current;
     if (!base) return;
     if (key === 'payrollEnabled' && !value) {
@@ -558,6 +560,7 @@ export function ModulesTab() {
     { key: 'payrollEnabled' as const, title: 'Payroll & Workforce', desc: 'Hides the Workforce module everywhere.' },
     { key: 'tdsEnabled' as const, title: 'TDS (Income Tax)', desc: 'Hides the TDS register and TDS handling.' },
     { key: 'kitchenDisplayEnabled' as const, title: 'Kitchen Display', desc: 'Hides the Kitchen Display page (Ready marking).' },
+    { key: 'websiteEnabled' as const, title: 'Website', desc: 'Shows the Website heading in the nav (orders, delivery areas, payments).' },
   ];
   const billingRows = [
     { key: 'billingEnabled' as const, title: 'Sales billing', desc: 'Route orders through the official bill / invoice flow.' },

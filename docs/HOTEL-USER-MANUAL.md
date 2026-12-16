@@ -208,6 +208,18 @@ A **Hotel billing** block appears at the bottom of Settings → Modules:
 
 Both are company-wide and saved with **Save Modules**.
 
+**Nav visibility switches:**
+
+- **Website** (Features column, all builds) — **Yes** shows the **Website**
+  heading in the nav; **No** hides it. The heading is the only way into the
+  `/website` panel (orders, delivery areas, payment options), so keep it
+  **Yes** while the shop's online ordering is live.
+- The header's **outlet picker** (next to the FY chip) follows
+  **Settings → Company → Business has branches?** — **No** (single
+  location) removes the picker from the header and hides the branch list
+  on that tab; the footer stops showing the branch name too. Set it back to
+  **Yes** when a second location is added.
+
 ### 2.12 Online booking page — `/book` (public)
 The hotel's own booking page, no sign-in needed — share the URL
 `http://<server>:5285/book` (or the LAN IP) on Google/social media.

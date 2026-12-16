@@ -33,6 +33,10 @@ public class CompanyConfiguration : IEntityTypeConfiguration<Company>
         b.Property(e => e.PrimaryCurrencyCode).HasMaxLength(3).HasDefaultValue("NPR");
         b.Property(e => e.PayrollEnabled).HasDefaultValue(true);
         b.Property(e => e.KitchenDisplayEnabled).HasDefaultValue(true);
+        // Existing installs keep the Website heading until Modules says no —
+        // the column default must be TRUE (a CLR-false default would flip
+        // every live install's nav the moment the migration lands).
+        b.Property(e => e.WebsiteEnabled).HasDefaultValue(true);
         b.Property(e => e.AutoGenerateItemCode).HasDefaultValue(true);
         b.Property(e => e.AllowNegativeStock).HasDefaultValue(false);
         b.Property(e => e.CreatedAtUtc).HasColumnType("datetime2(3)").HasDefaultValueSql("SYSUTCDATETIME()");

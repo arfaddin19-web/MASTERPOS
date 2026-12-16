@@ -96,6 +96,12 @@ public class Company : AuditableEntity
     /// company exists. Defaults to true for existing installs.</summary>
     public bool HasBranches { get; set; } = true;
 
+    /// <summary>Shows the <c>Website</c> heading in the nav — the Modules
+    /// toggle (Settings → Modules) for the web-ordering admin panel. Defaults
+    /// to true so existing installs keep their heading until the operator
+    /// switches it off.</summary>
+    public bool WebsiteEnabled { get; set; } = true;
+
     public string PrimaryCurrencyCode { get; set; } = "NPR";
 
     /// <summary>When true the product-item-code is auto-generated on create

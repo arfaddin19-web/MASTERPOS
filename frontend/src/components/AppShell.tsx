@@ -156,6 +156,14 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
     visible = visible.filter((section) => section.module !== 'Hotel' && section.name !== 'Hotel');
   }
 
+  // The Website heading follows its Modules toggle (Settings → Modules →
+  // Website): hidden the moment the company switches it off. Default on,
+  // so while the profile is still loading the heading shows rather than
+  // flashing away for the common case.
+  visible = visible.filter(
+    (section) => section.name !== 'Website' || profileQuery.data?.websiteEnabled !== false,
+  );
+
   // Which section the current URL belongs to (exact nav lookup first, so
   // POS-owned routes like /kitchen/display still light up under POS).
   const navEntry = NAV_ITEM_BY_PATH[location.pathname];
@@ -304,7 +312,12 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
         </nav>
 
         <div className="user-card">
-          <BranchSwitcher />
+          {/* The header outlet picker follows "Business has branches?"
+              (Settings → Business): the footer already respected it, the
+              header must too — a single-location company with the flag off
+              gets no dead dropdown next to the FY chip. The component keeps
+              its own ≤1-active-branch guard as the second line. */}
+          {profileQuery.data?.hasBranches !== false && <BranchSwitcher />}
           {fiscalYear && <span className="chip" title="Current fiscal year">FY {fiscalYear.label}</span>}
           <div className="avatar">{session ? initials(session.fullName) : ''}</div>
           <div className="user-meta"><div className="user-name">{session?.fullName}</div></div>

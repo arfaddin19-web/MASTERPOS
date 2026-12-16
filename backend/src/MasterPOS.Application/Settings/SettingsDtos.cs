@@ -38,7 +38,8 @@ public record CompanyProfileDto(
     bool AllowNegativeStock = false,
     bool KitchenDisplayEnabled = true,
     decimal ServiceChargePercent = 0,
-    bool MinibarCheckRequired = false);
+    bool MinibarCheckRequired = false,
+    bool WebsiteEnabled = true);
 
 /// <summary>One printable document's print-format profile (Utilities → Print Format).</summary>
 /// <param name="DocumentType">One of <see cref="MasterPOS.Domain.Core.PrintDocumentType"/> names.</param>
@@ -89,7 +90,8 @@ public record UpdateCompanyProfileRequest(
     // null = leave unchanged (a save from a build without these fields must
     // not wipe them).
     decimal? ServiceChargePercent = null,
-    bool? MinibarCheckRequired = null);
+    bool? MinibarCheckRequired = null,
+    bool WebsiteEnabled = true);
 
 /// <summary>Whether a Settings PIN is configured for this company (the hash is never returned).</summary>
 public record SettingsPinStatusDto(bool Configured);

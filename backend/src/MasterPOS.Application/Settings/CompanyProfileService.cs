@@ -85,6 +85,10 @@ public class CompanyProfileService : ICompanyProfileService
         if (request.MinibarCheckRequired is { } minibarCheck)
             company.MinibarCheckRequired = minibarCheck;
 
+        // Website heading module toggle (Settings → Modules): controls only
+        // the nav visibility, never the web-ordering server config.
+        company.WebsiteEnabled = request.WebsiteEnabled;
+
         // CBMS (IRD e-billing) credentials. A blank password in the request
         // keeps whatever is stored — the GET never round-trips it.
         company.CbmsEnabled = request.CbmsEnabled;
@@ -131,5 +135,6 @@ public class CompanyProfileService : ICompanyProfileService
         company.AllowNegativeStock,
         company.KitchenDisplayEnabled,
         company.ServiceChargePercent,
-        company.MinibarCheckRequired);
+        company.MinibarCheckRequired,
+        company.WebsiteEnabled);
 }

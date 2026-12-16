@@ -282,6 +282,26 @@ booking engine → banquet → notifications**. Status:
   — the seven ARE the complete hotel report set the product defines; the
   POS groups (Sales/Purchase/VAT/KOT/Accounts/Inventory/Payroll) stay
   after it, since this install runs the restaurant too.
+- ✅ **Nav-bar cleanup batch (user-reported, 12/16) — SHIPPED:**
+  **(1) Dashboard heading out of the hotel edition's nav** — nav.ts only
+  spreads the section when `!IS_HOTEL`, and `landingPath` no longer
+  returns `/dashboard` in the hotel edition, so login lands on the first
+  allowed hotel destination (Room Board for a full admin) instead of an
+  orphan page; the `/dashboard` route still works for deep links and
+  POS/canteen keep the heading. **(2) Website heading follows a Modules
+  toggle** — new `Company.WebsiteEnabled` (default **true**; migration
+  `20261216050410_AddWebsiteEnabledFlag`, applied to BOTH DBs) →
+  `Settings → Modules → Features → Website` Yes/No → AppShell filters the
+  section and the profile invalidation refreshes the nav on save. TRAP
+  pinned: EF's first take generated `defaultValue: false` (CLR default),
+  which would have silently removed the heading from EVERY live install on
+  migration — the fluent config now declares `HasDefaultValue(true)` and
+  the migration was regenerated before touching any database. **(3) The
+  header outlet picker respects `HasBranches`** — the live company already
+  had `HasBranches = 0` yet the picker showed (the component only counted
+  branches); AppShell now renders `BranchSwitcher` only when
+  `profile.hasBranches !== false`, matching the footer. Manual §2.11
+  documents both switches.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 
