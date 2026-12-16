@@ -498,26 +498,29 @@ var webRootPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
 var servesFrontend = Directory.Exists(webRootPath);
 if (servesFrontend)
 {
-    // The SPA shell and the service worker must ALWAYS be revalidated. Neither
-    // carried a Cache-Control header, so browsers fell back to heuristic
-    // freshness (10% of the file's age — for sw.js that was ~6 days) and kept
-    // serving a stale index.html: a client hard-refreshed the counter and still
-    // ran the previous UI. Hashed files under /assets/ keep their normal
-    // caching — their name changes whenever their content does.
+    // UNHASHED assets must ALWAYS be revalidated. Everything served from
+    // wwwroot whose name never changes even when its bytes do -- index.html,
+    // sw.js, logo.png, favicon, the PWA icons, the manifest, the Aqsa site at
+    // /site/ -- otherwise falls back to heuristic freshness (10% of the file's
+    // age), so browsers keep serving the PREVIOUS copy. That has already cost
+    // a stale index.html that survived a hard-refresh, and a stale order.js
+    // that hid 16 dish pictures while the API was already returning imagePath.
+    // It is also what decides whether a rebrand is visible at all: the old
+    // logo's Last-Modified was weeks old, so a browser caching it just before
+    // a deploy would treat the OLD image as fresh for days afterwards.
+    //
+    // Exactly two things are exempt: /assets/ is content-hashed (its name
+    // changes whenever its content does, so caching it is correct), and /api/
+    // is dynamic. Everything else revalidates against its ETag -- a 304 when
+    // nothing changed, the new bytes when it did.
     app.Use(async (ctx, next) =>
     {
         ctx.Response.OnStarting(() =>
         {
             var path = ctx.Request.Path.Value ?? string.Empty;
-            var isHtml = (ctx.Response.ContentType ?? string.Empty)
-                .StartsWith("text/html", StringComparison.OrdinalIgnoreCase);
-            // The Aqsa Kitchen site at /site/ ships UNSHED files (js/order.js,
-            // css/style.css) that change with every deploy, so they must
-            // revalidate too: heuristic freshness served a stale order.js on
-            // 12/10/2026 and the live menu silently rendered with no pictures
-            // while the API was already returning imagePath for16 dishes.
-            var isSite = path.StartsWith("/site/", StringComparison.OrdinalIgnoreCase);
-            if (isHtml || isSite || path.Equals("/sw.js", StringComparison.OrdinalIgnoreCase))
+            var isHashed = path.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase);
+            var isApi = path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase);
+            if (!isHashed && !isApi)
             {
                 ctx.Response.Headers["Cache-Control"] = "no-cache, must-revalidate";
             }
