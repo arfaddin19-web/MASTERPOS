@@ -1,8 +1,11 @@
 // MasterPOS service worker — app-shell cache for static assets, network-only
 // for API calls. Build hashed filenames (index-*.js / index-*.css / asset-*)
 // mean cache-first is safe: a changed file gets a new name and is fetched
-// fresh; a hit is guaranteed immutable.
-const STATIC_CACHE = 'masterpos-static-v4';
+// fresh; a hit is guaranteed immutable. v5 (12/16/2026): the rebrand —
+// stale-while-revalidate kept serving the PREVIOUS logo/banner after the
+// swap, so the version bump wipes every cached asset on the next load and
+// the new brand appears immediately.
+const STATIC_CACHE = 'masterpos-static-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
