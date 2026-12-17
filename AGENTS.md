@@ -1012,8 +1012,13 @@ overwritten by a publish.
   SAN and update CORS.** Test firewall rules: `MasterPOS API 5285` +
   `MasterPOS HTTPS 443`.
 - **HOTEL instance (second process, same box, added 12/15/2026):**
-  `C:\apibuild-hotel` → **5286** HTTP only (443 stays with 5285). Same
-  database, **hotel edition** frontend (`npx vite build --mode hotel`). Its
+  `C:\apibuild-hotel` → **5286** HTTP only (443 stays with 5285). Fresh QA
+  database **`MasterPOS_HotelTest`** (since 12/17/2026 — created empty,
+  baselined by the Migrator with all 88 migrations, so a tester starts at
+  the setup wizard with everything to build; the restaurant instance keeps
+  the original `MasterPOS` data untouched — switching back is one line in
+  `C:\apibuild-hotel\appsettings.Local.json` + a restart). **Hotel edition**
+  frontend (`npx vite build --mode hotel`). Its
   `appsettings.json` is the live POS config with three changes:
   `Server:Url`→5286, `Server:HttpsUrl` blank (else it fights 443 for the
   cert bind), and **`PrintJobs:Mode = CloudRelay` — MUST stay CloudRelay**:
