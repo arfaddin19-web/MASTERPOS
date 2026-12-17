@@ -4,9 +4,29 @@ import { completeSetup } from '../api/setup';
 import { apiErrorMessage } from '../api/client';
 import type { SetupCompanyRequest, SetupPaymentModeRequest, SetupPrinterRequest } from '../api/types';
 import { ArrowLeftIcon, ArrowRightIcon } from '../components/icons';
+import { IS_HOTEL } from '../lib/edition';
 
-type BusinessType = 'Cafe' | 'Trading';
+type BusinessType = 'Cafe' | 'Trading' | 'Hotel';
 type TaxType = 'Vat' | 'Pan';
+
+/** The business-type cards. The hotel edition offers Hotel (the product's
+ *  own type — front desk + restaurant + housekeeping); the POS and canteen
+ *  builds keep the original two. */
+const BUSINESS_TYPES: BusinessType[] = IS_HOTEL ? ['Cafe', 'Trading', 'Hotel'] : ['Cafe', 'Trading'];
+const TYPE_META: Record<BusinessType, { title: string; desc: string }> = {
+  Cafe: {
+    title: 'Cafe / Restaurant',
+    desc: 'Table service, kitchen & bar routing, menu-style billing for dine-in, takeaway and delivery.',
+  },
+  Trading: {
+    title: 'Trading / Retail',
+    desc: 'Barcode billing, stock-heavy inventory, supplier & customer ledgers for wholesale or retail trade.',
+  },
+  Hotel: {
+    title: 'Hotel / HMS',
+    desc: 'Front desk, rooms, folios and night audit — with restaurant POS, housekeeping and banquet for your property.',
+  },
+};
 
 interface SetupForm extends SetupCompanyRequest {
   taxRegistrationNumber: string;
@@ -39,7 +59,7 @@ function defaultPrinters(): SetupPrinterRequest[] {
 const initialForm: SetupForm = {
   companyName: '',
   registeredName: '',
-  businessType: 'Cafe',
+  businessType: IS_HOTEL ? 'Hotel' : 'Cafe',
   taxRegistrationType: 'Vat',
   taxRegistrationNumber: '',
   vatRatePercent: 13,
@@ -177,7 +197,7 @@ export function SetupPage() {
           <div className="section">
             <div className="section-label">What kind of business are you running?</div>
             <div className="type-grid">
-              {(['Cafe', 'Trading'] as BusinessType[]).map((type) => (
+              {BUSINESS_TYPES.map((type) => (
                 <button
                   key={type}
                   type="button"
@@ -191,12 +211,8 @@ export function SetupPage() {
                       </svg>
                     )}
                   </div>
-                  <div className="type-title">{type === 'Cafe' ? 'Cafe / Restaurant' : 'Trading / Retail'}</div>
-                  <div className="type-desc">
-                    {type === 'Cafe'
-                      ? 'Table service, kitchen & bar routing, menu-style billing for dine-in, takeaway and delivery.'
-                      : 'Barcode billing, stock-heavy inventory, supplier & customer ledgers for wholesale or retail trade.'}
-                  </div>
+                  <div className="type-title">{TYPE_META[type].title}</div>
+                  <div className="type-desc">{TYPE_META[type].desc}</div>
                 </button>
               ))}
             </div>

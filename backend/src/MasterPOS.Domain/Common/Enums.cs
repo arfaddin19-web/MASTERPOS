@@ -6,7 +6,7 @@ namespace MasterPOS.Domain.Common;
 // readable directly in SSMS, and C# still gets compile-time safety instead
 // of magic strings.
 
-public enum BusinessType { Cafe, Trading }
+public enum BusinessType { Cafe, Trading, Hotel }
 
 public enum TaxRegistrationType { Vat, Pan }
 

@@ -2000,11 +2000,13 @@ public class OrderService : IOrderService
 
 	private async Task EnsureDiningFeatureAsync(CancellationToken ct)
 	{
+		// Cafe AND Hotel businesses run table service: a hotel's restaurant
+		// bills to the room exactly like a cafe's dine-in.
 		if (!(await (from c in _db.Companies
 			where c.Id == _currentUser.CompanyId
-			select (int)c.BusinessType == 0).SingleAsync(ct)))
+			select c.BusinessType == BusinessType.Cafe || c.BusinessType == BusinessType.Hotel).SingleAsync(ct)))
 		{
-			throw new AppException("Table service is only available to Cafe businesses.");
+			throw new AppException("Table service is only available to Cafe and Hotel businesses.");
 		}
 	}
 

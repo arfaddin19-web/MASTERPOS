@@ -50,7 +50,7 @@ public sealed class RequireFeatureAttribute : Attribute, IAuthorizationFilter
         var enabled = _feature switch
         {
             RequiredFeature.Payroll => company.PayrollEnabled,
-            RequiredFeature.Dining => company.BusinessType == BusinessType.Cafe,
+            RequiredFeature.Dining => company.BusinessType == BusinessType.Cafe || company.BusinessType == BusinessType.Hotel,
             _ => true,
         };
         if (!enabled)

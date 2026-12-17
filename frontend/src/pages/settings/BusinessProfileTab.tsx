@@ -428,9 +428,10 @@ export function CompanyTab() {
             </div>
             <div className="field">
               <label>Business Type</label>
-              <select className="input" value={current.businessType} onChange={(e) => set('businessType', e.target.value as 'Cafe' | 'Trading')}>
+              <select className="input" value={current.businessType} onChange={(e) => set('businessType', e.target.value as 'Cafe' | 'Trading' | 'Hotel')}>
                 <option value="Cafe">Cafe / Restaurant</option>
                 <option value="Trading">Trading / Retail</option>
+                {IS_HOTEL && <option value="Hotel">Hotel / HMS</option>}
               </select>
             </div>
             <div className="field">

@@ -177,7 +177,9 @@ export function DashboardPage() {
     enabled: IS_CANTEEN,
   });
 
-  const isCafe = session?.businessType === 'Cafe';
+  // Table-occupancy KPI: cafe AND hotel businesses run the restaurant
+  // (a hotel bills room service to the folio), trading does not.
+  const isCafe = session?.businessType === 'Cafe' || session?.businessType === 'Hotel';
   const tablesQuery = useQuery({
     queryKey: ['dashboard-tables', session?.defaultBranchId],
     queryFn: () => listTables(session?.defaultBranchId ?? undefined),

@@ -8,7 +8,7 @@ namespace MasterPOS.Application.Setup;
 /// / KOT paper layout is NOT captured here — it defaults to the built-in
 /// print formats and is configured later under Utilities → Print Format.
 /// </summary>
-/// <param name="BusinessType">Enum member name: "Cafe" or "Trading".</param>
+/// <param name="BusinessType">Enum member name: "Cafe", "Trading" or "Hotel".</param>
 /// <param name="TaxRegistrationType">Enum member name: "Vat" or "Pan".</param>
 /// <param name="Slug">Org code for Cloud-mode login. Optional: when omitted
 /// (every existing caller, and the SPA's wizard) one is derived from
@@ -56,7 +56,7 @@ public record SetupCompanyRequest(
 /// <param name="Slug">Org code this tenant logs in with. Required: it IS the
 /// login key, so it is chosen deliberately rather than derived. Normalised to
 /// lowercase; rejected if already taken.</param>
-/// <param name="BusinessType">Enum member name: "Cafe" or "Trading".</param>
+/// <param name="BusinessType">Enum member name: "Cafe", "Trading" or "Hotel".</param>
 public record OnboardCompanyRequest(
     string CompanyName,
     string Slug,

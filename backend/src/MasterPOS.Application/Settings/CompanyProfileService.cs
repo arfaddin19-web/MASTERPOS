@@ -8,7 +8,10 @@ namespace MasterPOS.Application.Settings;
 
 public interface ICompanyProfileService
 {
-    Task<CompanyProfileDto> GetAsync(CancellationToken ct = default);
+    /// <summary>Null when the caller's company no longer exists (a dead
+    /// session after a database swap) — the controller answers 401 so the
+    /// client clears it instead of rendering a 500.</summary>
+    Task<CompanyProfileDto?> GetAsync(CancellationToken ct = default);
     Task<CompanyProfileDto> UpdateAsync(UpdateCompanyProfileRequest request, CancellationToken ct = default);
 }
 
@@ -25,9 +28,14 @@ public class CompanyProfileService : ICompanyProfileService
         _auditLogger = auditLogger;
     }
 
-    public async Task<CompanyProfileDto> GetAsync(CancellationToken ct = default)
+    public async Task<CompanyProfileDto?> GetAsync(CancellationToken ct = default)
     {
-        var company = await _db.Companies.SingleAsync(c => c.Id == _currentUser.CompanyId, ct);
+        // SingleOrDefault + null: a valid token whose company is gone (the
+        // database was swapped under a live session) must NOT surface as an
+        // unhandled 500 — the controller maps null to 401 and the client
+        // drops the stale session.
+        var company = await _db.Companies.SingleOrDefaultAsync(c => c.Id == _currentUser.CompanyId, ct);
+        if (company is null) return null;
         var branch = await _db.Branches.SingleAsync(
             b => b.CompanyId == company.Id && b.IsPrimary && !b.IsDeleted, ct);
         return ToDto(company, branch);

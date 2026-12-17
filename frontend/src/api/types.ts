@@ -36,7 +36,7 @@ export interface LoginResponse {
   permissions: PermissionDto[];
   billing: RoleBillingPolicyDto;
   companyName: string;
-  businessType: 'Cafe' | 'Trading';
+  businessType: 'Cafe' | 'Trading' | 'Hotel';
   payrollEnabled: boolean;
   tdsEnabled: boolean;
   billPrintingEnabled: boolean;
@@ -78,7 +78,7 @@ export interface UpdateBranchRequest {
 export interface CompanyProfileDto {
   companyId: string;
   companyName: string;
-  businessType: 'Cafe' | 'Trading';
+  businessType: 'Cafe' | 'Trading' | 'Hotel';
   taxRegistrationType: 'Vat' | 'Pan';
   vatRegistrationNumber: string | null;
   vatRatePercent: number;
@@ -172,7 +172,7 @@ export interface UpdateFiscalYearRequest {
 
 export interface UpdateCompanyProfileRequest {
   companyName: string;
-  businessType: 'Cafe' | 'Trading';
+  businessType: 'Cafe' | 'Trading' | 'Hotel';
   taxRegistrationType: 'Vat' | 'Pan';
   vatRegistrationNumber: string | null;
   vatRatePercent: number;
@@ -209,7 +209,7 @@ export interface SetupStatusResponse {
 export interface SetupCompanyRequest {
   companyName: string;
   registeredName?: string | null;
-  businessType: 'Cafe' | 'Trading';
+  businessType: 'Cafe' | 'Trading' | 'Hotel';
   panNumber?: string | null;
   taxRegistrationType: 'Vat' | 'Pan';
   vatRegistrationNumber?: string | null;

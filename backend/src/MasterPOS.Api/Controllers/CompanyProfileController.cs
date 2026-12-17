@@ -16,7 +16,16 @@ public class CompanyProfileController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult<CompanyProfileDto>> Get(CancellationToken ct)
-        => Ok(await _profile.GetAsync(ct));
+    {
+        var dto = await _profile.GetAsync(ct);
+        // The token's company no longer exists (database swapped/restored
+        // under a live session): that session is dead — answer 401 so the
+        // client clears it and returns to setup/login instead of showing a
+        // raw 500 on the Settings page.
+        if (dto is null)
+            return Unauthorized(new { message = "Your session is no longer valid — sign in again." });
+        return Ok(dto);
+    }
 
     [HttpPut]
     public async Task<ActionResult<CompanyProfileDto>> Update(UpdateCompanyProfileRequest request, CancellationToken ct)

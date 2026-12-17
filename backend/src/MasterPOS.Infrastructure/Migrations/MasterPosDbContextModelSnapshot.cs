@@ -938,7 +938,7 @@ namespace MasterPOS.Infrastructure.Migrations
 
                     b.ToTable("Companies", "Core", t =>
                         {
-                            t.HasCheckConstraint("CK_Companies_BusinessType", "[BusinessType] IN (N'Cafe', N'Trading')");
+                            t.HasCheckConstraint("CK_Companies_BusinessType", "[BusinessType] IN (N'Cafe', N'Trading', N'Hotel')");
 
                             t.HasCheckConstraint("CK_Companies_TaxRegistrationType", "[TaxRegistrationType] IN (N'VAT', N'PAN')");
                         });
