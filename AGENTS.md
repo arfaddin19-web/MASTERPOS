@@ -1040,6 +1040,19 @@ overwritten by a publish.
   works without it). Cosmetic known: the login hero copy on 5286 still reads
   the POS marketing text (title/branding are hotel; only the left panel
   copy is shared).
+- **PUBLIC TEST URL (12/17/2026): `https://hotel.mpossoftware.com.np`** —
+  a Cloudflare NAMED tunnel fronts the hotel instance: config
+  `C:\Users\Arfad's\.cloudflared\config.yml` (tunnel
+  `196e0e8a-0c00-422b-bb39-2588c38fd6c1`, ingress `hotel.mpossoftware.com.np`
+  → `http://127.0.0.1:5286`), started at logon by the Startup
+  `MasterPOS-Demo-Tunnel.vbs` (also launched manually when needed — it does
+  NOT auto-restart mid-session, the watchdog only covers the API). DNS is a
+  proxied CNAME `hotel` → `196e0e8a-…cfargotunnel.com` in the
+  **mpossoftware.com.np** zone (that zone is on a Cloudflare account; the
+  record was created with a scoped API token that was revoked immediately
+  after). Cloud-accessed = this box must stay on; it is NOT a hosted copy.
+  `mpos.artechnohub.com.np` in the same config still points at a dead
+  port 5290 (leftover, harmless).
 - PWA frontend: `manifest.webmanifest`, `sw.js`, `pwa-*.png`,
   `apple-touch-icon.png` in `frontend/public`; SW registration in
   `src/main.tsx` is gated on `window.isSecureContext` (works on https,
