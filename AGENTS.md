@@ -1049,12 +1049,19 @@ overwritten by a publish.
   a Cloudflare NAMED tunnel fronts the hotel instance: config
   `C:\Users\Arfad's\.cloudflared\config.yml` (tunnel
   `196e0e8a-0c00-422b-bb39-2588c38fd6c1`, ingress `hotel.mpossoftware.com.np`
-  → `http://127.0.0.1:5286`), started at logon by the Startup
-  `MasterPOS-Demo-Tunnel.vbs` (also launched manually when needed — it does
-  NOT auto-restart mid-session, the watchdog only covers the API). DNS is a
-  proxied CNAME `hotel` → `196e0e8a-…cfargotunnel.com` in the
-  **mpossoftware.com.np** zone (that zone is on a Cloudflare account; the
-  record was created with a scoped API token that was revoked immediately
+  → `http://127.0.0.1:5286`). Keep-alive (fixed 12/17 after the URL sat at
+  Cloudflare 1033/530): the Startup `MasterPOS-Demo-Tunnel.vbs` had a
+  VBScript quote-escaping error and had NEVER launched at logon — corrected,
+  and the scheduled task **"MasterPOS Tunnel Watchdog"** (every 2 min,
+  action `deploy\watchdog-tunnel.ps1`, committed; log
+  `C:\MASTERPOS\.deploy\tunnel-watchdog.log`) restarts cloudflared if it
+  dies mid-session. TRAPS pinned: Task Scheduler mangles `-File` paths
+  containing an apostrophe (stored as `Arfad"s`, task result -196608) — the
+  watchdog script therefore lives in the apostrophe-free `deploy\` folder;
+  and cloudflared must be started hidden with output redirected (the vbs
+  does this). DNS is a proxied CNAME `hotel` → `196e0e8a-…cfargotunnel.com`
+  in the **mpossoftware.com.np** zone (that zone is on a Cloudflare account;
+  the record was created with a scoped API token that was revoked immediately
   after). Cloud-accessed = this box must stay on; it is NOT a hosted copy.
   `mpos.artechnohub.com.np` in the same config still points at a dead
   port 5290 (leftover, harmless).
