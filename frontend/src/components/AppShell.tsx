@@ -321,7 +321,7 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
           {fiscalYear && <span className="chip" title="Current fiscal year">FY {fiscalYear.label}</span>}
           <div className="avatar">{session ? initials(session.fullName) : ''}</div>
           <div className="user-meta"><div className="user-name">{session?.fullName}</div></div>
-          {IS_HOTEL && session ? <HotelNotificationBell /> : null}
+          {IS_HOTEL && session && hasPermission('HotelFrontDesk', 'canView') ? <HotelNotificationBell /> : null}
           <button className="logout-btn" title="Sign out" onClick={logout}>
             <LogoutIcon />
           </button>
@@ -394,7 +394,10 @@ export function AppShell({ title, subtitle, topbarExtra, topbarCenter, topbarMid
           </div>
         )}
 
-        <div className={'content' + (bare ? ' content--bare' : '') + (contentClass ? ' ' + contentClass : '')}>{children}</div>
+        {/* <main> landmark (QA UI-007): screen readers get a jump-to-content
+            target and Lighthouse's landmark-one-main passes. Class-based
+            styles are element-agnostic, so nothing else changes. */}
+        <main className={'content' + (bare ? ' content--bare' : '') + (contentClass ? ' ' + contentClass : '')}>{children}</main>
       </div>
 
       {!bare && !noFooter && <AppFooter />}

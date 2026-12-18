@@ -78,13 +78,20 @@ self.addEventListener('fetch', (event) => {
     }
   } else if (request.mode === 'navigate') {
     // HTML navigations: network first so the app never serves a stale shell,
-    // falling back to the last cached index.html only when offline.
+    // falling back to the last cached index.html only when offline. A 5xx
+    // from the origin (an API restart, a tunnel blip — QA BUG-001 saw a raw
+    // Cloudflare 502 replace the whole SPA) is treated like being offline:
+    // the operator gets the last known app instead of an error page; API
+    // calls inside it will retry and report on their own.
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
-          return res;
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+            return res;
+          }
+          return caches.match(request).then((cached) => cached || caches.match('/'));
         })
         .catch(() => caches.match(request).then((cached) => cached || caches.match('/'))),
     );

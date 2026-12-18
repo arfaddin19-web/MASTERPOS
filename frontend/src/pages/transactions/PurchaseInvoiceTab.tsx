@@ -1467,7 +1467,13 @@ export function PurchaseInvoiceTab() {
         </button>
       </PageActionBar>
       {mode === 'new' && (
-        <div className="pur-form">
+        <>
+          {formLocked && (
+            <div className="page-sub" style={{ marginBottom: 2 }}>
+              Data entry is locked — click <b>New Purchase</b> (top right) to start.
+            </div>
+          )}
+          <div className="pur-form">
           <fieldset disabled={formLocked} style={{ display: 'contents', border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="pur-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1643,6 +1649,7 @@ export function PurchaseInvoiceTab() {
                     className="btn btn-ghost"
                     style={{ flex: 1, justifyContent: 'center', padding: '12px' }}
                     disabled={saveNew.isPending || !supplierId || lines.length === 0}
+                    title={formLocked ? 'Click New Purchase (top right) to enable data entry' : !supplierId ? 'Select a supplier first' : lines.length === 0 ? 'Add at least one item line with the + button' : undefined}
                     onClick={() => saveNew.mutate({ post: false, paidAmt: 0 })}
                   >
                     {saveNew.isPending ? <span className="spinner" /> : 'Save as Draft'}
@@ -1651,6 +1658,7 @@ export function PurchaseInvoiceTab() {
                     className="btn btn-primary"
                     style={{ flex: 1.3, justifyContent: 'center', padding: '12px' }}
                     disabled={saveNew.isPending || !supplierId || lines.length === 0}
+                    title={formLocked ? 'Click New Purchase (top right) to enable data entry' : !supplierId ? 'Select a supplier first' : lines.length === 0 ? 'Add at least one item line with the + button' : undefined}
                     onClick={() => saveNew.mutate({ post: true, paidAmt: payMode === 'Credit' ? 0 : Number(paid) || 0 })}
                   >
                     {saveNew.isPending ? <span className="spinner" /> : 'Save & Print'}
@@ -1659,7 +1667,8 @@ export function PurchaseInvoiceTab() {
               </div>
             </div>
           </fieldset>
-        </div>
+          </div>
+        </>
       )}
       {mode === 'list' && (
         <div className="doc-form">

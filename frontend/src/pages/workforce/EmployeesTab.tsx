@@ -197,7 +197,11 @@ export function EmployeesTab() {
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['employees'] });
+      // The panel's contract comes from the 'contracts-all' query — the old
+      // ['contracts'] invalidation never matched it (react-query matches by
+      // prefix), so a fresh contract only appeared after a reload (QA BUG-008).
       queryClient.invalidateQueries({ queryKey: ['contracts'] });
+      queryClient.invalidateQueries({ queryKey: ['contracts-all'] });
       setSelectedId(result.employeeId);
       setMode('view');
       succeed(result.hadContract ? `${result.fullName} ${selectedId ? 'updated' : 'added'} — contract ${selectedContract ? 'updated' : 'issued'}.` : `${result.fullName} ${selectedId ? 'updated' : 'added'}.`);

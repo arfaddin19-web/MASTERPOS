@@ -80,6 +80,11 @@ public class AppInfoController : ControllerBase
             orgName = tenant?.Name,
             localOrg = local?.Slug,
             localOrgName = local?.Name,
+            // The public booking page (/book) uses this to skip its
+            // availability call entirely when the engine is off (QA BUG-005:
+            // a disabled install logged a guaranteed 404 on every visit).
+            // Absent key = disabled, exactly like the engine's own default.
+            bookingEnabled = string.Equals(_configuration["BookingEngine:Enabled"], "true", StringComparison.OrdinalIgnoreCase),
         });
     }
 }

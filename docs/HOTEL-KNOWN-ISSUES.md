@@ -328,6 +328,43 @@ booking engine → banquet → notifications**. Status:
   the Local config (my E2E setup landed in the real test DB; it was
   dropped and re-baselined to virgin: 0 companies, `isSetupComplete:false`
   locally and via the tunnel).
+- ✅ **QA phase-1 response — Batch 1 (tester report 12/18, shipped
+  same day):** from `QA-REPORT.md` (12 bugs + 12 UI notes, 40 features
+  passed). **Fixed: BUG-011** money-path visibility — error banners no
+  longer auto-dismiss (`useBanner` cleared ERRORS after 3s and PosPage
+  after 6s; now only SUCCESS toasts auto-clear, errors stay until ✕ —
+  this one change also fixed **BUG-009**'s "backup failed silently");
+  **BUG-009 config** — `Backup:Directory` was empty on BOTH dev instances
+  (client installs get it from provision.ps1, this box never ran it):
+  set to `C:\apibuild17\Backups` / `C:\apibuild-hotel\Backups`, dirs
+  created and `NT SERVICE\MSSQL$SQLEXPRESS` granted Modify (the SQL
+  service writes the .bak); **BUG-002/UI-001** check-in dead-end — the
+  disabled Check-in button now explains itself via `title` ("Click a room
+  in Assign room…") and the selected room chip gains a **✓**; **BUG-005**
+  — `/book` now reads `bookingEnabled` from app-info (new field) and
+  skips the availability call when the engine is off (no more guaranteed
+  404); **BUG-006** journal toast double `Rs.` (both messages);
+  **BUG-007** JV locked state now says *press “+ New Journal Entry” to
+  start*; **BUG-008** — the employee panel's contract came from
+  `['contracts-all']` but create invalidated `['contracts']` (react-query
+  prefix-match never hit) — now both; **BUG-012** invoice preview
+  off-by-one — `readBillSerial` defaulted an empty counter to 1 (and has
+  NO writer, so it was always that) → now 0, first bill previews `TI-1`;
+  **UI-007/004** AppShell content is now a `<main>` landmark;
+  **UI-009** `user-scalable=no` removed (pinch-zoom back);
+  **UI-011** the bell renders only when the role canView HotelFrontDesk
+  (no more guaranteed 403 for Cashier); **BUG-001 SPA half** — sw.js
+  navigations now serve the cached shell on any 5xx (a restart/blip no
+  longer replaces the app with a raw Cloudflare page); hotel+POS API
+  watchdog health probes 4s → 8s (a slow query no longer restarts the
+  origin). **Verdicts, not fixes:** BUG-003/004 (purchase Add-line/Save
+  "dead" clicks) — the form is wrapped in `<fieldset disabled>` while
+  locked, so clicks are swallowed by the BROWSER while the buttons'
+  own `disabled` prop stays false (exactly the fiber/DOM mismatch the
+  tester saw) and direct `onClick()` works — locked state now visible
+  (hint line) and both Save buttons explain themselves; one manual mouse
+  test remains to confirm. UI-002/003 (native prompt/confirm → modals),
+  UI-005/006/008/010/012 = batch 2, not yet started.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 

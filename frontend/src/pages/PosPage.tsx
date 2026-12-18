@@ -149,8 +149,11 @@ const BILL_SERIAL_KEYS: Record<'Pan' | 'Vat', string> = {
 };
 
 function readBillSerial(type: 'Pan' | 'Vat'): number {
+  // The LAST serial used. Nothing issued yet = 0, so the preview's +1
+  // shows TI-1 for the first bill (QA 12/18: the old `: 1` default made
+  // an empty counter preview TI-2 while the server issued TI-1).
   const raw = Number(localStorage.getItem(BILL_SERIAL_KEYS[type]));
-  return Number.isFinite(raw) && raw > 0 ? raw : 1;
+  return Number.isFinite(raw) && raw > 0 ? raw : 0;
 }
 
 function modelBillNo(type: 'Pan' | 'Vat', serial: number): string {
@@ -316,9 +319,10 @@ export function PosPage() {
   const [banner, setBanner] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   // Canteen toasts clear themselves: a save confirmation should flash for two
   // seconds and vanish, not sit until the operator finds the ✕. POS edition is
-  // untouched — it keeps dismissing manually.
+  // untouched — it keeps dismissing manually. ERRORS never auto-dismiss
+  // (QA 12/18: a stock-out failure vanished before it could be read).
   useEffect(() => {
-    if (!IS_CANTEEN || !banner) return;
+    if (!IS_CANTEEN || !banner || banner.kind === 'error') return;
     const timer = setTimeout(() => setBanner(null), 2000);
     return () => clearTimeout(timer);
   }, [banner]);
@@ -461,7 +465,9 @@ const splitSelectsEverything =
   }, [mode, tableId, currentOrderId, tableOpenOrdersQuery.data]);
 
   useEffect(() => {
-    if (banner) {
+    if (banner && banner.kind === 'success') {
+      // Errors persist until dismissed (QA 12/18 — a 6s window let the
+      // stock-out failure disappear before the cashier could read it).
       const t = setTimeout(() => setBanner(null), 6000);
       return () => clearTimeout(t);
     }

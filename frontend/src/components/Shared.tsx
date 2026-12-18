@@ -51,12 +51,17 @@ export type BannerState = { kind: 'error' | 'success'; text: string } | null;
 export function useBanner() {
   const [banner, setBanner] = useState<BannerState>(null);
   const timer = useRef<number | undefined>(undefined);
-  // Both kinds self-dismiss after 3s (11/24/2026) — feedback clears the
-  // screen instead of sitting on it; a new message restarts the timer.
+  // Success feedback self-dismisses after 3s (11/24/2026) — a save
+  // confirmation should flash and clear. ERRORS never auto-dismiss: the QA
+  // report (12/18) showed a backup failure and a money-path stock-out
+  // vanishing in 3-6 seconds, which reads as "the UI showed nothing".
+  // A failure must stay on screen until the operator dismisses it (✕).
   const show = useCallback((next: NonNullable<BannerState>) => {
     clearTimeout(timer.current);
     setBanner(next);
-    timer.current = window.setTimeout(() => setBanner(null), 3000);
+    if (next.kind === 'success') {
+      timer.current = window.setTimeout(() => setBanner(null), 3000);
+    }
   }, []);
   const fail = useCallback((err: unknown) => show({ kind: 'error', text: apiErrorMessage(err) }), [show]);
   const succeed = useCallback((text: string) => show({ kind: 'success', text }), [show]);

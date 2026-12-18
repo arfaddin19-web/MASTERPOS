@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Banner, useBanner } from '../../components/Shared';
 import { getBookingAvailability, placeBooking, type PublicBooking } from '../../api/booking';
+import { getAppInfo } from '../../api/appInfo';
 import { PRODUCT_NAME } from '../../lib/edition';
 
 function iso(d: Date) {
@@ -44,10 +45,20 @@ export function BookingPage() {
     return Math.max(0, Math.round((d - a) / 86400000));
   }, [arrival, departure]);
 
+  // Whether the server even has the booking engine on (app-info, anonymous,
+  // cached): when off we must NOT fire the availability request — QA BUG-005
+  // saw a guaranteed 404 on every visit to a disabled install.
+  const infoQuery = useQuery({ queryKey: ['app-info'], queryFn: getAppInfo, staleTime: 5 * 60_000 });
+  const bookingOff = infoQuery.isSuccess && infoQuery.data?.bookingEnabled === false;
+
   const availability = useQuery({
     queryKey: ['booking-availability', arrival, departure],
     queryFn: () => getBookingAvailability(arrival, departure),
-    enabled: nights > 0,
+    // Wait for app-info FIRST (isFetched): without it the query fired on
+    // the first render — before the flag arrived — which is exactly the
+    // guaranteed-404 QA BUG-005 reported. On an app-info ERROR we still
+    // fall through to the old behaviour (ask the server, show its answer).
+    enabled: nights > 0 && infoQuery.isFetched && !bookingOff,
     retry: false,
   });
 
@@ -123,12 +134,12 @@ export function BookingPage() {
             <h2>Room type{nights > 0 ? ` · ${nights} night${nights === 1 ? '' : 's'}` : ''}</h2>
             {nights <= 0 ? (
               <div className="empty-state">Choose your dates to see available rooms.</div>
-            ) : availability.isLoading ? (
-              <div className="empty-state">Checking availability…</div>
-            ) : availability.isError ? (
+            ) : bookingOff || availability.isError ? (
               <div className="empty-state">
                 Online booking is not available right now — please contact the hotel directly.
               </div>
+            ) : availability.isLoading ? (
+              <div className="empty-state">Checking availability…</div>
             ) : roomTypes.length === 0 ? (
               <div className="empty-state">No rooms are priced for these dates — please contact the hotel directly.</div>
             ) : (

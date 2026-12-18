@@ -90,6 +90,10 @@
 
 .rm { padding: 8px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); font-size: 14px; font-weight: 600; cursor: pointer; }
 .rm.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+/* A selected room must be unmistakable (QA BUG-002: the dark fill alone
+   read as "subtle" — the operator never realised the chip was the
+   select action). */
+.rm.on::after { content: ' \2713'; margin-left: 6px; font-weight: 700; }
 
 .cols { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
 .mainc { flex: 2; min-width: 360px; display: flex; flex-direction: column; gap: 16px; }

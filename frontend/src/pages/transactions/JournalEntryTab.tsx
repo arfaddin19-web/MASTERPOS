@@ -288,9 +288,9 @@ export function JournalEntryTab() {
       queryClient.invalidateQueries({ queryKey: ['journal-entries-next-number'] });
       resetLocked();
       if (wasEditing) {
-        succeed(`Journal entry ${posted.journalNumber} updated — Rs. ${formatRs(posted.totalDebit)}.`);
+        succeed(`Journal entry ${posted.journalNumber} updated — ${formatRs(posted.totalDebit)}.`);
       } else {
-        succeed(`Journal entry ${posted.journalNumber} saved and posted — Rs. ${formatRs(posted.totalDebit)}.`);
+        succeed(`Journal entry ${posted.journalNumber} saved and posted — ${formatRs(posted.totalDebit)}.`);
         printJournalVoucher(posted, { company: printCtx.company, config: printCtx.configFor('Journal') });
       }
     },
@@ -334,7 +334,7 @@ export function JournalEntryTab() {
               {editingId ? 'Edit Journal Entry' : 'New Journal Entry'}
               {locked && (
                 <span className="muted" style={{ fontSize: 11, marginLeft: 8 }}>
-                  locked
+                  {editingId ? 'locked' : 'locked — press “+ New Journal Entry” to start'}
                 </span>
               )}
             </div>

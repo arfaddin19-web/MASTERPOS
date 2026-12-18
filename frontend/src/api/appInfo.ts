@@ -25,6 +25,9 @@ export async function getAppInfo(): Promise<{
   orgName?: string;
   localOrg?: string;
   localOrgName?: string;
+  /** Public booking engine on? Absent on older APIs → true keeps the old
+   *  behaviour (ask the server and let its answer drive the page). */
+  bookingEnabled?: boolean;
 }> {
   const { data } = await apiClient.get<{
     version: string;
@@ -33,6 +36,7 @@ export async function getAppInfo(): Promise<{
     orgName?: string;
     localOrg?: string;
     localOrgName?: string;
+    bookingEnabled?: boolean;
   }>('/app-info/version');
   return {
     version: data.version,
@@ -41,6 +45,7 @@ export async function getAppInfo(): Promise<{
     orgName: data.orgName || undefined,
     localOrg: data.localOrg || undefined,
     localOrgName: data.localOrgName || undefined,
+    bookingEnabled: data.bookingEnabled ?? true,
   };
 }
 

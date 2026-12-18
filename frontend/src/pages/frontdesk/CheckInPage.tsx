@@ -253,7 +253,12 @@ export function CheckInPage() {
               <div className="tot"><span>Advance paid</span><span>{selected ? selected.advanceAmount.toFixed(2) : '—'}</span></div>
               <div className="tot bal"><span>Balance</span><span>{selected ? balance.toFixed(2) : '—'}</span></div>
               <button className="bt bo" disabled={!selected} onClick={printRegistrationCard}>Print registration card</button>
-              <button className={`bt${selected && roomId ? '' : ' dis'}`} disabled={!selected || !roomId || doCheckIn.isPending} onClick={() => doCheckIn.mutate()}>
+              <button
+                className={`bt${selected && roomId ? '' : ' dis'}`}
+                disabled={!selected || !roomId || doCheckIn.isPending}
+                title={!selected ? 'Select an arrival from the list first' : !roomId ? 'Click a room in "Assign room" below to select it' : undefined}
+                onClick={() => doCheckIn.mutate()}
+              >
                 {doCheckIn.isPending ? 'Checking in…' : 'Check in'}
               </button>
             </div>
