@@ -65,6 +65,13 @@ export function DayEndModal({ onClose }: { onClose: () => void }) {
 
   const day = summary.data;
   const anyOpen = day ? day.sessions.length === 0 && businessDate === todayLocal() : false;
+  // QA UI-012 (re-test round): "Expected cash" sums only CLOSED sessions while
+  // "Cash sales" is the whole day's tally — whenever they diverge, say why
+  // instead of letting the two headline numbers read as a calculation bug.
+  // The uncovered amount is exactly the cash moved outside any closed session
+  // (a session still open after a reopen, or none closed at all).
+  const closedCash = day ? day.sessions.reduce((s, x) => s + x.cashCollected, 0) : 0;
+  const uncoveredCash = day ? Math.max(0, Math.round((day.cashCollected - closedCash) * 100) / 100) : 0;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -118,12 +125,20 @@ export function DayEndModal({ onClose }: { onClose: () => void }) {
                 <div className="kvline" style={{ borderTop: '1px solid var(--border)', marginTop: 6, paddingTop: 6 }}>
                   <b>Expected cash (total)</b><b>Rs. {fmtRs(day.expectedCashTotal)}</b>
                 </div>
-                {/* QA UI-012: with no closed session the expected figure is
-                    pending, not final — say so instead of letting the cashier
-                    compare against a number that will move when they close. */}
-                {day.sessions.length === 0 && day.cashCollected > 0 && (
+                {/* QA UI-012 (re-test round): expected cash is NOT the day's
+                    cash sales — it is closed sessions only (float + cash −
+                    refunds − payouts). State the formula always, and name the
+                    exact uncovered amount whenever sales happened outside a
+                    closed session (reopened/never-closed drawer): that state
+                    is what read as a calculation bug (2,200 vs 1,400). */}
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                  Closed sessions only — drawer float + cash − refunds − payouts; not the day's sales total.
+                </div>
+                {uncoveredCash > 0 && (
                   <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
-                    Pending — no terminal session is closed yet, so this is an estimate. Close each terminal (Session End) to finalise it.
+                    {day.sessions.length === 0
+                      ? 'Pending — no terminal session is closed yet, so this is an estimate. Close each terminal (Session End) to finalise it.'
+                      : `Rs. ${fmtRs(uncoveredCash)} of today's cash sales came from a session that is still open and is not in this total. Close it (Session End) for the figures to tie out.`}
                   </div>
                 )}
               </div>

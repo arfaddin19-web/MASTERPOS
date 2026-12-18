@@ -492,6 +492,17 @@ function lineGridStyle(c: LineColumns): CSSProperties {
   if (ledger.isGroup) return null;
   return { accountId: ledger.id, accountName: ledger.name };
 }
+
+/** UI-006 (re-test): true when the staged draft row is complete enough that
+ *  "+ Add" would commit it — mirrors AddRow's own disabled logic exactly, so
+ *  the "staged" hint beside the Items counter can never disagree with the
+ *  button. The counter sitting at Items (0) while a filled row looks ready
+ *  was the tester's remaining complaint. */
+function draftReady(d: DraftLine, mode: InvMode, accounts: ChartOfAccountDto[]): boolean {
+  return effectiveKind(mode, d.kind) === 'Expense'
+    ? !!resolveLineAccount(accounts, d.ledgerId, d.subLedgerId) && !!d.unitId
+    : !!d.productId;
+}
 function LineLedgerPickers({
   ledgerId,
   subLedgerId,
@@ -1596,6 +1607,11 @@ export function PurchaseInvoiceTab() {
                 <div className="pur-items">
                   <div className="pur-items-head">
                     <span>Items ({lines.length})</span>
+                    {draftReady(draft, invMode, accountsQuery.data ?? []) && (
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--gold-text)' }}>
+                        Line staged — press + Add
+                      </span>
+                    )}
                   </div>
                   <div className="pur-list-wrap">
                     {lines.length === 0 && (
@@ -2033,6 +2049,11 @@ export function PurchaseInvoiceTab() {
               <div className="pur-items">
                 <div className="pur-items-head">
                   <span>Items ({edit.lines.length})</span>
+                  {draftReady(edit.draft, edit.mode, accountsQuery.data ?? []) && (
+                    <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--gold-text)' }}>
+                      Line staged — press + Add
+                    </span>
+                  )}
                 </div>
                 <div className="pur-list-wrap">
                   {edit.lines.length === 0 && (

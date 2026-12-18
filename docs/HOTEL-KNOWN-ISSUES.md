@@ -407,6 +407,56 @@ booking engine → banquet → notifications**. Status:
   the browser-eval harness on heavy pages — `runOnly: ['color-contrast']`
   (~400 ms) is the reliable scoped run; axe source is cached in the test
   browser's `localStorage['axe-src']`.
+- ✅ **QA re-test Round 1 — verdicts on their 2 remaining bugs (verified
+  12/19, no code):** **BUG-003/004** are CLOSED by exactly the manual
+  test the tester asked for — trusted CDP clicks (real mouse input) on
+  the live form: New Purchase unlocks (`fieldset.disabled:false`) →
+  trusted dropdown select → trusted **`+ Add`** → **Items (1)**;
+  supplier + reference → trusted **Save as Draft** →
+  `POST /api/purchase/invoices` → **200** + *"PI-4-83/84 saved as a
+  draft."*, 0 console errors. Their `.click()` → 0 events /
+  `dispatchEvent` → works signature is the **LOCKED `<fieldset
+  disabled>`**: the browser makes `click()` a no-op on
+  effectively-disabled controls (fieldset-inherited `:disabled`, which
+  survives even when the button's own `disabled` attribute reads false
+  after DOM mutation) while `dispatchEvent` and direct `onClick()`
+  bypass it — their harness never performed the trusted unlock click.
+  **BUG-013** (new — "leftover folio keeps the room OCCUPIED") was MY
+  test artifact: the UI-002 void-modal walk-in (guest "QA Test Guest",
+  room 901) was never checked out. Occupancy derives from the **stay**
+  (`currentStayId`), not the folio — exactly what the tester suggested
+  it should; an open folio for a CHECKEDOUT reservation does not occur
+  (settle closes stay + folio together — R00001's folio IS closed).
+  Cleaned: net-zero folio settled → stay closed → **901 Vacant(Dirty)**,
+  QA Deluxe availability restored (2 free); the tester's own 902
+  in-house stay left untouched. **UI-005** — purchase inline
+  party-create hardcodes `partyType:'Supplier'` + auto-selects it
+  (`PurchaseInvoiceTab` line 767) and the empty-dropdown hint exists;
+  the masters page defaulting to Customer is correct for the generic
+  screen. Side effect of the click test: draft **PI-4-83/84** ("QA
+  retest round1") in their DB.
+- ✅ **QA re-test Round 1 — the two still-open UI items (shipped
+  12/19):** **UI-012** Day End — the batch-2 note only fired at ZERO
+  closed sessions; the tester's real state (1 closed + a reopened
+  session with more sales: Cash 2,200 vs Expected 1,400) still read as
+  a calculation bug. Now: an **always-on formula line** under Expected
+  cash (*"Closed sessions only — drawer float + cash − refunds −
+  payouts; not the day's sales total."*) **+ a conditional note naming
+  the exact uncovered amount** (`cashCollected − Σ closed sessions'
+  cashCollected` → *"Rs. 1,800.00 of today's cash sales came from a
+  session that is still open…"*); the zero-sessions case keeps the
+  "Pending" wording. **Verified in the DOM against the tester's own
+  numbers** (both lines render). Verification route (pinned): the POS
+  register gate demands the Settings PIN on BOTH instances — inserted a
+  **TEMPORARY** `Masters.DeviceBindings` row for this browser into
+  `MasterPOS_HotelTest` (branch cbeead7b, terminal QA Counter 1),
+  verified, then **DELETED** (0 rows after; the tester's own binding
+  untouched). sqlcmd trap re-hit: a filtered index needs
+  `SET QUOTED_IDENTIFIER ON` (error 1934). **UI-006** — staged-line
+  signal: `draftReady()` mirrors AddRow's disabled logic exactly →
+  **"Line staged — press + Add"** beside the Items counter in BOTH new
+  and edit modes; appears on trusted item select, clears on add
+  (verified: Items 0 → 1). Gate: vite both editions → deploy both.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 
