@@ -14,6 +14,7 @@ import {
 } from '../../api/masters';
 import type { PartyDto } from '../../api/types';
 import { Banner, useBanner } from '../../components/Shared';
+import { useConfirmDialog } from '../../components/ConfirmDialog';
 import { MEMBER_GRADES, gradeRateLabel, gradeRedeemValue, schemeFromServer, type MemberGrade } from '../../lib/loyalty';
 
 type PaneMode = 'new' | 'view' | 'edit';
@@ -39,6 +40,7 @@ function toForm(p: PartyDto): UpsertPartyRequest {
 export function MembersTab() {
   const queryClient = useQueryClient();
   const { banner, fail, succeed, clear } = useBanner();
+  const confirmDlg = useConfirmDialog();
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<PaneMode>('new');
@@ -203,6 +205,7 @@ export function MembersTab() {
   return (
     <>
       <Banner banner={banner} onClear={clear} />
+      {confirmDlg.dialog}
 
       <div className="toolbar">
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -361,8 +364,11 @@ export function MembersTab() {
                         disabled={!Number.isFinite(redeemPoints) || redeemPoints <= 0 || redeemPoints > selected.loyaltyPoints || redeemMutation.isPending}
                         onClick={() => {
                           if (!selected.grade) return;
-                          if (!window.confirm(`Redeem ${redeemPoints} points from ${selected.name}?${redeemRsValue != null ? ` (worth Rs. ${(redeemPoints * redeemRsValue).toFixed(2)})` : ''} Points will be deducted.`)) return;
-                          redeemMutation.mutate({ id: selected.id, points: redeemPoints });
+                          confirmDlg.ask(
+                            `Redeem ${redeemPoints} points from ${selected.name}?${redeemRsValue != null ? ` (worth Rs. ${(redeemPoints * redeemRsValue).toFixed(2)})` : ''} Points will be deducted.`,
+                            () => redeemMutation.mutate({ id: selected.id, points: redeemPoints }),
+                            'Redeem',
+                          );
                         }}
                       >
                         {redeemMutation.isPending ? <span className="spinner" /> : 'Redeem'}
@@ -402,7 +408,7 @@ export function MembersTab() {
                   className="btn btn-danger"
                   style={{ flex: 1, justifyContent: 'center' }}
                   onClick={() => {
-                    if (window.confirm(`Remove "${selected.name}" from Members?`)) removeMemberMutation.mutate();
+                    confirmDlg.ask(`Remove "${selected.name}" from Members?`, () => removeMemberMutation.mutate());
                   }}
                 >
                   Remove from Members
@@ -468,7 +474,7 @@ export function MembersTab() {
                   <button
                     className="btn btn-danger"
                     onClick={() => {
-                      if (window.confirm(`Delete "${form.name}"? This only works if it has no transaction history.`)) deleteMutation.mutate();
+                      confirmDlg.ask(`Delete "${form.name}"? This only works if it has no transaction history.`, () => deleteMutation.mutate());
                     }}
                   >
                     Delete

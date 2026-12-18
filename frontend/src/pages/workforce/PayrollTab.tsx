@@ -366,7 +366,7 @@ const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
         </div>
         <div className="card">
           <div className="kpi-label">Net Payroll (all runs)</div>
-          <div className="kpi-num tabular" style={{ color: 'var(--gold-bright)' }}>
+          <div className="kpi-num tabular" style={{ color: 'var(--gold-bright-text)' }}>
             {formatRs(totalNet)}
           </div>
         </div>

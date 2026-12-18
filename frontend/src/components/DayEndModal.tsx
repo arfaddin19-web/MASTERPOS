@@ -118,6 +118,14 @@ export function DayEndModal({ onClose }: { onClose: () => void }) {
                 <div className="kvline" style={{ borderTop: '1px solid var(--border)', marginTop: 6, paddingTop: 6 }}>
                   <b>Expected cash (total)</b><b>Rs. {fmtRs(day.expectedCashTotal)}</b>
                 </div>
+                {/* QA UI-012: with no closed session the expected figure is
+                    pending, not final — say so instead of letting the cashier
+                    compare against a number that will move when they close. */}
+                {day.sessions.length === 0 && day.cashCollected > 0 && (
+                  <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                    Pending — no terminal session is closed yet, so this is an estimate. Close each terminal (Session End) to finalise it.
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

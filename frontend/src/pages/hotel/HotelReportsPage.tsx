@@ -154,7 +154,7 @@ function ReservationTable({ rows, loading }: { rows: ArrivalsDeparturesReportDto
         {rows.map((r) => (
           <tr key={r.reservationNumber}>
             <td className="mono">{r.reservationNumber}</td>
-            <td>{r.guestName}{r.companyOrAgent ? <small style={{ display: 'block', color: '#8a817a' }}>{r.companyOrAgent}</small> : null}</td>
+            <td>{r.guestName}{r.companyOrAgent ? <small style={{ display: 'block', color: 'var(--text-faint)' }}>{r.companyOrAgent}</small> : null}</td>
             <td className="mono">{r.arrivalDate}</td>
             <td className="mono">{r.departureDate}</td>
             <td className="mono">{r.nights}</td>
@@ -344,7 +344,7 @@ function ForeignGuestsView({ rows, loading }: { rows: ForeignGuestRowDto[]; load
         <tbody>
           {rows.map((g) => (
             <tr key={`${g.guestName}-${g.idNumber ?? ''}`}>
-              <td>{g.guestName}{g.company ? <small style={{ display: 'block', color: '#8a817a' }}>{g.company}</small> : null}</td>
+              <td>{g.guestName}{g.company ? <small style={{ display: 'block', color: 'var(--text-faint)' }}>{g.company}</small> : null}</td>
               <td>{g.nationality ?? '—'}</td>
               <td>{g.idType ? `${g.idType}${g.idNumber ? ` · ${g.idNumber}` : ''}` : (g.idNumber ?? '—')}</td>
               <td>{g.visaType || g.visaNumber ? `${g.visaType ?? ''}${g.visaNumber ? ` · ${g.visaNumber}` : ''}` : '—'}</td>
@@ -416,7 +416,7 @@ function CancellationsView({ data, loading }: { data: CancellationReportDto; loa
             {data.rows.map((r) => (
               <tr key={r.reservationNumber}>
                 <td className="mono">{r.reservationNumber}</td>
-                <td>{r.guestName}{r.companyOrAgent ? <small style={{ display: 'block', color: '#8a817a' }}>{r.companyOrAgent}</small> : null}</td>
+                <td>{r.guestName}{r.companyOrAgent ? <small style={{ display: 'block', color: 'var(--text-faint)' }}>{r.companyOrAgent}</small> : null}</td>
                 <td className="mono">{r.arrivalDate}</td>
                 <td className="mono">{r.departureDate}</td>
                 <td className="mono">{r.rooms}</td>

@@ -182,7 +182,7 @@ export function BanquetTab() {
               <tbody>
                 {(packagesQuery.data ?? []).map((p) => (
                   <tr key={p.id}>
-                    <td>{p.name}{p.description ? <small style={{ display: 'block', color: '#8a817a' }}>{p.description}</small> : null}</td>
+                    <td>{p.name}{p.description ? <small style={{ display: 'block', color: 'var(--text-faint)' }}>{p.description}</small> : null}</td>
                     <td className="n mono">{p.price.toFixed(2)}</td>
                     <td><span className={`pl${p.isActive ? ' gn' : ''}`} style={{ marginTop: 0 }}>{p.isActive ? 'Active' : 'Inactive'}</span></td>
                     <td className="n">

@@ -21,7 +21,7 @@
 .us { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 6px 10px; font-size: 14px; }
 .us-name { font-weight: 600; }
 .fy { border: 1px solid var(--text); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; background: var(--gold-soft); }
-.av { width: 28px; height: 28px; border-radius: 50%; background: var(--gold-soft); color: var(--gold); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.av { width: 28px; height: 28px; border-radius: 50%; background: var(--gold-soft); color: var(--gold-text); display: flex; align-items: center; justify-content: center; font-size: 12px; }
 
 .gr { display: flex; justify-content: space-between; align-items: center; padding: 14px 36px; border-bottom: 1px solid var(--border); gap: 12px; flex-wrap: wrap; flex: none; }
 .gr i, .hms-greet { font-family: var(--font-display); font-size: 22px; font-style: normal; }
@@ -45,7 +45,7 @@
 .hms-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 210px; max-height: 60vh; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35); padding: 6px; }
 .hms-menu a { display: block; padding: 8px 12px; border-radius: 10px; color: var(--text); text-decoration: none; font-size: 14px; }
 .hms-menu a:hover { background: var(--bg); }
-.hms-menu a.on { color: var(--gold); font-weight: 700; }
+.hms-menu a.on { color: var(--gold-text); font-weight: 700; }
 .hms-menu-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); padding: 8px 12px 4px; }
 
 /* ---- components ---- */

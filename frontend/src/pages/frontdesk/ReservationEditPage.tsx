@@ -245,7 +245,7 @@ export function ReservationEditPage() {
                     <div key={p.id} className="tot">
                       <span>
                         {p.paymentMode}{p.reference ? ` · ${p.reference}` : ''}
-                        <small style={{ display: 'block', color: '#8a817a' }}>{new Date(p.receivedAtUtc).toLocaleString()}</small>
+                        <small style={{ display: 'block', color: 'var(--text-faint)' }}>{new Date(p.receivedAtUtc).toLocaleString()}</small>
                       </span>
                       <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                         <span className="mono">{p.amount.toFixed(2)}</span>

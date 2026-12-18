@@ -22,6 +22,7 @@ import type { ProductDto, ProductType } from '../../api/types';
 import { ProductImage } from '../../components/ProductImage';
 import { BranchEmptyHint } from '../../components/BranchEmptyHint';
 import { Switch, useBanner, Banner } from '../../components/Shared';
+import { useConfirmDialog } from '../../components/ConfirmDialog';
 import { apiErrorMessage, isApiStatus } from '../../api/client';
 import { getCompanyProfile } from '../../api/settings';
 import { getBalances } from '../../api/inventory';
@@ -162,6 +163,7 @@ type PaneMode = 'list' | 'view' | 'edit' | 'new';
 export function ProductsTab() {
   const queryClient = useQueryClient();
   const { banner, fail, succeed, clear } = useBanner();
+  const confirmDlg = useConfirmDialog();
 
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<PaneMode>('list');
@@ -516,6 +518,7 @@ export function ProductsTab() {
   return (
     <>
       <Banner banner={banner} onClear={clear} />
+      {confirmDlg.dialog}
       <div className="search-toolbar masters-products-toolbar" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <div className="search-pill" style={{ width: 280, flex: '1 1 220px', maxWidth: 400 }}>
           <input placeholder="Search by item code, name or price…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -1106,7 +1109,7 @@ export function ProductsTab() {
                 <button
                   className="btn btn-danger"
                   onClick={() => {
-                    if (window.confirm(`Delete "${form.name}"? This only works if it has no transaction history.`)) deleteMutation.mutate();
+                    confirmDlg.ask(`Delete "${form.name}"? This only works if it has no transaction history.`, () => deleteMutation.mutate());
                   }}
                 >
                   Delete

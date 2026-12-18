@@ -2482,7 +2482,7 @@ const splitSelectsEverything =
                         )}
                         {cust.isMember ? (
                           <div style={{ fontSize: 12, marginTop: 4 }}>
-                            <span style={{ color: 'var(--gold-bright)', fontWeight: 600 }}>{cust.loyaltyPoints}</span>
+                            <span style={{ color: 'var(--gold-bright-text)', fontWeight: 600 }}>{cust.loyaltyPoints}</span>
                             <span className="muted"> balance{order && loyaltyScheme ? ` · +${pointsForAmount(loyaltyScheme, cust.grade, order.subTotalAmount - order.discountAmount)} on this bill` : ''}</span>
                           </div>
                         ) : (

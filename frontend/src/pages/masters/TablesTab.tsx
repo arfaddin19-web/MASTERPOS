@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { createTable, deleteTable, listTables, updateTable } from '../../api/masters';
 import type { DiningTableDto } from '../../api/types';
 import { Banner, useBanner } from '../../components/Shared';
+import { useConfirmDialog } from '../../components/ConfirmDialog';
 
 interface FormState {
   tableNumber: string;
@@ -25,6 +26,7 @@ export function TablesTab() {
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const { banner, fail, succeed, clear } = useBanner();
+  const confirmDlg = useConfirmDialog();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<PaneMode>('new');
   const [form, setForm] = useState<FormState>(blank());
@@ -106,6 +108,7 @@ export function TablesTab() {
   return (
     <>
       <Banner banner={banner} onClear={clear} />
+      {confirmDlg.dialog}
       <div className="toolbar">
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <div className="chip">{(tablesQuery.data ?? []).length} Tables</div>
@@ -242,7 +245,7 @@ export function TablesTab() {
               <button
                 className="btn btn-danger"
                 onClick={() => {
-                  if (window.confirm(`Delete Table ${form.tableNumber}?`)) deleteMutation.mutate();
+                  confirmDlg.ask(`Delete Table ${form.tableNumber}?`, () => deleteMutation.mutate());
                 }}
               >
                 Delete

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { Banner, useBanner } from '../../components/Shared';
+import { Banner, useBanner, Modal } from '../../components/Shared';
 import {
   getFolioForStay,
   getRoomBoard,
@@ -112,12 +112,31 @@ export function FolioPage() {
   });
 
   // Corrections: a reason is mandatory (it lands on the reversal row and in
-  // the audit trail), and cancelling the prompt simply does nothing.
-  const askReason = (prompt: string): string | null => {
-    const reason = window.prompt(prompt);
-    if (reason === null) return null;
-    if (!reason.trim()) { fail(new Error('A reason is required.')); return null; }
-    return reason.trim();
+  // the audit trail). Replaces the old native window.prompt (QA UI-002 —
+  // unstyled, unvalidated, Esc dismissed it silently and the void then did
+  // nothing): the modal refuses an empty reason BEFORE the mutation fires,
+  // so the operator always sees what they are confirming.
+  type ReasonKind = 'void-charge' | 'refund-excess' | 'refund-payment' | 'void-folio';
+  const [reasonDlg, setReasonDlg] = useState<{ kind: ReasonKind; chargeId?: string; paymentId?: string } | null>(null);
+  const [reasonText, setReasonText] = useState('');
+  const REASON_META: Record<ReasonKind, { title: string; hint: string; submit: string }> = {
+    'void-charge': { title: 'Void charge', hint: 'Shown on the reversal row and in the audit trail.', submit: 'Void charge' },
+    'refund-excess': { title: 'Refund excess credit', hint: 'The refund posts against this bill.', submit: 'Refund' },
+    'refund-payment': { title: 'Refund payment', hint: 'The refund posts as a linked reversal.', submit: 'Refund' },
+    'void-folio': { title: 'Void bill', hint: 'The whole bill is reversed; the stay stays open.', submit: 'Void bill' },
+  };
+  const closeReasonDlg = () => { setReasonDlg(null); setReasonText(''); };
+  const confirmReason = () => {
+    if (!reasonDlg) return;
+    const reason = reasonText.trim();
+    if (!reason) return;
+    switch (reasonDlg.kind) {
+      case 'void-charge': voidCharge.mutate({ chargeId: reasonDlg.chargeId!, reason }); break;
+      case 'refund-excess': refundExcess.mutate(reason); break;
+      case 'refund-payment': refundPayment.mutate({ paymentId: reasonDlg.paymentId!, reason }); break;
+      case 'void-folio': voidBill.mutate(reason); break;
+    }
+    closeReasonDlg();
   };
 
   const voidCharge = useMutation({
@@ -177,6 +196,40 @@ export function FolioPage() {
     <AppShell title="Guest Bill">
       <div className="hms-page">
         <Banner banner={banner} onClear={clear} />
+
+        {reasonDlg && (
+          <Modal
+            title={REASON_META[reasonDlg.kind].title}
+            onClose={closeReasonDlg}
+            width={440}
+          >
+            <p style={{ margin: '0 0 6px', fontSize: 14, lineHeight: 1.6, color: 'var(--text)' }}>
+              {REASON_META[reasonDlg.kind].hint}
+            </p>
+            <div className="field" style={{ marginTop: 8 }}>
+              <label>Reason (required)</label>
+              <textarea
+                className="input"
+                rows={3}
+                value={reasonText}
+                autoFocus
+                placeholder="Why is this correction being made?"
+                onChange={(e) => setReasonText(e.target.value)}
+                style={{ resize: 'vertical' }}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 14 }}>
+              <button className="btn btn-ghost" onClick={closeReasonDlg}>Cancel</button>
+              <button
+                className="btn btn-danger"
+                disabled={!reasonText.trim()}
+                onClick={confirmReason}
+              >
+                {REASON_META[reasonDlg.kind].submit}
+              </button>
+            </div>
+          </Modal>
+        )}
 
         {folioQuery.isLoading ? (
           <div className="cd"><span className="spinner" /></div>
@@ -279,7 +332,7 @@ export function FolioPage() {
                   <tbody>
                     {folio.charges.map((c) => (
                       <tr key={c.id}>
-                        <td>{c.description}{c.chargeType !== 'Room' ? <small style={{ display: 'block', color: '#8a817a' }}>{c.chargeType}</small> : null}</td>
+                        <td>{c.description}{c.chargeType !== 'Room' ? <small style={{ display: 'block', color: 'var(--text-faint)' }}>{c.chargeType}</small> : null}</td>
                         <td className="n mono">{c.quantity}</td>
                         <td className="n mono">{money(c.unitPrice)}</td>
                         <td className="n mono" style={c.amount < 0 ? { color: '#a33b3b' } : undefined}>{money(c.amount)}</td>
@@ -290,10 +343,7 @@ export function FolioPage() {
                                 className="bt bo"
                                 title="Void this charge"
                                 disabled={voidCharge.isPending}
-                                onClick={() => {
-                                  const reason = askReason('Reason for voiding this charge?');
-                                  if (reason) voidCharge.mutate({ chargeId: c.id, reason });
-                                }}
+                                onClick={() => { setReasonText(''); setReasonDlg({ kind: 'void-charge', chargeId: c.id }); }}
                               >
                                 Void
                               </button>
@@ -351,7 +401,7 @@ export function FolioPage() {
                   <div className="tot" style={{ alignItems: 'center' }}>
                     <span>
                       Excess credit
-                      <small style={{ display: 'block', color: '#8a817a' }}>overpaid — refundable</small>
+                      <small style={{ display: 'block', color: 'var(--text-faint)' }}>overpaid — refundable</small>
                     </span>
                     <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <span className="mono">{money(-folio.balance)}</span>
@@ -359,10 +409,7 @@ export function FolioPage() {
                         className="bt bo"
                         title={`Refund in the selected tender (${payMode})`}
                         disabled={refundExcess.isPending}
-                        onClick={() => {
-                          const reason = askReason('Reason for refunding the excess credit?');
-                          if (reason) refundExcess.mutate(reason);
-                        }}
+                        onClick={() => { setReasonText(''); setReasonDlg({ kind: 'refund-excess' }); }}
                       >
                         Refund excess
                       </button>
@@ -385,10 +432,7 @@ export function FolioPage() {
                               className="bt bo"
                               title="Refund this payment"
                               disabled={refundPayment.isPending}
-                              onClick={() => {
-                                const reason = askReason('Reason for refunding this payment?');
-                                if (reason) refundPayment.mutate({ paymentId: p.id, reason });
-                              }}
+                              onClick={() => { setReasonText(''); setReasonDlg({ kind: 'refund-payment', paymentId: p.id }); }}
                             >
                               Refund
                             </button>
@@ -472,10 +516,7 @@ export function FolioPage() {
                   <button
                     className="bt bo"
                     disabled={voidBill.isPending}
-                    onClick={() => {
-                      const reason = askReason('Reason for voiding this folio?');
-                      if (reason) voidBill.mutate(reason);
-                    }}
+                    onClick={() => { setReasonText(''); setReasonDlg({ kind: 'void-folio' }); }}
                   >
                     Void folio
                   </button>

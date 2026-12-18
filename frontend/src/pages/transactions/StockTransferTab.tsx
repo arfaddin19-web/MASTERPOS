@@ -26,7 +26,7 @@ import { usePrintContext } from '../../lib/printFormat';
 const BS_MONTH_SHORT = ['Bais', 'Jest', 'AshP', 'Shra', 'Bhad', 'AsHo', 'Kart', 'Mang', 'Pous', 'Magh', 'Falg', 'Chai'];
 
 const STATUS_BADGE: Record<StockTransferDto['status'], CSSProperties> = {
-  Draft: { background: 'var(--gold-soft)', color: 'var(--gold-bright)' },
+  Draft: { background: 'var(--gold-soft)', color: 'var(--gold-bright-text)' },
   InTransit: { background: 'rgba(56,139,253,.14)', color: '#5aa7ff' },
   Completed: { background: 'var(--success-soft)', color: 'var(--success)' },
   Cancelled: { background: 'var(--surface2)', color: 'var(--text-faint)' },

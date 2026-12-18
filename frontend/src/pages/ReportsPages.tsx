@@ -67,7 +67,7 @@ function ReportShell({ name, breakdowns = ['Itemwise'] as Breakdown[], pendingNo
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 18, flexWrap: 'wrap' }}>
         <button className="btn btn-gold" onClick={() => setRan(true)}>Run Report</button>
         {ran && (
-          <span className="chip" style={{ color: 'var(--gold-bright)' }}>
+          <span className="chip" style={{ color: 'var(--gold-bright-text)' }}>
             Range {formatDate(f.from)} → {formatDate(f.to)}
           </span>
         )}

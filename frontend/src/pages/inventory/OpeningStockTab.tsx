@@ -22,7 +22,7 @@ import { usePrintContext } from '../../lib/printFormat';
 const BS_MONTH_SHORT = ['Bais', 'Jest', 'AshP', 'Shra', 'Bhad', 'AsHo', 'Kart', 'Mang', 'Pous', 'Magh', 'Falg', 'Chai'];
 
 const STATUS_BADGE: Record<OpeningStockStatus, CSSProperties> = {
-  Draft: { background: 'var(--gold-soft)', color: 'var(--gold-bright)' },
+  Draft: { background: 'var(--gold-soft)', color: 'var(--gold-bright-text)' },
   Posted: { background: 'var(--success-soft)', color: 'var(--success)' },
 };
 

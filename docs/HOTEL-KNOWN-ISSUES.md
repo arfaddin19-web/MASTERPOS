@@ -363,8 +363,50 @@ booking engine → banquet → notifications**. Status:
   own `disabled` prop stays false (exactly the fiber/DOM mismatch the
   tester saw) and direct `onClick()` works — locked state now visible
   (hint line) and both Save buttons explain themselves; one manual mouse
-  test remains to confirm. UI-002/003 (native prompt/confirm → modals),
-  UI-005/006/008/010/012 = batch 2, not yet started.
+  test remains to confirm. UI-010 (SEO) skipped per tester.
+- ✅ **QA phase-1 response — Batch 2 (same report, frontend-only, shipped
+  same day):** **UI-002** folio corrections — `FolioPage`'s native
+  `window.prompt` (void charge / refund excess / refund payment / void
+  folio) replaced with an in-app **reason modal** (`Modal` from Shared):
+  4 kinds with dedicated titles/hints, required textarea, confirm
+  disabled until a non-empty reason — E2E verified by voiding a real
+  test charge (reversal posted, 0 console errors); the old prompt let
+  Esc silently no-op the void. **UI-003** masters deletes — new shared
+  **`ConfirmDialog` + `useConfirmDialog`** (`components/ConfirmDialog.tsx`)
+  replaced all 7 native `window.confirm`s (Lookup/Products/Parties/
+  Tables/DiscountOffers/Members ×3 incl. the loyalty redeem); E2E
+  round-trip verified (create throwaway unit → modal → confirm → row
+  gone; Cancel closes without firing). **UI-005** — purchase supplier
+  dropdown empty-state hint ("No suppliers yet — press + …", the inline
+  party-create already defaults `partyType:'Supplier'`). **UI-006** —
+  line-add button now reads **`+ Add`** (label scoped to the last
+  auto-sized empty-header column; the other bare `+` buttons keep their
+  titles). **UI-012** — Day End shows *"Pending — no terminal session is
+  closed yet, so this is an estimate…"* under Expected cash when no
+  session is closed but cash moved (code-verified; a live demo needs the
+  POS register gate, which demands the tester's Settings PIN — not
+  guessed). **UI-008 contrast (axe-core 4.10.3, `color-contrast`,
+  WCAG 2.1 AA):** measured first, then fixed — dashboard had 2 serious
+  (`.avatar` + `.af-version`: `--gold` on cream at **1.75/1.97:1**) and
+  QA's named pairs (`#8a817a` 3.1-3.7:1 inline in 7 files/10 sites →
+  `var(--text-faint)`; light `--gold-dim` 3.5-4.2 → **51%** = 4.53+;
+  dark `--text-faint` 3.5-3.8 → **61%**, dark `--gold-dim` 4.1 → **61%**).
+  The `--gold` fix needed a **token split**: one token cannot be both
+  readable-on-cream (lum ≤0.15) and a fill behind `--ink` text (lum
+  ≥0.26) — new **`--gold-text` / `--gold-bright-text`** (= gold in dark,
+  51% in light) swapped into every `color: var(--gold*)` usage (global +
+  hms CSS replaceAll + 10 inline TSX sites); FILL usages untouched.
+  **Re-run: 10 pages 0 color-contrast violations** — dashboard, folio
+  (the QA-named page), purchase, reports, login, book (public),
+  room-board, masters/units, masters/parties, hotel/guests.
+  **Known & deliberately deferred:** the DARK theme has a pre-existing
+  `--success`/`--danger`-as-text problem (axe: `.badge-success` "On
+  track" = 1.42:1 on dark; the same ~82 sites in light pass) — QA tested
+  the light default; a dark semantic-token pass (`-text` splits like
+  gold's) is its own slice. NOTE: axe's full `wcag2aa` tag run times out
+  the browser-eval harness on heavy pages — `runOnly: ['color-contrast']`
+  (~400 ms) is the reliable scoped run; axe source is cached in the test
+  browser's `localStorage['axe-src']`.
 - **All three parked items are now shipped** (master folio · guest-category
   presets/nationality mapping · housekeeping app).
 

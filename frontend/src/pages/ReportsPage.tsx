@@ -3651,7 +3651,7 @@ export function ReportsPage() {
                     {v.totals.map((t2, i) => (
                       <span key={t2.label} style={{ fontSize: 13 }}>
                         <span className="muted" style={{ marginRight: 6 }}>{t2.label}</span>
-                        <b className={i === v.totals.length - 1 ? '' : 'tabular'} style={i === v.totals.length - 1 ? { color: 'var(--gold-bright)' } : {}}>{t2.value}</b>
+                        <b className={i === v.totals.length - 1 ? '' : 'tabular'} style={i === v.totals.length - 1 ? { color: 'var(--gold-bright-text)' } : {}}>{t2.value}</b>
                       </span>
                     ))}
                   </div>

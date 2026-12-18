@@ -4,6 +4,7 @@ import { createDiscountOffer, deleteDiscountOffer, listDiscountOffers, setDiscou
 import { listGroups, listProducts } from '../../api/masters';
 import type { DiscountOfferDto, ProductDto, ProductGroupDto } from '../../api/types';
 import { Banner, Switch, useBanner } from '../../components/Shared';
+import { useConfirmDialog } from '../../components/ConfirmDialog';
 import { formatDate } from '../../lib/format';
 
 interface FormState {
@@ -78,6 +79,7 @@ type PaneMode = 'locked' | 'new' | 'view' | 'edit';
 export function DiscountOffersTab() {
   const queryClient = useQueryClient();
   const { banner, fail, succeed, clear } = useBanner();
+  const confirmDlg = useConfirmDialog();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<PaneMode>('locked');
   const [form, setForm] = useState<FormState>(blank());
@@ -157,6 +159,7 @@ export function DiscountOffersTab() {
   return (
     <>
       <Banner banner={banner} onClear={clear} />
+      {confirmDlg.dialog}
       <div className="toolbar">
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <div className="chip">{(offersQuery.data ?? []).length} Offers</div>
@@ -265,8 +268,8 @@ export function DiscountOffersTab() {
                   ))}
                 </div>
               )}
-              {selected.availability === 'Upcoming' && <div className="page-sub" style={{ color: 'var(--gold)' }}>This offer isn't live yet.</div>}
-              {selected.availability === 'Closed' && <div className="page-sub" style={{ color: 'var(--gold)' }}>Today's window has already ended.</div>}
+              {selected.availability === 'Upcoming' && <div className="page-sub" style={{ color: 'var(--gold-text)' }}>This offer isn't live yet.</div>}
+              {selected.availability === 'Closed' && <div className="page-sub" style={{ color: 'var(--gold-text)' }}>Today's window has already ended.</div>}
               {selected.availability === 'Expired' && <div className="page-sub" style={{ color: 'var(--danger)' }}>This offer's validity dates have passed.</div>}
               <div className="form-foot" style={{ marginTop: 16 }}>
                 <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setMode('edit')}>
@@ -277,7 +280,7 @@ export function DiscountOffersTab() {
           ) : (
             <>
               {locked && (
-                <div className="page-sub" style={{ color: 'var(--gold)' }}>
+                <div className="page-sub" style={{ color: 'var(--gold-text)' }}>
                   Click "+ New Offer" above to start entering a new offer.
                 </div>
               )}
@@ -375,7 +378,7 @@ export function DiscountOffersTab() {
                   <button
                     className="btn btn-danger"
                     onClick={() => {
-                      if (window.confirm(`Delete "${form.name}"?`)) deleteMutation.mutate();
+                      confirmDlg.ask(`Delete "${form.name}"?`, () => deleteMutation.mutate());
                     }}
                   >
                     Delete

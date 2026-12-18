@@ -97,7 +97,7 @@ export function ReservationsPage() {
               {reservations.map((r) => (
                 <tr key={r.id}>
                   <td className="mono">{r.reservationNumber}</td>
-                  <td>{r.guestName}{r.companyOrAgent ? <small style={{ display: 'block', color: '#8a817a' }}>{r.companyOrAgent}</small> : null}</td>
+                  <td>{r.guestName}{r.companyOrAgent ? <small style={{ display: 'block', color: 'var(--text-faint)' }}>{r.companyOrAgent}</small> : null}</td>
                   <td className="mono">{r.arrivalDate}</td>
                   <td className="mono">{r.departureDate}</td>
                   <td className="mono">{r.nights}</td>

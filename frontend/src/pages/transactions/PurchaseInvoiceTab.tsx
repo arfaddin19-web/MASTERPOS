@@ -673,8 +673,11 @@ LineColumns;
         ) : (
           cols.expense && <span />
         )}
-        <button className="line-btn add" title="Add line" disabled={isExpense ? !resolved || !d.unitId : !d.productId} onClick={onAdd}>
-          +
+        {/* QA UI-006: the bare "+" read as decoration — an explicit label on
+            the last (auto-sized, empty-header) column makes the affordance
+            obvious without touching the grid's column widths. */}
+        <button className="line-btn add" title="Add this line to the invoice" disabled={isExpense ? !resolved || !d.unitId : !d.productId} onClick={onAdd}>
+          + Add
         </button>
       </div>
     </div>
@@ -1524,6 +1527,11 @@ export function PurchaseInvoiceTab() {
                     +
                   </button>
                 </div>
+                {suppliers.length === 0 && (
+                  <div className="page-sub" style={{ marginTop: 4, fontSize: 12 }}>
+                    No suppliers yet — press <b>+</b> to create the first one (it saves as a Supplier automatically).
+                  </div>
+                )}
               </div>
             </div>
             <div className="pur-kv2">

@@ -183,9 +183,9 @@ export function BanquetPage() {
                 <tr key={b.id}>
                   <td className="mono">{b.eventDate}</td>
                   <td className="mono">{b.startTime ? `${hm(b.startTime)}${b.endTime ? `–${hm(b.endTime)}` : ''}` : '—'}</td>
-                  <td>{b.eventName}{b.packageName ? <small style={{ display: 'block', color: '#8a817a' }}>{b.packageName}</small> : null}</td>
+                  <td>{b.eventName}{b.packageName ? <small style={{ display: 'block', color: 'var(--text-faint)' }}>{b.packageName}</small> : null}</td>
                   <td>{b.hallName}</td>
-                  <td>{b.customerName}<small style={{ display: 'block', color: '#8a817a' }}>{b.phone}</small></td>
+                  <td>{b.customerName}<small style={{ display: 'block', color: 'var(--text-faint)' }}>{b.phone}</small></td>
                   <td className="n mono">{b.expectedPax}</td>
                   <td className="n mono">{b.rate.toFixed(2)}</td>
                   <td><span className={STATUS_PILL[b.status] ?? 'pl'} style={{ marginTop: 0 }}>{b.status}</span></td>

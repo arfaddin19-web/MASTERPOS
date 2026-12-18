@@ -21,6 +21,7 @@ import {
   updateWarehouse,
 } from '../../api/masters';
 import { Banner, useBanner } from '../../components/Shared';
+import { useConfirmDialog } from '../../components/ConfirmDialog';
 
 type Kind = 'Category' | 'Unit' | 'Warehouse' | 'Group';
 
@@ -65,6 +66,7 @@ export function LookupTab({ kind }: { kind: Kind }) {
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const { banner, fail, succeed, clear } = useBanner();
+  const confirmDlg = useConfirmDialog();
   const [name, setName] = useState('');
   const [isDefault, setIsDefault] = useState(false);
 
@@ -157,6 +159,7 @@ export function LookupTab({ kind }: { kind: Kind }) {
   return (
     <>
       <Banner banner={banner} onClear={clear} />
+      {confirmDlg.dialog}
       <div className="two-col">
         <div className="list-card" style={{ maxHeight: 560 }}>
           <table className={kind === 'Group' ? 'list-compact lookup-groups' : 'list-compact'}>
@@ -217,7 +220,7 @@ export function LookupTab({ kind }: { kind: Kind }) {
                           className="btn"
                           style={dangerButtonStyle}
                           onClick={() => {
-                            if (window.confirm(`Delete "${r.name}"?`)) deleteMutation.mutate(r.id);
+                            confirmDlg.ask(`Delete "${r.name}"?`, () => deleteMutation.mutate(r.id));
                           }}
                         >
                           Delete

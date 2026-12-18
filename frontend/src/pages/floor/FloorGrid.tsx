@@ -221,7 +221,7 @@ export function FloorGrid({ onPick, onRecall, actions, onOpenTakeaway }: { onPic
                   {o.lines.length > 3 && <span className="muted">+{o.lines.length - 3} more</span>}
                 </div>
                 <div className="ticket-foot">
-                  <span className="muted" style={{ color: 'var(--gold-bright)' }}>Held</span>
+                  <span className="muted" style={{ color: 'var(--gold-bright-text)' }}>Held</span>
                   <span className="total">Rs. {o.subTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
                 </div>
               </div>

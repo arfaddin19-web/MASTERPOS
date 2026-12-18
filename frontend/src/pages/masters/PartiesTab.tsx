@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createParty, deleteParty, listParties, setPartyActive, setPartyMember, updateParty, type UpsertPartyRequest } from '../../api/masters';
 import type { PartyDto, PartyType } from '../../api/types';
 import { Banner, Switch, useBanner } from '../../components/Shared';
+import { useConfirmDialog } from '../../components/ConfirmDialog';
 
 const PARTY_TYPES: PartyType[] = ['Supplier', 'Customer', 'Both'];
 
@@ -28,6 +29,7 @@ function toForm(p: PartyDto): UpsertPartyRequest {
 export function PartiesTab() {
   const queryClient = useQueryClient();
   const { banner, fail, succeed, clear } = useBanner();
+  const confirmDlg = useConfirmDialog();
   const [filterType, setFilterType] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<PaneMode>('new');
@@ -126,6 +128,7 @@ export function PartiesTab() {
   return (
     <>
       <Banner banner={banner} onClear={clear} />
+      {confirmDlg.dialog}
       <div className="toolbar">
         <div style={{ display: 'flex', gap: 10 }}>
           <select className="input" style={{ width: 160 }} value={filterType} onChange={(e) => setFilterType(e.target.value)}>
@@ -332,7 +335,7 @@ export function PartiesTab() {
                   <button
                     className="btn btn-danger"
                     onClick={() => {
-                      if (window.confirm(`Delete "${form.name}"? This only works if it has no transaction history.`)) deleteMutation.mutate();
+                      confirmDlg.ask(`Delete "${form.name}"? This only works if it has no transaction history.`, () => deleteMutation.mutate());
                     }}
                   >
                     Delete
