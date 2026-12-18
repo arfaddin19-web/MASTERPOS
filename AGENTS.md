@@ -1066,7 +1066,15 @@ overwritten by a publish.
   the moment the machine wakes) and `powercfg /change standby-timeout-ac 0`
   + `hibernate-timeout-ac 0` were applied (no sleep on AC — the box must
   stay plugged for a 24/7 test URL). Verify with
-  `https://hotel.mpossoftware.com.np/api/health` → 200. DNS is a proxied CNAME `hotel` → `196e0e8a-…cfargotunnel.com`
+  `https://hotel.mpossoftware.com.np/api/health` → 200.
+  **ZOMBIE MODE (12/18 evening):** process alive but edge connections dead
+  (530 while `Get-Process` showed cloudflared) — the vbs launched it with
+  no log at all, so the cause was invisible. The vbs now passes
+  `--logfile C:\MASTERPOS\.deploy\tunnel.log`, and the watchdog PROBES the
+  public URL: process down → restart at once; process up but URL failing →
+  restart only after 3 consecutive failed probes (~6 min, counter file
+  `C:\MASTERPOS\.deploy\tunnel-failcount.txt`, reset on success) so a slow
+  response never causes a restart flap. DNS is a proxied CNAME `hotel` → `196e0e8a-…cfargotunnel.com`
   in the **mpossoftware.com.np** zone (that zone is on a Cloudflare account;
   the record was created with a scoped API token that was revoked immediately
   after). Cloud-accessed = this box must stay on; it is NOT a hosted copy.
