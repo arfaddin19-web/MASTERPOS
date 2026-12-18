@@ -1059,7 +1059,14 @@ overwritten by a publish.
   containing an apostrophe (stored as `Arfad"s`, task result -196608) — the
   watchdog script therefore lives in the apostrophe-free `deploy\` folder;
   and cloudflared must be started hidden with output redirected (the vbs
-  does this). DNS is a proxied CNAME `hotel` → `196e0e8a-…cfargotunnel.com`
+  does this). **SLEEP IS THE KILLER (12/18):** the box slept ~15.5h
+  (12/17 23:55 → 12/18 15:31), cloudflared did not survive the resume, and
+  the every-2-min task never ticked while asleep → URL sat at 1033 the whole
+  time. Fixes: the task now has `StartWhenAvailable=true` (missed runs fire
+  the moment the machine wakes) and `powercfg /change standby-timeout-ac 0`
+  + `hibernate-timeout-ac 0` were applied (no sleep on AC — the box must
+  stay plugged for a 24/7 test URL). Verify with
+  `https://hotel.mpossoftware.com.np/api/health` → 200. DNS is a proxied CNAME `hotel` → `196e0e8a-…cfargotunnel.com`
   in the **mpossoftware.com.np** zone (that zone is on a Cloudflare account;
   the record was created with a scoped API token that was revoked immediately
   after). Cloud-accessed = this box must stay on; it is NOT a hosted copy.
